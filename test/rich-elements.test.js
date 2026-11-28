@@ -83,6 +83,12 @@ const chk = (name, got, want) => { const ok = JSON.stringify(got) === JSON.strin
   // spotifycard baut Coden selbst (js/spotify-cards.js), das Modell schreibt sie nie
   chk('Systemprompt erklärt Markieren, Farben und alle Elemente', ['==grün:', '{{rot:', ...R.WIDGETS.filter(w => w !== 'lernplan' && w !== 'spotifycard').map(w => '<' + w)].every(x => prompt.includes(x)), true);
 
+  // ---------- Coden × Aurelius: wer antwortet ----------
+  chk('Ohne Browser: Coden ist Standard', prompt.startsWith('Du bist "Coden"'), true);
+  const au = P.buildChatPrompt({ brand: 'aurelius' });
+  chk('Aurelius-Prompt stellt sich als Aurelius vor (Schule & Lernen)', [au.startsWith('Du bist "Aurelius"'), au.includes('Schule'), au.includes('<quiz')], [true, true, true]);
+  chk('Coden-Prompt nennt Design, Code & Apps', /Programmieren, Design und Apps/.test(P.brandIntro('coden')), true);
+
   console.log(fails ? `\n${fails} Fehler` : '\nAlle Rich-Element-Tests grün');
   process.exit(fails ? 1 : 0);
 })();
