@@ -443,7 +443,7 @@ function retryWaitMs(e, attempt) {
 // Beim Streamen ist Wechsel nur möglich, solange noch nichts an den Nutzer geschickt wurde.
 // meter (optional): zählt den Verbrauch für die Nutzungslimits mit; meter.stop = true hält eine zu lange Aufgabe an
 const charsOf = (msgs) => msgs.reduce((n, m) => n + String(m.content || '').length + (m.images?.length || 0) * 3000, 0);
-async function run(tier, messages, { isOwner = false, stream = false, onDelta = () => {}, onModel = () => {}, onThink, signal: outer, maxTokens, effort, pin, meter, uid } = {}) {
+async function run(tier, messages, { isOwner = false, stream = false, onDelta = () => {}, onModel = () => {}, onThink, signal: outer, maxTokens, effort, pin, meter, uid, noTeaser = false } = {}) {
   // Eigenes Modell oder eigene Kette (Bring your own Key): Modelle und Keys erst hier aus der Datenbank holen,
   // nie im Lauf-Zustand speichern. Über den eigenen Key laufende Aufrufe zählen nicht gegen die Coden-Limits.
   let own = null, chain = null, entries = null;
@@ -512,7 +512,8 @@ async function run(tier, messages, { isOwner = false, stream = false, onDelta = 
         const stripThink = (s) => String(s || '').replace(/<think>[\s\S]*?<\/think>\s*/gi, '').replace(/<think>[\s\S]*$/i, '');
         const lastUser = String([...messages].reverse().find(x => x.role === 'user')?.content || '');
         const isContTurn = /^(Deine letzte (Antwort|Ausgabe) wurde|Du hast bisher nur eine kurze Einleitung|Deine bisherigen Überlegungen wurden beendet)/i.test(lastUser.trim());
-        const wantsBuild = !isContTurn && /\b(bau|baue|erstell|programmier|spiel|app|webseite|html|code|skript|rechner|tool|diagramm|präsentation)\b/i.test(lastUser);
+        // noTeaser: kurze Antworten sind hier gewollt (z. B. Coden ↔ Aurelius), also nie „weiterschreiben“ erzwingen
+        const wantsBuild = !noTeaser && !isContTurn && /\b(bau|baue|erstell|programmier|spiel|app|webseite|html|code|skript|rechner|tool|diagramm|präsentation)\b/i.test(lastUser);
         const cutReason = (s, allowTeaser = false) => {
           const t = stripThink(s).trim();
           if (!t) return null;
