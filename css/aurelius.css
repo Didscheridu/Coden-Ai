@@ -9,6 +9,14 @@
 @font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 600; font-display: swap; src: url(./vendor/fonts/cormorant-600-normal.woff2) format('woff2'); }
 @font-face { font-family: 'Cormorant Garamond'; font-style: italic; font-weight: 600; font-display: swap; src: url(./vendor/fonts/cormorant-600-italic.woff2) format('woff2'); }
 @font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 700; font-display: swap; src: url(./vendor/fonts/cormorant-700-normal.woff2) format('woff2'); }
+/* Aurelius-Schriften: Jost (Fließtext, elegant-geometrisch), DM Mono (Beschriftungen) – beide OFL, lokal */
+@font-face { font-family: 'Jost'; font-style: normal; font-weight: 300; font-display: swap; src: url(./vendor/fonts/jost-300-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Jost'; font-style: normal; font-weight: 400; font-display: swap; src: url(./vendor/fonts/jost-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Jost'; font-style: italic; font-weight: 400; font-display: swap; src: url(./vendor/fonts/jost-400-italic.woff2) format('woff2'); }
+@font-face { font-family: 'Jost'; font-style: normal; font-weight: 500; font-display: swap; src: url(./vendor/fonts/jost-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Jost'; font-style: normal; font-weight: 600; font-display: swap; src: url(./vendor/fonts/jost-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'DM Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url(./vendor/fonts/dmmono-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'DM Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url(./vendor/fonts/dmmono-500-normal.woff2) format('woff2'); }
 
 /* ---------- 1) Marken-Schalter ---------- */
 html[data-brand="aurelius"] [data-brand-only="coden"],
@@ -30,6 +38,9 @@ html:root[data-brand="aurelius"] {
   --au-line: rgba(246, 211, 107, 0.14);
   --au-line-strong: rgba(246, 211, 107, 0.30);
   --font-serif: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-main: 'Jost', 'Avenir Next', 'Futura', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'DM Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-body: 1rem;
 
   --bg-main: #080706;
   --bg-sidebar: #040403;
@@ -64,6 +75,9 @@ html:root[data-brand="aurelius"] {
   --overlay-scrim: rgba(0, 0, 0, 0.72);
 }
 
+html[data-brand="aurelius"] body { letter-spacing: .005em; }
+html[data-brand="aurelius"] .ai-message .md,
+html[data-brand="aurelius"] .user-message .content { font-weight: 400; letter-spacing: .01em; }
 html[data-brand="aurelius"] ::selection { background: rgba(246, 211, 107, .85); color: #150F04; }
 html[data-brand="aurelius"] * { scrollbar-color: rgba(246, 211, 107, .28) transparent; }
 html[data-brand="aurelius"] ::-webkit-scrollbar-thumb { background: rgba(246, 211, 107, .25); border-radius: 8px; }
@@ -394,6 +408,195 @@ html[data-brand="aurelius"] .ap-mi[data-act="app"] { display: none !important; }
 html[data-brand="aurelius"] .artifact-panel,
 html[data-brand="aurelius"] .ap-head { border-color: var(--au-line) !important; }
 html[data-brand="aurelius"] .ap-tabs button.active { color: var(--au-gold) !important; box-shadow: inset 0 -2px 0 var(--au-gold) !important; }
+
+
+/* ---------- Popups & Dialoge im Aurelius-Stil ---------- */
+html[data-brand="aurelius"] .modal-overlay,
+html[data-brand="aurelius"] .cd-overlay {
+  background: radial-gradient(70% 60% at 50% 40%, rgba(40, 30, 10, .55), rgba(0, 0, 0, .82)) !important;
+  backdrop-filter: blur(10px) saturate(1.1) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.1) !important;
+}
+html[data-brand="aurelius"] .modal-content,
+html[data-brand="aurelius"] .cd-modal,
+html[data-brand="aurelius"] .claude-confirm-box {
+  background: linear-gradient(180deg, #14110B 0%, #0A0907 100%) !important;
+  border: 1px solid var(--au-line-strong) !important;
+  border-radius: 22px !important;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .7), 0 0 0 1px rgba(246, 211, 107, .06), inset 0 1px 0 rgba(255, 235, 168, .06) !important;
+  position: relative;
+}
+html[data-brand="aurelius"] .modal-content::before,
+html[data-brand="aurelius"] .cd-modal::before {
+  content: ''; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(246, 211, 107, .7), transparent);
+}
+html[data-brand="aurelius"] .modal-content h2,
+html[data-brand="aurelius"] .modal-content h3,
+html[data-brand="aurelius"] .modal-header h2,
+html[data-brand="aurelius"] .cd-head h2,
+html[data-brand="aurelius"] .cd-head h3,
+html[data-brand="aurelius"] .cc-titles h3 {
+  font-family: var(--font-serif) !important;
+  font-style: italic;
+  font-weight: 600 !important;
+  font-size: 1.55em !important;
+  letter-spacing: 0 !important;
+  color: var(--au-gold-hi) !important;
+}
+html[data-brand="aurelius"] .cc-icon,
+html[data-brand="aurelius"] .cd-head .material-symbols-outlined {
+  color: var(--au-gold) !important;
+  background: rgba(246, 211, 107, .08) !important;
+  border: 1px solid var(--au-line) !important;
+}
+html[data-brand="aurelius"] .cc-sub,
+html[data-brand="aurelius"] .cd-label,
+html[data-brand="aurelius"] .settings-hint { color: var(--text-muted) !important; }
+html[data-brand="aurelius"] .cd-label,
+html[data-brand="aurelius"] .settings-section h4,
+html[data-brand="aurelius"] .settings-label {
+  font-family: var(--font-mono) !important; font-size: 10.5px !important; letter-spacing: .18em; text-transform: uppercase; color: rgba(246, 211, 107, .7) !important;
+}
+html[data-brand="aurelius"] .cd-primary,
+html[data-brand="aurelius"] .cc-btn-primary {
+  background: var(--au-gold-btn) !important; color: #150F04 !important; border: 0 !important;
+  box-shadow: 0 6px 20px rgba(246, 211, 107, .25), inset 0 1px 0 rgba(255, 255, 255, .45) !important;
+}
+html[data-brand="aurelius"] .cd-btn,
+html[data-brand="aurelius"] .cc-btn-outline,
+html[data-brand="aurelius"] .cc-btn-ghost { border-color: var(--au-line-strong) !important; color: var(--text-secondary) !important; }
+html[data-brand="aurelius"] .cd-btn:hover,
+html[data-brand="aurelius"] .cc-btn-outline:hover,
+html[data-brand="aurelius"] .cc-btn-ghost:hover { color: var(--au-gold) !important; border-color: var(--au-gold) !important; background: rgba(246, 211, 107, .06) !important; }
+html[data-brand="aurelius"] .cd-input,
+html[data-brand="aurelius"] .settings-input,
+html[data-brand="aurelius"] .modal-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-brand="aurelius"] .modal-content select,
+html[data-brand="aurelius"] .modal-content textarea {
+  background: #0D0B08 !important; border: 1px solid var(--au-line-strong) !important; color: var(--text-primary) !important;
+  transition: border-color .25s ease, box-shadow .25s ease !important;
+}
+html[data-brand="aurelius"] .cd-input:focus,
+html[data-brand="aurelius"] .settings-input:focus,
+html[data-brand="aurelius"] .modal-content input:focus,
+html[data-brand="aurelius"] .modal-content textarea:focus { border-color: var(--au-gold) !important; box-shadow: 0 0 0 3px rgba(246, 211, 107, .12) !important; outline: none !important; }
+html[data-brand="aurelius"] input[type="checkbox"],
+html[data-brand="aurelius"] input[type="radio"],
+html[data-brand="aurelius"] input[type="range"],
+html[data-brand="aurelius"] progress { accent-color: var(--au-gold); }
+html[data-brand="aurelius"] .settings-tab.active,
+html[data-brand="aurelius"] .st-tab.active,
+html[data-brand="aurelius"] .settings-nav .active { color: var(--au-gold) !important; background: rgba(246, 211, 107, .08) !important; }
+
+/* Hinweise (Toasts) */
+html[data-brand="aurelius"] .toast {
+  background: linear-gradient(180deg, #17130C, #0D0B08) !important;
+  border: 1px solid var(--au-line-strong) !important;
+  color: var(--text-primary) !important;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .6), 0 0 30px rgba(246, 211, 107, .06) !important;
+  border-radius: 14px !important;
+}
+html[data-brand="aurelius"] .toast .material-symbols-outlined { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .toast.error .material-symbols-outlined { color: #F3A07A !important; }
+html[data-brand="aurelius"] .toast button { color: var(--au-gold) !important; }
+
+/* Denk-Anzeige, Werkzeug-Schritte, Ladezeile */
+html[data-brand="aurelius"] .think-panel { border-color: var(--au-line) !important; background: rgba(246, 211, 107, .03) !important; border-radius: 14px !important; }
+html[data-brand="aurelius"] .think-head {
+  font-family: var(--font-serif) !important; font-style: italic; font-size: 1.08em !important; color: var(--au-gold-hi) !important;
+}
+html[data-brand="aurelius"] .think-time,
+html[data-brand="aurelius"] .think-model { font-family: var(--font-mono) !important; color: var(--text-muted) !important; letter-spacing: .06em; }
+html[data-brand="aurelius"] .think-chev,
+html[data-brand="aurelius"] .tool-step .ts-ic,
+html[data-brand="aurelius"] .tool-step b { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .tool-step { border-color: var(--au-line) !important; background: rgba(246, 211, 107, .03) !important; }
+html[data-brand="aurelius"] .cd-spin,
+html[data-brand="aurelius"] .cn-spin,
+html[data-brand="aurelius"] .sb-spin { --c: var(--au-gold) !important; border-top-color: var(--au-gold) !important; }
+
+/* Interaktive Elemente in Antworten (Quiz, Karteikarten, Schritte, Statistiken, Pro/Contra, Tabs, Diagramme …) */
+html[data-brand="aurelius"] .cw-card,
+html[data-brand="aurelius"] .cw-quiz,
+html[data-brand="aurelius"] .cw-cards,
+html[data-brand="aurelius"] .cw-steps,
+html[data-brand="aurelius"] .cw-stats,
+html[data-brand="aurelius"] .cw-proscons,
+html[data-brand="aurelius"] .cw-tabs,
+html[data-brand="aurelius"] .cw-bars,
+html[data-brand="aurelius"] .cw-plot,
+html[data-brand="aurelius"] .cw-pie,
+html[data-brand="aurelius"] .cw-lernplan,
+html[data-brand="aurelius"] .cw-browser-card,
+html[data-brand="aurelius"] .cw-pending {
+  background: linear-gradient(180deg, rgba(28, 23, 14, .9), rgba(14, 12, 8, .9)) !important;
+  border: 1px solid var(--au-line-strong) !important;
+  border-radius: 16px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 235, 168, .05), 0 8px 24px rgba(0, 0, 0, .3) !important;
+}
+html[data-brand="aurelius"] .cw-card h3, html[data-brand="aurelius"] .cw-card h4,
+html[data-brand="aurelius"] .cw-quiz h3, html[data-brand="aurelius"] .cw-quiz h4,
+html[data-brand="aurelius"] .cw-cards h3, html[data-brand="aurelius"] .cw-cards h4,
+html[data-brand="aurelius"] .cw-steps h3, html[data-brand="aurelius"] .cw-steps h4,
+html[data-brand="aurelius"] .cw-proscons h3, html[data-brand="aurelius"] .cw-proscons h4,
+html[data-brand="aurelius"] .cw-lernplan h3, html[data-brand="aurelius"] .cw-lernplan h4,
+html[data-brand="aurelius"] [class^="cw-"] [class$="-title"] {
+  font-family: var(--font-serif) !important; font-style: italic; font-weight: 600 !important; color: var(--au-gold-hi) !important; letter-spacing: 0 !important;
+}
+html[data-brand="aurelius"] .cw-stats .stat b { color: var(--au-gold-hi) !important; font-family: var(--font-serif) !important; font-size: 1.6em !important; }
+html[data-brand="aurelius"] .cw-stats .stat span { font-family: var(--font-mono) !important; letter-spacing: .1em; text-transform: uppercase; font-size: .72em !important; color: var(--text-muted) !important; }
+html[data-brand="aurelius"] .cw-steps li::before,
+html[data-brand="aurelius"] .cw-steps li::marker { color: var(--au-gold) !important; border-color: var(--au-line-strong) !important; }
+html[data-brand="aurelius"] .cw-quiz button,
+html[data-brand="aurelius"] .cw-cards button,
+html[data-brand="aurelius"] .cw-tabs button,
+html[data-brand="aurelius"] .choice {
+  border-color: var(--au-line-strong) !important;
+  transition: background-color .3s ease, border-color .3s ease, color .3s ease, transform .3s cubic-bezier(.22, 1, .36, 1), box-shadow .3s ease !important;
+}
+html[data-brand="aurelius"] .cw-quiz button:hover:not(:disabled),
+html[data-brand="aurelius"] .cw-cards button:hover:not(:disabled),
+html[data-brand="aurelius"] .cw-tabs button:hover,
+html[data-brand="aurelius"] .choice:hover:not(:disabled) { border-color: var(--au-gold) !important; background: rgba(246, 211, 107, .07) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .cw-tabs button.on,
+html[data-brand="aurelius"] .cw-tabs button.active,
+html[data-brand="aurelius"] .cw-tabs [aria-selected="true"],
+html[data-brand="aurelius"] .choice.picked { background: var(--au-gold-btn) !important; color: #150F04 !important; border-color: transparent !important; }
+html[data-brand="aurelius"] .cw-quiz .correct,
+html[data-brand="aurelius"] .cw-quiz .right { border-color: #9BD3A0 !important; background: rgba(155, 211, 160, .10) !important; }
+html[data-brand="aurelius"] .cw-quiz .wrong { border-color: #E9967A !important; background: rgba(233, 150, 122, .10) !important; }
+html[data-brand="aurelius"] .cw-skel { background: linear-gradient(90deg, rgba(246, 211, 107, .04), rgba(246, 211, 107, .12), rgba(246, 211, 107, .04)) !important; background-size: 200% 100% !important; }
+
+/* Artefakt-Karten & Galerie */
+html[data-brand="aurelius"] .art-card,
+html[data-brand="aurelius"] .artifact-card,
+html[data-brand="aurelius"] .we-card { border-color: var(--au-line) !important; background: linear-gradient(180deg, #15120C, #0D0B08) !important; }
+html[data-brand="aurelius"] .art-card:hover,
+html[data-brand="aurelius"] .artifact-card:hover,
+html[data-brand="aurelius"] .we-card:hover { border-color: var(--au-gold) !important; box-shadow: 0 0 30px rgba(246, 211, 107, .10) !important; }
+
+/* Spotify-Miniplayer im Gold-Look */
+html[data-brand="aurelius"] .sp-mini { --sp-green: #F6D36B; }
+html[data-brand="aurelius"] .sp-card,
+html[data-brand="aurelius"] .sp-pill {
+  background: linear-gradient(180deg, #17130C, #0C0A07) !important;
+  border-color: var(--au-line-strong) !important;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .6), 0 0 30px rgba(246, 211, 107, .06) !important;
+}
+html[data-brand="aurelius"] .sp-title { font-family: var(--font-serif); font-style: italic; font-size: 16px; color: var(--au-gold-hi); }
+html[data-brand="aurelius"] .sp-btn.sp-main { background: var(--au-gold-btn) !important; color: #150F04 !important; }
+
+/* Kontextmenüs der Seitenleiste */
+html[data-brand="aurelius"] .sb-ctx-menu { background: linear-gradient(180deg, #120F0A, #0B0907) !important; border: 1px solid var(--au-line-strong) !important; }
+html[data-brand="aurelius"] .sb-ctx-item:hover { background: rgba(246, 211, 107, .08) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .sb-head { font-family: var(--font-mono) !important; font-size: 10.5px !important; letter-spacing: .2em !important; text-transform: uppercase; color: rgba(246, 211, 107, .55) !important; }
+
+/* Weicher Wechsel zwischen Coden und Aurelius */
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: .65s; animation-timing-function: cubic-bezier(.22, 1, .36, 1); }
+html.brand-fading body { animation: au-brand-fade .7s cubic-bezier(.22, 1, .36, 1); }
+@keyframes au-brand-fade { 0% { opacity: .35; filter: blur(3px); } 100% { opacity: 1; filter: none; } }
 
 /* Handy */
 @media (max-width: 768px) {

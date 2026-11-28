@@ -20,7 +20,7 @@
         }
     };
     // Bereiche, die nur zu einer Marke gehören (beim Wechsel geht es dann zurück in den Chat)
-    var ONLY = { coden: ['apps', 'design', 'buddy'], aurelius: ['lernen', 'humanizer'] };
+    var ONLY = { coden: ['apps', 'design', 'buddy'], aurelius: ['lernen', 'humanizer', 'research'] };
     var listeners = [];
     var root = document.documentElement;
 
@@ -57,15 +57,105 @@
         listeners.forEach(function (fn) { try { fn(b); } catch (_) {} });
     }
 
-    function set(b) {
+    function routeName() { return (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'chat'); }
+    // Bereiche der anderen Marke sind gesperrt: zurück in den Chat
+    function guardRoute() {
+        var other = get() === 'aurelius' ? 'coden' : 'aurelius';
+        if (ONLY[other].indexOf(routeName()) !== -1) { location.hash = '#/chat'; return true; }
+        return false;
+    }
+
+    function set(b, opts) {
         if (!BRANDS[b]) return;
+        var changed = get() !== b;
         try { localStorage.setItem(KEY, b); } catch (_) {}
-        apply(b);
-        // Steht man gerade in einem Bereich der anderen Marke, geht es zurück in den Chat
-        var route = (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'chat');
-        var other = b === 'aurelius' ? 'coden' : 'aurelius';
-        if (ONLY[other].indexOf(route) !== -1) location.hash = '#/chat';
-        try { document.dispatchEvent(new CustomEvent('coden:brand', { detail: b })); } catch (_) {}
+        var run = function () {
+            apply(b);
+            rebrandAll();
+            guardRoute();
+            try { document.dispatchEvent(new CustomEvent('coden:brand', { detail: b })); } catch (_) {}
+        };
+        // Weicher Übergang zwischen den beiden Welten (View Transitions, sonst Überblenden per CSS)
+        if (changed && !(opts && opts.instant) && !reduced && document.startViewTransition) {
+            try { document.startViewTransition(run); return; } catch (_) {}
+        }
+        if (changed && !(opts && opts.instant) && !reduced) {
+            root.classList.add('brand-fading');
+            setTimeout(function () { root.classList.remove('brand-fading'); }, 700);
+        }
+        run();
+    }
+
+    // ---------- Texte: In Aurelius heißt alles „Aurelius“ statt „Coden“ ----------
+    // Ersetzt in der Oberfläche (Menüs, Popups, Hinweise, Modellnamen, Platzhalter, Tooltips) „Coden“ durch „Aurelius“.
+    // Nicht angefasst werden Chat-Inhalte, Code, Eingaben, die Auswahl selbst und Chat-Titel. Beim Wechsel zurück wird alles
+    // wiederhergestellt.
+    var SKIP = '#brand-splash, [data-brand-only], [data-no-brand], .answer, .user-message .content, .md, pre, code, textarea, [contenteditable="true"], script, style, .sb-chat, iframe, svg';
+    var ATTRS = ['placeholder', 'title', 'aria-label'];
+    var touchedText = new Map(); // Textknoten -> Original
+    var touchedAttr = new Map(); // Element -> { attr: Original }
+    function brandText(str) {
+        if (!str || str.indexOf('Coden') === -1 || str.indexOf('×') !== -1) return str;
+        return str.replace(/\bCoden AI\b/g, 'Aurelius').replace(/\bCoden(?![.\w])/g, 'Aurelius');
+    }
+    function skipEl(el) { return !el || (el.closest && el.closest(SKIP)); }
+    function fixText(node) {
+        var v = node.nodeValue;
+        if (!v || v.indexOf('Coden') === -1) return;
+        if (skipEl(node.parentElement)) return;
+        var nv = brandText(v);
+        if (nv === v) return;
+        touchedText.set(node, v);
+        node.nodeValue = nv;
+    }
+    function fixAttrs(el) {
+        for (var i = 0; i < ATTRS.length; i++) {
+            var a = ATTRS[i], v = el.getAttribute && el.getAttribute(a);
+            if (!v || v.indexOf('Coden') === -1) continue;
+            var nv = brandText(v);
+            if (nv === v) continue;
+            var rec = touchedAttr.get(el) || {}; rec[a] = v; touchedAttr.set(el, rec);
+            el.setAttribute(a, nv);
+        }
+    }
+    function scan(rootNode) {
+        if (!rootNode || get() !== 'aurelius') return;
+        if (rootNode.nodeType === 3) { fixText(rootNode); return; }
+        if (rootNode.nodeType !== 1 || skipEl(rootNode)) return;
+        fixAttrs(rootNode);
+        var w = document.createTreeWalker(rootNode, 5 /* ELEMENT | TEXT */, {
+            acceptNode: function (n) {
+                if (n.nodeType === 1) return n.matches(SKIP) ? 2 /* REJECT */ : 1;
+                return n.nodeValue && n.nodeValue.indexOf('Coden') !== -1 ? 1 : 3 /* SKIP */;
+            }
+        });
+        var n;
+        while ((n = w.nextNode())) { if (n.nodeType === 3) fixText(n); else fixAttrs(n); }
+    }
+    function restoreAll() {
+        touchedText.forEach(function (orig, node) { if (node.isConnected && node.nodeValue === brandText(orig)) node.nodeValue = orig; });
+        touchedAttr.forEach(function (rec, el) { if (!el.isConnected) return; Object.keys(rec).forEach(function (a) { if (el.getAttribute(a) === brandText(rec[a])) el.setAttribute(a, rec[a]); }); });
+        touchedText.clear(); touchedAttr.clear();
+    }
+    function rebrandAll() {
+        if (get() === 'aurelius') { if (document.body) scan(document.body); }
+        else restoreAll();
+    }
+    var observer = null;
+    function startObserver() {
+        if (observer || !window.MutationObserver || !document.body) return;
+        observer = new MutationObserver(function (list) {
+            if (get() !== 'aurelius') return;
+            for (var i = 0; i < list.length; i++) {
+                var m = list[i];
+                if (m.type === 'childList') { for (var j = 0; j < m.addedNodes.length; j++) scan(m.addedNodes[j]); }
+                else if (m.type === 'characterData') fixText(m.target);
+                else if (m.type === 'attributes' && !skipEl(m.target)) fixAttrs(m.target);
+            }
+            // aufräumen, damit die Liste nicht wächst
+            if (touchedText.size > 4000) touchedText.forEach(function (_, k) { if (!k.isConnected) touchedText.delete(k); });
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
     }
 
     // ---------- Splash ----------
@@ -121,7 +211,7 @@
         splash.classList.remove('bs-fresh');
         Array.prototype.forEach.call(sides(), function (s) { s.classList.toggle('picked', s === el); });
         splash.dataset.stage = 'leave';
-        set(b);
+        set(b, { instant: true }); // der Splash deckt den Wechsel ab
         later(function () { splash.classList.add('bs-out'); }, reduced ? 0 : 520);
         later(function () { close(); }, reduced ? 200 : 1080);
     }
@@ -159,6 +249,7 @@
             if (k === 'a' || k === 'A') { e.preventDefault(); pick('aurelius'); return; }
             toChoose(); return;
         }
+        if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'Tab') splash.classList.add('bs-kb');
         if (k === 'ArrowLeft' || k === 'ArrowUp') { e.preventDefault(); splash.querySelector('.bs-coden')?.focus(); }
         else if (k === 'ArrowRight' || k === 'ArrowDown') { e.preventDefault(); splash.querySelector('.bs-aurelius')?.focus(); }
         else if (k === 'c' || k === 'C') { e.preventDefault(); pick('coden'); }
@@ -175,6 +266,8 @@
                 pick(s.dataset.pick);
             });
         });
+        // Maus bewegt → Tastatur-Hervorhebung aus (sonst wären beide Seiten gleichzeitig „groß“)
+        splash.addEventListener('pointermove', function () { splash.classList.remove('bs-kb'); }, { passive: true });
         // Klick ins Intro überspringt die Animation
         splash.addEventListener('pointerdown', function (e) {
             if (splash.dataset.stage === 'intro' && !e.target.closest('.bs-side')) toChoose();
@@ -192,7 +285,8 @@
     initSplash();
 
     // Nach dem Laden noch einmal anwenden: spätere Skripte setzen Titel/Theme-Farbe zurück
-    function reapply() { apply(get()); }
+    function reapply() { apply(get()); rebrandAll(); startObserver(); guardRoute(); }
+    window.addEventListener('hashchange', guardRoute);
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reapply);
     else reapply();
     window.addEventListener('load', reapply);
@@ -210,6 +304,7 @@
         get: get,
         set: set,
         name: function () { return BRANDS[get()].name; },
+        text: function (str) { return get() === 'aurelius' ? brandText(String(str == null ? '' : str)) : str; },
         open: open,
         close: close,
         onChange: function (fn) { if (typeof fn === 'function') listeners.push(fn); }
