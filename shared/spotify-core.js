@@ -8,7 +8,7 @@
   const SCOPES = [
     'streaming', 'user-read-email', 'user-read-private', // Web Playback SDK (Coden als Lautsprecher im Browser)
     'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing',
-    'playlist-read-private', 'playlist-read-collaborative'
+    'playlist-read-private', 'playlist-read-collaborative', 'user-library-read' // Lieblingssongs (gespeicherte Songs)
   ];
   const ACTIONS = ['play', 'pause', 'resume', 'next', 'previous', 'volume', 'queue', 'shuffle', 'now', 'choose'];
   const TYPES = ['track', 'artist', 'album', 'playlist'];
@@ -25,7 +25,7 @@
     pick: 'choose', select: 'choose', auswahl: 'choose', auswaehlen: 'choose', 'auswählen': 'choose', list: 'choose', liste: 'choose', show: 'choose', zeigen: 'choose', options: 'choose',
     status: 'now', current: 'now', playing: 'now', 'was läuft': 'now', info: 'now'
   };
-  const TYPE_ALIAS = { song: 'track', titel: 'track', lied: 'track', tracks: 'track', 'künstler': 'artist', kuenstler: 'artist', band: 'artist', interpret: 'artist', artists: 'artist', albums: 'album', playlists: 'playlist', liste: 'playlist' };
+  const TYPE_ALIAS = { liked: 'liked', saved: 'liked', lieblingssongs: 'liked', lieblingslieder: 'liked', favoriten: 'liked', favorites: 'liked', library: 'liked', bibliothek: 'liked', song: 'track', titel: 'track', lied: 'track', tracks: 'track', 'künstler': 'artist', kuenstler: 'artist', band: 'artist', interpret: 'artist', artists: 'artist', albums: 'album', playlists: 'playlist', liste: 'playlist' };
 
   const clean = (s, n = 200) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
   const norm = (s) => clean(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9äöüß ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -59,7 +59,7 @@
       if (!ACTIONS.includes(action)) action = (a.q || inner) ? 'play' : 'now';
       let type = clean(a.type || a.kind || '', 20).toLowerCase();
       type = TYPE_ALIAS[type] || type;
-      if (!TYPES.includes(type)) type = '';
+      if (!TYPES.includes(type) && type !== 'liked') type = '';
       const q = clean(a.q || a.query || a.song || a.artist || a.name || inner, 200);
       let value = clean(a.value || a.level || a.volume || a.state || '', 10).toLowerCase();
       if (action === 'volume') {
@@ -68,9 +68,9 @@
         if (!value) continue;
       }
       if (action === 'shuffle') value = /^(off|aus|false|0|nein)$/.test(value) ? 'off' : 'on';
-      if (action === 'play' && !q) { out.push({ action: 'resume' }); continue; }
+      if (action === 'play' && !q && type !== 'liked') { out.push({ action: 'resume' }); continue; }
       if (action === 'queue' && !q) continue;
-      if (action === 'choose' && !q && type !== 'playlist') continue;
+      if (action === 'choose' && !q && type !== 'playlist' && type !== 'liked') continue;
       const cmd = { action };
       if (q && (action === 'play' || action === 'queue' || action === 'choose')) cmd.q = q;
       if (type && (action === 'play' || action === 'choose')) cmd.type = type;
@@ -110,7 +110,14 @@
     return cmds[0] || null;
   }
 
-  const strip = (text) => String(text || '').replace(TAG, '').replace(/<spotify\b[^>]*$/i, '');
+  // „meine Lieblingssongs“, „liked songs“, „gespeicherte Songs“ → die gespeicherten Songs des Nutzers
+  const LIKED = /\b(?:lieblings ?(?:songs?|lieder|musik|tracks?)|liked songs?|gelikte[nr]? songs?|gespeicherte[nr]? (?:songs?|lieder)|meine favoriten|favoriten)\b/i;
+  const isLiked = (q, type) => type === 'liked' || LIKED.test(String(q || ''));
+  // Freie Modelle tun manchmal nur so: „[Spotify: Playlist … 42 Titel]“ ohne echten Befehl
+  const FAKE = /\[\s*spotify\s*:[^\]\n]*\]/gi;
+  const faked = (text) => { FAKE.lastIndex = 0; return FAKE.test(String(text || '')); };
+
+  const strip = (text) => String(text || '').replace(FAKE, '').replace(TAG, '').replace(/<spotify\b[^>]*$/i, '');
   const requested = (text) => parseCommands(text).length > 0;
 
   // Suchanfrage „Roller von Apache 207“ → { q, artist } für eine genauere Spotify-Suche
@@ -269,7 +276,8 @@
       '<spotify action="play" q="Song, Künstler, Album oder Playlist" type="track|artist|album|playlist"/> (type weglassen, wenn unklar; Song mit Künstler so: q="Roller von Apache 207")\n' +
       '<spotify action="pause"/> · <spotify action="resume"/> · <spotify action="next"/> · <spotify action="previous"/>\n' +
       '<spotify action="volume" value="0-100"/> · <spotify action="queue" q="Song von Künstler"/> · <spotify action="shuffle" value="on|off"/> · <spotify action="now"/>\n' +
-      '<spotify action="choose" q="Künstler, Stimmung oder Thema" type="track|album|playlist|artist"/> zeigt eine Auswahl zum Antippen – nimm das, wenn der Nutzer etwas aussuchen will („zeig mir Songs von …“, „welche Playlists gibt es für …“) oder unklar ist, welcher Song gemeint ist. Seine eigenen Playlists: <spotify action="choose" q="meine" type="playlist"/>.\n' +
+      '<spotify action="choose" q="Künstler, Stimmung oder Thema" type="track|album|playlist|artist"/> zeigt eine Auswahl zum Antippen – nimm das, wenn der Nutzer etwas aussuchen will („zeig mir Songs von …“, „welche Playlists gibt es für …“) oder unklar ist, welcher Song gemeint ist. Seine eigenen Playlists: <spotify action="choose" q="meine" type="playlist"/>. Seine Lieblingssongs (gespeicherte Songs): <spotify action="play" type="liked"/> oder zum Aussuchen <spotify action="choose" type="liked"/>.\n' +
+      'Schreib NIE selbst Zeilen wie „[Spotify: …]“ und erfinde keine Titel oder Playlists – nur der Befehl zeigt echte Daten.\n' +
       'Für Stimmungen („was Ruhiges zum Lernen“, „Gym-Musik“) such eine passende Playlist, z. B. q="Lofi Lernen" type="playlist". „Lauter“ = etwa +15, „leiser“ = etwa −15. ' +
       'WICHTIG: Spotify ist KEIN Konnektor – benutze dafür nie <mcp_call>, sondern nur <spotify …/>. Danach bekommst du das Ergebnis und antwortest in einem kurzen, lockeren Satz. Nur wenn der Nutzer wirklich Musik will – sonst keine Befehle.\n' + now + '\n';
   }
@@ -332,6 +340,8 @@
     if (/^(?:was läuft(?: da| hier)?(?: gerade)?|welche[rs]? (?:song|lied|track) (?:ist das|läuft(?: gerade)?)|was ist das für ein (?:song|lied)|wie heißt (?:der song|das lied)(?: gerade)?)$/.test(t)) return one({ action: 'now' }, true);
     // Auswahl / eigene Playlists
     if (/^(?:zeig(?:e)?(?: mir)? )?meine playlists?$/.test(t)) return one({ action: 'choose', q: 'meine', type: 'playlist' }, true);
+    if (LIKED.test(t) && /^(?:zeig|zeige|liste|was sind|welche sind)/.test(t)) return one({ action: 'choose', type: 'liked' }, true);
+    if (LIKED.test(t) && /^(?:spiel|spiele|play|hör|hoer|mach|leg)/.test(t)) return one({ action: 'play', type: 'liked' }, true);
     const ch = t.match(/^(?:zeig(?:e)?|such(?:e)?|liste|gib)(?: mir)?(?: (?:ein paar|paar|die|ein|einige))? (songs|lieder|tracks|alben|album|playlists?|künstler)(?: (?:von|mit|zu|für|über))? (.{2,60})$/);
     if (ch) {
       const type = /alb/.test(ch[1]) ? 'album' : /playlist/.test(ch[1]) ? 'playlist' : /künstler/.test(ch[1]) ? 'artist' : 'track';
@@ -375,7 +385,9 @@
   }
   function parseCard(body) { try { const j = JSON.parse(String(body || '').trim()); return j && typeof j === 'object' ? j : null; } catch (_) { return null; } }
   // Für den Verlauf ans Modell: Karte → kurze Zeile
-  const cardsToText = (text) => String(text || '').replace(/<spotifycard\b[^>]*?label="([^"]*)"[^>]*>[\s\S]*?<\/spotifycard>/gi, (m, l) => `[Spotify: ${l}]`).replace(/<spotifycard\b[\s\S]*?<\/spotifycard>/gi, '[Spotify]');
+  // Wichtig: KEIN „[Spotify: …]“ – das ahmen freie Modelle nach und erfinden dann Ergebnisse. Stattdessen der echte Befehl,
+  // der die Karte erzeugt hat (so lernt das Modell aus dem Verlauf das richtige Format).
+  const cardsToText = (text) => String(text || '').replace(/<spotifycard\b[^>]*>([\s\S]*?)<\/spotifycard>/gi, (m, body) => { const d = parseCard(body); return d && d.cmd ? '\n' + d.cmd + '\n' : ''; }).replace(FAKE, '').replace(/\n{3,}/g, '\n\n').trim();
 
-  return { commandsText, busyLabel, intentOf, talksMusic, itemOf, trackOfState, cardBlock, parseCard, cardsToText, SCOPES, ACTIONS, TYPES, parseCommands, fromMcp, strip, requested, splitQuery, searchQuery, pickBest, pickOwnPlaylist, playBody, describe, artistsOf, imageOf, stateFromApi, stateFromSdk, deviceOf, progressAt, fmtTime, chooseDevice, errorText, prompt, resultBlock, norm };
+  return { isLiked, faked, commandsText, busyLabel, intentOf, talksMusic, itemOf, trackOfState, cardBlock, parseCard, cardsToText, SCOPES, ACTIONS, TYPES, parseCommands, fromMcp, strip, requested, splitQuery, searchQuery, pickBest, pickOwnPlaylist, playBody, describe, artistsOf, imageOf, stateFromApi, stateFromSdk, deviceOf, progressAt, fmtTime, chooseDevice, errorText, prompt, resultBlock, norm };
 });

@@ -1,7 +1,7 @@
 // js/spotify.js – Spotify in Coden: verbinden, Web API, Web Playback SDK (Coden als Lautsprecher im Browser) und Befehle aus dem Chat.
 // Logik ohne Netz: shared/spotify-core.js (window.CodenSpotify). Oberfläche: js/spotify-player.js.
 // Spotify-Regeln (seit Feb. 2026): Entwicklermodus nur mit Premium und für höchstens 5 eingetragene Nutzer.
-import { authorizeUrl, accessToken, isConnected, clearAuth, AUTH_KEY } from './spotify-auth.js';
+import { authorizeUrl, accessToken, isConnected, clearAuth, getAuth, AUTH_KEY } from './spotify-auth.js';
 
 const C = () => window.CodenSpotify;
 const API = 'https://api.spotify.com/v1';
@@ -204,6 +204,34 @@ async function find(q, type) {
     return pick;
 }
 const isPick = (pick, before) => (st) => !!(st && st.playing && st.track && (pick.type === 'track' ? st.track.uri === pick.item.uri : (st.context === pick.item.uri || st.track.uri !== before)));
+// ---------- Lieblingssongs (gespeicherte Songs, GET /me/tracks, Scope user-library-read) ----------
+function needScope(scope) {
+    const a = getAuth() || {};
+    if (String(a.scope || '').split(' ').includes(scope)) return;
+    const e = new Error('Für deine Lieblingssongs braucht Coden eine zusätzliche Spotify-Erlaubnis. Verbinde Spotify einmal neu (Knopf unten oder Plus-Menü → Spotify-Player → ⋯ → Trennen, dann neu verbinden).');
+    e.reconnect = true; throw e;
+}
+async function likedTracks(limit = 50) {
+    needScope('user-library-read');
+    const j = await api('/me/tracks?limit=' + Math.min(50, limit)).catch((e) => { if (e.status === 403) { e.reconnect = true; } throw e; });
+    return ((j && j.items) || []).map(x => x && x.track).filter(t => t && t.uri && !t.is_local);
+}
+// Liste von Songs abspielen (z. B. Lieblingssongs), optional ab einem bestimmten Song
+export async function playList(uris, startUri) {
+    const list = (uris || []).filter(Boolean).slice(0, 100);
+    if (!list.length) throw new Error('Keine Songs zum Abspielen.');
+    unlockAudio();
+    const body = { uris: list, ...(startUri && list.includes(startUri) ? { offset: { uri: startUri } } : {}) };
+    await playChecked(body, (st) => !!(st && st.playing && st.track && (startUri ? st.track.uri === startUri : list.includes(st.track.uri))));
+    return state;
+}
+export async function playLiked(startUri) {
+    const tracks = await likedTracks(50);
+    if (!tracks.length) throw new Error('Du hast bei Spotify noch keine Lieblingssongs gespeichert.');
+    await playList(tracks.map(t => t.uri), startUri);
+    return tracks;
+}
+
 export async function play(q, type) {
     const pick = await find(q, type);
     if (!pick) throw new Error(`Bei Spotify nichts gefunden für „${q}“.`);
@@ -259,6 +287,10 @@ export async function queue(q) {
 // Auswahl zum Antippen (Songs, Alben, Playlists, Künstler oder eigene Playlists)
 export async function choices(q, type = 'track') {
     const core = C();
+    if (core.isLiked(q, type)) {
+        const tracks = await likedTracks(30);
+        return { type: 'track', liked: true, items: tracks.map(x => core.itemOf('track', x)).filter(Boolean).slice(0, 12) };
+    }
     const t = core.TYPES.includes(type) ? type : 'track';
     if (t === 'playlist' && (!q || /^(?:meine?|my|eigene)(?: playlists?)?$/i.test(q.trim()))) {
         const own = await api('/me/playlists?limit=24');
@@ -278,7 +310,8 @@ export async function run(cmds) {
     for (const c of cmds || []) {
         const r = { ok: true, act: c.action, q: c.q || '' };
         try {
-            if (c.action === 'play') { const p = await play(c.q, c.type); r.text = `Spielt jetzt ${core.describe(p)}${state && state.device ? ` auf „${state.device.name}“` : ''}.`; r.track = cur() || core.itemOf(p.type, p.item); r.pick = core.itemOf(p.type, p.item); }
+            if (c.action === 'play' && core.isLiked(c.q, c.type)) { const tr = await playLiked(); r.text = `Spielt jetzt deine Lieblingssongs (${tr.length} Songs)${state && state.device ? ` auf „${state.device.name}“` : ''}.`; r.track = cur(); }
+            else if (c.action === 'play') { const p = await play(c.q, c.type); r.text = `Spielt jetzt ${core.describe(p)}${state && state.device ? ` auf „${state.device.name}“` : ''}.`; r.track = cur() || core.itemOf(p.type, p.item); r.pick = core.itemOf(p.type, p.item); }
             else if (c.action === 'resume') { await resume(); r.text = 'Wiedergabe läuft weiter.'; r.track = cur(); }
             else if (c.action === 'pause') { await pause(); r.text = 'Pausiert.'; r.track = cur(); }
             else if (c.action === 'next') { await next(); r.text = `Nächster Song: ${state && state.track ? `„${state.track.name}“ von ${state.track.artists}` : 'läuft'}.`; r.track = cur(); }
@@ -293,11 +326,12 @@ export async function run(cmds) {
             }
             else if (c.action === 'choose') {
                 const ch = await choices(c.q, c.type || 'track');
-                if (!ch.items.length) throw new Error(`Bei Spotify nichts gefunden für „${c.q}“.`);
-                r.card = { k: 'pick', q: ch.own ? 'Deine Playlists' : c.q, ty: ch.type, items: ch.items };
+                if (!ch.items.length) throw new Error(ch.liked ? 'Du hast bei Spotify noch keine Lieblingssongs gespeichert.' : `Bei Spotify nichts gefunden für „${c.q}“.`);
+                r.card = { cmd: core.commandsText([c]), k: 'pick', q: ch.liked ? 'Deine Lieblingssongs' : ch.own ? 'Deine Playlists' : c.q, ty: ch.type, items: ch.items, ...(ch.liked ? { ctx: 'liked' } : {}) };
                 r.text = `Auswahl im Chat angezeigt (${ch.items.length}): ` + ch.items.map((x, i) => `${i + 1}. ${x.n}${x.a ? ' – ' + x.a : ''}`).join('; ') + '. Der Nutzer tippt selbst an, was laufen soll.';
             }
-        } catch (e) { r.ok = false; r.text = e.message || String(e); }
+        } catch (e) { r.ok = false; r.text = e.message || String(e); if (e.reconnect) r.reconnect = true; }
+        r.cmd = core.commandsText([c]);
         if (state && state.device) r.dev = state.device.name;
         out.push(r);
     }
