@@ -58,7 +58,7 @@ function build() {
     const head = h('div', { class: 'sp-head' },
         h('div', { class: 'sp-art' }, els.cover, els.eq),
         h('div', { class: 'sp-meta' }, els.title, els.artist),
-        btn('search', 'Suchen', () => { root.classList.toggle('searching'); if (root.classList.contains('searching')) els.searchInput.focus(); }, 'sp-small'),
+        btn('search', 'Suchen', () => toggleSearch(), 'sp-small sp-search-btn'),
         btn('more_horiz', 'Mehr', () => toggleMenu(), 'sp-small'),
         btn('keyboard_arrow_down', 'Einklappen', () => setCollapsed(true), 'sp-small')
     );
@@ -84,6 +84,11 @@ function build() {
     window.addEventListener('resize', () => placeSaved());
 }
 
+function toggleSearch(on) {
+    const v = on === undefined ? !root.classList.contains('searching') : on;
+    root.classList.toggle('searching', v);
+    if (v) els.searchInput.focus();
+}
 function paintRange(r) { const p = (r.value - r.min) / (r.max - r.min) * 100; r.style.setProperty('--p', p + '%'); }
 
 // ---------- Verschieben (Maus und Finger) ----------
@@ -121,8 +126,19 @@ function place(x, y) {
 }
 function placeSaved() {
     if (!root) return;
-    if (!ui.pos || innerWidth < 640) { root.style.left = root.style.top = root.style.right = root.style.bottom = ''; return; }
-    requestAnimationFrame(() => place(ui.pos.x * innerWidth, ui.pos.y * innerHeight));
+    if (!ui.pos || innerWidth < 640) { root.style.left = root.style.top = root.style.right = root.style.bottom = ''; requestAnimationFrame(avoidComposer); return; }
+    requestAnimationFrame(() => { place(ui.pos.x * innerWidth, ui.pos.y * innerHeight); avoidComposer(); });
+}
+// Nie über dem Eingabefeld liegen: überlappt der Player das Eingabefeld, rutscht er darüber
+function avoidComposer() {
+    if (!root || root.hidden || innerWidth < 640) return;
+    const box = document.querySelector('.input-section .input-box');
+    if (!box || !box.offsetParent) return;
+    const b = box.getBoundingClientRect(), r = root.getBoundingClientRect();
+    const overlap = r.left < b.right + 8 && r.right > b.left - 8 && r.top < b.bottom + 8 && r.bottom > b.top - 8;
+    if (!overlap) return;
+    const top = Math.max(8, b.top - 12 - r.height);
+    root.style.top = top + 'px'; root.style.bottom = 'auto';
 }
 
 // ---------- Ein-/Ausklappen, Anzeigen ----------
@@ -153,6 +169,15 @@ async function openMenu() {
         ...(items.length ? items : [h('div', { class: 'sp-menu-note', text: 'Kein Gerät gefunden. Öffne die Spotify-App auf Handy oder Computer.' })]),
         sdkNote ? h('div', { class: 'sp-menu-note', text: sdkNote }) : null,
         h('div', { class: 'sp-menu-sep' }),
+        // Am Handy sind Suche und Lautstärke nur hier (die Leiste ist dort kompakt)
+        h('button', { type: 'button', class: 'sp-menu-i sp-menu-mobile', role: 'menuitem', onclick: (e) => { e.stopPropagation(); closeMenu(); toggleSearch(true); } }, icon('search'), h('span', { text: 'Song suchen' })),
+        (() => {
+            const v = st && st.device && st.device.volume != null ? st.device.volume : 60;
+            const r = h('input', { type: 'range', class: 'sp-range', min: '0', max: '100', value: String(v), 'aria-label': 'Lautstärke' });
+            paintRange(r);
+            let t; r.addEventListener('input', () => { paintRange(r); clearTimeout(t); t = setTimeout(() => act(() => Sp.volume(+r.value)), 250); });
+            return h('div', { class: 'sp-menu-vol sp-menu-mobile' }, icon('volume_up'), r);
+        })(),
         h('a', { class: 'sp-menu-i', href: (st && st.track && st.track.url) || 'https://open.spotify.com', target: '_blank', rel: 'noopener noreferrer', role: 'menuitem' }, icon('open_in_new'), h('span', { text: 'In Spotify öffnen' })),
         h('button', { type: 'button', class: 'sp-menu-i', role: 'menuitem', onclick: (e) => { e.stopPropagation(); hide(); } }, icon('visibility_off'), h('span', { text: 'Player ausblenden' })),
         h('button', { type: 'button', class: 'sp-menu-i danger', role: 'menuitem', onclick: (e) => { e.stopPropagation(); closeMenu(); Sp.disconnect(); toast('Spotify getrennt.'); } }, icon('link_off'), h('span', { text: 'Spotify trennen' }))
@@ -198,6 +223,7 @@ function render(st) {
     els.open.href = (t && t.url) || 'https://open.spotify.com';
     updateProgress();
     if (st && st.playing) startTick(); else stopTick();
+    requestAnimationFrame(avoidComposer);
 }
 function updateProgress() {
     const st = Sp.getState();

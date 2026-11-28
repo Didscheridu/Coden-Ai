@@ -2432,6 +2432,13 @@ async function handleSend() {
                 const it = SPC.intentOf(text, Spotify.promptInfo());
                 if (it && (it.strong || SPC.talksMusic(aiResponse))) { spCmds = it.cmds; spFromUser = true; }
             }
+            // Das Modell hat nur so getan („[Spotify: Playlist … 42 Titel]“) und nichts ausgeführt → zurückweisen und den echten Befehl verlangen
+            if (!spCmds.length && round < 3 && !spMcp && Spotify.connected() && SPC && SPC.faked(aiResponse)) {
+                context.push({ role: 'assistant', content: aiResponse.trim() });
+                context.push({ role: 'user', content: 'Das war kein Befehl – „[Spotify: …]“ führt nichts aus und die Angaben darin sind erfunden. Antworte jetzt NUR mit dem passenden <spotify …/>-Befehl (z. B. <spotify action="choose" type="liked"/> für Lieblingssongs, <spotify action="choose" q="meine" type="playlist"/> für eigene Playlists). Wenn der Nutzer gar keine Musik wollte, antworte normal ohne „[Spotify: …]“.' });
+                aiResponse = '';
+                continue;
+            }
             if (spCmds.length) {
                 const pre = spFromUser ? '' : hideImageTags(aiResponse).trim();
                 context.push({ role: 'assistant', content: spFromUser ? SPC.commandsText(spCmds) : aiResponse.trim() });
@@ -2440,7 +2447,7 @@ async function handleSend() {
                 live.update(withPrefix(SPC.cardBlock({ k: 'busy', text: label + ' …' }, label).trim()));
                 const res = await Spotify.run(spCmds);
                 const status = res.filter(r => !(r.ok && r.card));
-                let block = status.length ? SPC.cardBlock({ k: 'status', rows: status.map(r => ({ ok: r.ok, act: r.act, text: r.text, track: r.track, dev: r.dev, value: r.value })) }, status.map(r => r.text).join(' ')) : '';
+                let block = status.length ? SPC.cardBlock({ k: 'status', cmd: status.map(r => r.cmd).filter(Boolean).join('\n'), rows: status.map(r => ({ ok: r.ok, act: r.act, text: r.text, track: r.track, dev: r.dev, value: r.value, reconnect: r.reconnect })) }, status.map(r => r.text).join(' ')) : '';
                 for (const r of res) if (r.ok && r.card) block += SPC.cardBlock(r.card, `Auswahl „${r.card.q}“: ` + r.card.items.slice(0, 5).map(x => x.n).join(', '));
                 shownPrefix = withPrefix(block.trim());
                 live.update(shownPrefix);

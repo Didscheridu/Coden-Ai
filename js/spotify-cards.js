@@ -22,10 +22,10 @@ const cover = (src, cls = '') => {
 };
 const eq = () => h('span', { class: 'spc-eq', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
 
-async function playItem(el, x) {
+async function playItem(el, x, list) {
     if (!Sp.connected()) { toast('Spotify ist nicht verbunden. Plus-Menü → „Spotify verbinden“.', { type: 'warn' }); return; }
     el.classList.add('is-loading');
-    try { await Sp.playUri(x.ty || 'track', x.u, x.al); }
+    try { if (list) await Sp.playList(list, x.u); else await Sp.playUri(x.ty || 'track', x.u, x.al); }
     catch (e) { toast(e.message || String(e), { type: 'error', ms: 6000 }); }
     finally { el.classList.remove('is-loading'); mark(); }
 }
@@ -43,6 +43,7 @@ function buildStatus(d) {
         const t = r.track;
         const body = [h('div', { class: 'spc-st-h', text: head })];
         if (!r.ok) body.push(h('div', { class: 'spc-st-msg', text: r.text || '' }));
+        if (!r.ok && r.reconnect) body.push(h('button', { type: 'button', class: 'spc-reconnect', onclick: async () => { Sp.disconnect(); try { await Sp.connect(); } catch (e) { toast(e.message || String(e), { type: 'error' }); } } }, icon('sync'), 'Spotify neu verbinden'));
         else if (t && t.n) body.push(h('div', { class: 'spc-st-track' }, cover(t.i, 'sm'), h('div', { class: 'spc-tx' }, h('div', { class: 'spc-n', text: t.n }), h('div', { class: 'spc-a', text: t.a || '' }))));
         else if (r.act === 'now') body.push(h('div', { class: 'spc-st-msg', text: r.text || '' }));
         const row = h('div', { class: 'spc-st-row' + (r.ok ? '' : ' err'), 'data-spu': r.ok && t && t.u ? t.u : null },
@@ -68,7 +69,7 @@ function buildPick(d) {
     let body;
     if (isList) {
         body = h('div', { class: 'spc-list' }, ...items.map((x, i) => {
-            const row = h('button', { type: 'button', class: 'spc-row', 'data-spu': x.u, title: `${x.n} – ${x.a}`, onclick: () => (row.classList.contains('is-current') ? togglePlay(row) : playItem(row, x)) },
+            const row = h('button', { type: 'button', class: 'spc-row', 'data-spu': x.u, title: `${x.n} – ${x.a}`, onclick: () => (row.classList.contains('is-current') ? togglePlay(row) : playItem(row, x, d.ctx === 'liked' ? items.map(y => y.u) : null)) },
                 h('span', { class: 'spc-num' }, h('span', { class: 'spc-i', text: String(i + 1) }), eq(), icon('play_arrow', 'spc-play')),
                 cover(x.i, 'sm'), h('span', { class: 'spc-tx' }, h('span', { class: 'spc-n', text: x.n }), h('span', { class: 'spc-a', text: x.a || '' })),
                 h('span', { class: 'spc-d', text: x.d ? C().fmtTime(x.d) : '' }));

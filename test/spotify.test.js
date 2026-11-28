@@ -122,7 +122,19 @@ chk('Playlist-Eintrag mit Besitzer', S.itemOf('playlist', { name: 'Chill', uri: 
 const block = S.cardBlock({ k: 'pick', q: '</spotifycard><script>', items: [item] }, 'Auswahl "x" <b>');
 chk('Karte: kein Ausbruch aus dem Block', (block.match(/<\/spotifycard>/g) || []).length === 1 && !/<script>/.test(block), true);
 chk('Karte: Inhalt wieder lesbar', S.parseCard(block.replace(/^[\s\S]*?>/, '').replace(/<\/spotifycard>[\s\S]*$/, '')).q, '</spotifycard><script>');
-chk('Verlauf: Karte → kurze Zeile', S.cardsToText('Ok ' + S.cardBlock({ k: 'status' }, 'Spielt jetzt Roller') + ' fertig').replace(/\s+/g, ' '), 'Ok [Spotify: Spielt jetzt Roller] fertig');
+chk('Verlauf: Karte → echter Befehl (kein „[Spotify: …]“ zum Nachahmen)', S.cardsToText('Ok ' + S.cardBlock({ k: 'status', cmd: '<spotify action="pause"/>' }, 'Pausiert') + ' fertig').replace(/\s+/g, ' '), 'Ok <spotify action="pause"/> fertig');
+chk('Verlauf: alte Karte ohne Befehl verschwindet', S.cardsToText('A ' + S.cardBlock({ k: 'status' }, 'x') + ' B').replace(/\s+/g, ' '), 'A B');
+chk('Verlauf: erfundene Zeile fliegt raus', S.cardsToText('[Spotify: Playlist „X“: 42 Titel]\n\nHier.'), 'Hier.');
+chk('Erfunden erkannt', [S.faked('[Spotify: Playlist „Lieblingssongs“: 42 Titel (u.a. Fantasy)]'), S.faked('Ich mag Spotify [1]')], [true, false]);
+chk('Erfundenes wird nicht angezeigt', S.strip('[Spotify: Playlist „X“: 42 Titel]\n\nHier sind deine Lieblingssongs.').trim(), 'Hier sind deine Lieblingssongs.');
+chk('Prompt verbietet „[Spotify: …]“', /NIE selbst Zeilen wie „\[Spotify/.test(S.prompt({ configured: true, connected: true })), true);
+
+// --- Lieblingssongs ---
+chk('Scope für Lieblingssongs', S.SCOPES.includes('user-library-read'), true);
+chk('Befehle mit type="liked"', S.parseCommands('<spotify action="play" type="liked"/><spotify action="choose" type="lieblingssongs"/>'), [{ action: 'play', type: 'liked' }, { action: 'choose', type: 'liked' }]);
+chk('isLiked', [S.isLiked('meine Lieblingssongs'), S.isLiked('liked songs'), S.isLiked('', 'liked'), S.isLiked('Lofi', 'playlist')], [true, true, true, false]);
+chk('„zeig meine Lieblingssongs“ → Auswahl', I('zeig meine lieblingssongs').cmds, [{ action: 'choose', type: 'liked' }]);
+chk('„spiel meine Lieblingssongs“ → abspielen', I('Spiel meine Lieblingssongs').cmds, [{ action: 'play', type: 'liked' }]);
 chk('choose-Befehl', S.parseCommands('<spotify action="choose" q="Cro" type="album"/><spotify action="choose"/>'), [{ action: 'choose', q: 'Cro', type: 'album' }]);
 chk('MCP list_playlists → eigene Playlists', S.fromMcp({ server: 'spotify', tool: 'list_playlists', args: { type: 'playlist' } }), { action: 'choose', type: 'playlist' });
 chk('Zustand merkt Kontext', S.stateFromApi({ is_playing: true, context: { uri: 'spotify:artist:7' }, item: { name: 'x', uri: 'u' } }).context, 'spotify:artist:7');
