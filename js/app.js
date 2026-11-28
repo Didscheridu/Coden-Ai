@@ -334,7 +334,7 @@ if (auth) {
                 const badge = document.getElementById('owner-badge');
                 if (badge) badge.style.display = isOwner ? 'inline-block' : 'none';
                 document.body.classList.toggle('is-owner', isOwner);
-                const plan = document.getElementById('uc-plan'); if (plan) plan.textContent = isOwner ? 'Owner' : 'Coden';
+                const plan = document.getElementById('uc-plan'); if (plan) plan.textContent = isOwner ? 'Owner' : (window.CodenBrand?.name() || 'Coden');
 
                 if (loginScreen) loginScreen.classList.add('hidden');
                 if (userEmailDisplay) userEmailDisplay.textContent = user.email;
@@ -3012,4 +3012,11 @@ document.getElementById('welcome-chips')?.addEventListener('click', (e) => {
     const c = e.target.closest('.chip'); if (!c || !chatInput) return;
     if (c.dataset.go) { location.hash = '#/' + c.dataset.go; return; }
     chatInput.value = c.dataset.prompt; chatInput.focus(); handleSend();
+});
+// Aurelius-Chips: Text vorbereiten, der Nutzer ergänzt Thema/Aufgabe selbst
+document.querySelector('.au-starter-grid')?.addEventListener('click', (e) => {
+    const c = e.target.closest('.chip'); if (!c || !chatInput) return;
+    chatInput.value = c.dataset.prompt; chatInput.focus();
+    try { chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length); } catch (_) {}
+    chatInput.dispatchEvent(new Event('input', { bubbles: true }));
 });

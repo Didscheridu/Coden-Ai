@@ -1,0 +1,409 @@
+/* css/aurelius.css – Coden × Aurelius.
+   1) Marken-Schalter: [data-brand-only] blendet Teile je Marke ein/aus.
+   2) Aurelius-Design: helles, luxuriöses Gold auf tiefem Schwarz. Serif-Kursive für Marke und Überschriften,
+      Mono-Versalien für Beschriftungen. Gilt nur, wenn <html data-brand="aurelius"> gesetzt ist.
+   Lädt nach responsive.css, damit es die Basis-Stile sicher überschreibt. */
+
+@font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 500; font-display: swap; src: url(./vendor/fonts/cormorant-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: italic; font-weight: 500; font-display: swap; src: url(./vendor/fonts/cormorant-500-italic.woff2) format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 600; font-display: swap; src: url(./vendor/fonts/cormorant-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: italic; font-weight: 600; font-display: swap; src: url(./vendor/fonts/cormorant-600-italic.woff2) format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 700; font-display: swap; src: url(./vendor/fonts/cormorant-700-normal.woff2) format('woff2'); }
+
+/* ---------- 1) Marken-Schalter ---------- */
+html[data-brand="aurelius"] [data-brand-only="coden"],
+html:not([data-brand="aurelius"]) [data-brand-only="aurelius"] { display: none !important; }
+html:not([data-brand="aurelius"]) .brand-mark-au { display: none !important; }
+.sb-brand[data-brand-switch] { cursor: pointer; border-radius: 8px; }
+.sb-brand[data-brand-switch]:focus-visible { outline: 2px solid var(--accent-brand); outline-offset: 2px; }
+body.bs-open { overflow: hidden; }
+
+/* ---------- 2) Aurelius: Farben ---------- */
+html:root[data-brand="aurelius"] {
+  color-scheme: dark;
+  --au-gold: #F6D36B;
+  --au-gold-hi: #FFEBA8;
+  --au-gold-pale: #FFF4CF;
+  --au-gold-deep: #D9A23C;
+  --au-gold-grad: linear-gradient(115deg, #FFF4CF 0%, #F7D774 26%, #E5B04A 52%, #FFE9A6 74%, #D69A33 100%);
+  --au-gold-btn: linear-gradient(135deg, #FFF0B8 0%, #F6D36B 45%, #E2AC45 100%);
+  --au-line: rgba(246, 211, 107, 0.14);
+  --au-line-strong: rgba(246, 211, 107, 0.30);
+  --font-serif: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+
+  --bg-main: #080706;
+  --bg-sidebar: #040403;
+  --bg-input: #110F0B;
+  --bg-surface: #14110C;
+  --bg-surface-hover: #1F1A11;
+  --bg-code: #0B0A07;
+
+  --text-primary: #F7EFDD;
+  --text-secondary: #D8CBAA;
+  --text-muted: #9A8C6C;
+
+  --border-color: var(--au-line);
+  --border-strong: var(--au-line-strong);
+  --hairline: rgba(246, 211, 107, 0.08);
+
+  --accent-blue: #F6D36B;
+  --accent-blue-strong: #FFEBA8;
+  --accent-blue-soft: rgba(246, 211, 107, 0.10);
+  --accent-amber: #F6D36B;
+  --accent-amber-soft: rgba(246, 211, 107, 0.12);
+  --accent-brand: #F6D36B;
+  --accent-brand-soft: rgba(246, 211, 107, 0.12);
+  --accent-purple: #F6D36B;
+
+  --btn-primary-bg: #F6D36B;
+  --btn-primary-fg: #150F04;
+  --btn-primary-hover: #FFE39A;
+  --user-bubble-bg: #18140C;
+  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.66), 0 0 0 1px rgba(246, 211, 107, 0.10);
+  --glass: rgba(8, 7, 6, 0.86);
+  --overlay-scrim: rgba(0, 0, 0, 0.72);
+}
+
+html[data-brand="aurelius"] ::selection { background: rgba(246, 211, 107, .85); color: #150F04; }
+html[data-brand="aurelius"] * { scrollbar-color: rgba(246, 211, 107, .28) transparent; }
+html[data-brand="aurelius"] ::-webkit-scrollbar-thumb { background: rgba(246, 211, 107, .25); border-radius: 8px; }
+html[data-brand="aurelius"] ::-webkit-scrollbar-thumb:hover { background: rgba(246, 211, 107, .45); }
+
+/* Hauptfläche: Schwarz mit einem warmen Goldschein oben */
+html[data-brand="aurelius"] .main-content {
+  background:
+    radial-gradient(90% 55% at 50% -12%, rgba(246, 211, 107, .10), transparent 62%),
+    radial-gradient(40% 30% at 100% 100%, rgba(217, 162, 60, .05), transparent 70%),
+    #080706 !important;
+}
+
+/* ---------- Marke (Seitenleiste, Kopfzeile, Login) ---------- */
+html[data-brand="aurelius"] .brand-mark-svg { display: none !important; }
+html[data-brand="aurelius"] .brand-mark-au { display: inline-block; width: 26px; height: 26px; flex: 0 0 auto; filter: drop-shadow(0 0 10px rgba(246, 211, 107, .35)); }
+html[data-brand="aurelius"] #db-boot-overlay .brand-mark-svg { display: inline-block !important; color: var(--au-gold); }
+html[data-brand="aurelius"] .sb-brand { gap: 10px !important; align-items: center; }
+html[data-brand="aurelius"] .sb-brand > span,
+html[data-brand="aurelius"] .brand-name,
+html[data-brand="aurelius"] .login-brand-row > span {
+  font-family: var(--font-serif) !important;
+  font-style: italic !important;
+  font-weight: 600 !important;
+  font-size: 23px !important;
+  letter-spacing: 0 !important;
+  line-height: 1.1 !important;
+  background: var(--au-gold-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  padding-right: .1em;
+}
+html[data-brand="aurelius"] .brand-name { display: inline-flex !important; align-items: center; gap: 10px; }
+html[data-brand="aurelius"] .brand-name .brand-mark-au { width: 24px; height: 24px; }
+html[data-brand="aurelius"] .brand-name [data-brand-full] { background: inherit; -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---------- Seitenleiste ---------- */
+html[data-brand="aurelius"] .sidebar {
+  background: linear-gradient(180deg, #070605 0%, #040403 100%) !important;
+  border-right: 1px solid var(--au-line) !important;
+}
+html[data-brand="aurelius"] .sb-item { color: var(--text-secondary) !important; position: relative; }
+html[data-brand="aurelius"] .sb-item:hover { background: rgba(246, 211, 107, .06) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .sb-item:hover .material-symbols-outlined { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .sb-item.active { background: linear-gradient(90deg, rgba(246, 211, 107, .13), rgba(246, 211, 107, .03)) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .sb-item.active .material-symbols-outlined { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .sb-item.active::before {
+  content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 2px;
+  background: var(--au-gold-grad); box-shadow: 0 0 10px rgba(246, 211, 107, .6);
+}
+html[data-brand="aurelius"] .sb-item.new-chat-btn {
+  background: transparent !important;
+  border: 1px solid var(--au-line-strong) !important;
+  color: var(--au-gold) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: .16em !important;
+  text-transform: uppercase;
+}
+html[data-brand="aurelius"] .sb-item.new-chat-btn *,
+html[data-brand="aurelius"] .sb-item.new-chat-btn .material-symbols-outlined { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .sb-item.new-chat-btn:hover { background: rgba(246, 211, 107, .08) !important; border-color: var(--au-gold) !important; box-shadow: 0 0 22px rgba(246, 211, 107, .12); }
+html[data-brand="aurelius"] .sb-chat.active,
+html[data-brand="aurelius"] .sb-chat:hover { background: rgba(246, 211, 107, .07) !important; }
+html[data-brand="aurelius"] .sb-chat.active { color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .sidebar-footer { border-top: 1px solid var(--au-line) !important; }
+html[data-brand="aurelius"] .uc-avatar { background: var(--au-gold-btn) !important; color: #150F04 !important; }
+html[data-brand="aurelius"] .uc-plan {
+  font-family: var(--font-mono) !important; font-size: 10px !important; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--au-gold) !important; border-color: var(--au-line-strong) !important; background: transparent !important;
+}
+html[data-brand="aurelius"] .sb-section-title,
+html[data-brand="aurelius"] .sb-group-title,
+html[data-brand="aurelius"] .sidebar-scroll-area h4 {
+  font-family: var(--font-mono) !important; font-size: 10.5px !important; letter-spacing: .2em !important;
+  text-transform: uppercase; color: rgba(246, 211, 107, .55) !important;
+}
+
+/* ---------- Kopfzeile ---------- */
+html[data-brand="aurelius"] .top-bar {
+  background: rgba(8, 7, 6, .82) !important;
+  border-bottom: 1px solid var(--au-line) !important;
+}
+html[data-brand="aurelius"] .icon-btn { color: var(--text-secondary) !important; }
+html[data-brand="aurelius"] .icon-btn:hover { background: rgba(246, 211, 107, .08) !important; color: var(--au-gold) !important; }
+html[data-brand="aurelius"] #owner-badge {
+  border-color: var(--au-line-strong) !important; color: var(--au-gold) !important; background: transparent !important;
+  font-family: var(--font-mono) !important; letter-spacing: .14em; text-transform: uppercase; font-size: 10px !important;
+}
+
+/* ---------- Startbildschirm ---------- */
+html[data-brand="aurelius"] .welcome-screen::before {
+  content: '';
+  display: block;
+  width: 84px; height: 84px;
+  margin: 0 auto 18px;
+  background: url(../images/aurelius-logo.svg) center / contain no-repeat;
+  filter: drop-shadow(0 0 26px rgba(246, 211, 107, .35));
+  animation: au-float 6s ease-in-out infinite;
+}
+@keyframes au-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+html[data-brand="aurelius"] .greeting {
+  font-family: var(--font-serif) !important;
+  font-style: italic !important;
+  font-weight: 600 !important;
+  font-size: clamp(34px, 4.2vw, 50px) !important;
+  letter-spacing: -.005em !important;
+  line-height: 1.1 !important;
+}
+html[data-brand="aurelius"] .greeting,
+html[data-brand="aurelius"] .greeting span {
+  background: var(--au-gold-grad);
+  background-size: 180% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  animation: au-gold-flow 8s ease-in-out infinite;
+}
+@keyframes au-gold-flow { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+html[data-brand="aurelius"] .au-welcome-sub {
+  display: block !important;
+  text-align: center;
+  margin: 10px auto 0 !important;
+  font-family: var(--font-mono) !important;
+  font-size: 11px !important;
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: rgba(246, 211, 107, .6) !important;
+}
+html[data-brand="aurelius"] .x-starter-grid .chip {
+  border: 1px solid var(--au-line) !important;
+  background: rgba(20, 17, 12, .55) !important;
+  color: var(--text-secondary) !important;
+}
+html[data-brand="aurelius"] .x-starter-grid .chip .material-symbols-outlined { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .x-starter-grid .chip:hover {
+  border-color: var(--au-gold) !important;
+  color: var(--au-gold-pale) !important;
+  background: rgba(246, 211, 107, .07) !important;
+  box-shadow: 0 0 24px rgba(246, 211, 107, .10) !important;
+}
+
+/* ---------- Eingabefeld ---------- */
+html[data-brand="aurelius"] .input-box {
+  background: linear-gradient(180deg, #13100B, #0E0C08) !important;
+  border: 1px solid var(--au-line-strong) !important;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 235, 168, .04) !important;
+}
+html[data-brand="aurelius"] .input-box:focus-within {
+  border-color: rgba(246, 211, 107, .55) !important;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .5), 0 0 0 3px rgba(246, 211, 107, .08), 0 0 40px rgba(246, 211, 107, .08) !important;
+}
+html[data-brand="aurelius"] .input-box textarea { caret-color: var(--au-gold); }
+html[data-brand="aurelius"] #send-btn {
+  background: var(--au-gold-btn) !important;
+  border: 0 !important;
+  box-shadow: 0 4px 16px rgba(246, 211, 107, .30), inset 0 1px 0 rgba(255, 255, 255, .5) !important;
+}
+html[data-brand="aurelius"] #send-btn:hover { filter: brightness(1.07); box-shadow: 0 6px 22px rgba(246, 211, 107, .45), inset 0 1px 0 rgba(255, 255, 255, .5) !important; }
+html[data-brand="aurelius"] #send-btn:disabled { filter: grayscale(.5) brightness(.6); }
+html[data-brand="aurelius"] #stop-btn { border-color: var(--au-line-strong) !important; color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .live-pill-btn,
+html[data-brand="aurelius"] .tutor-toggle-btn,
+html[data-brand="aurelius"] #model-selector-btn {
+  font-family: var(--font-mono) !important;
+  font-size: 11px !important;
+  letter-spacing: .12em !important;
+  text-transform: uppercase;
+  color: var(--text-secondary) !important;
+  border-color: var(--au-line) !important;
+}
+html[data-brand="aurelius"] .live-pill-btn:hover,
+html[data-brand="aurelius"] .tutor-toggle-btn:hover,
+html[data-brand="aurelius"] #model-selector-btn:hover { color: var(--au-gold) !important; border-color: var(--au-line-strong) !important; }
+html[data-brand="aurelius"] .tutor-toggle-btn[aria-pressed="true"] { color: #150F04 !important; background: var(--au-gold-btn) !important; border-color: transparent !important; }
+html[data-brand="aurelius"] .smart-mic-btn.on { color: var(--au-gold) !important; background: rgba(246, 211, 107, .12) !important; }
+html[data-brand="aurelius"] .ai-disclosure-note { color: rgba(154, 140, 108, .8) !important; }
+html[data-brand="aurelius"] .ai-disclosure-note a { color: var(--au-gold) !important; }
+
+/* Menüs, Modell-Auswahl, Popups */
+html[data-brand="aurelius"] .cm-panel,
+html[data-brand="aurelius"] .model-dropdown-menu,
+html[data-brand="aurelius"] .command-popup,
+html[data-brand="aurelius"] .ap-menu {
+  background: linear-gradient(180deg, #120F0A, #0B0907) !important;
+  border: 1px solid var(--au-line-strong) !important;
+  box-shadow: var(--shadow-float) !important;
+}
+html[data-brand="aurelius"] .cm-item:hover,
+html[data-brand="aurelius"] .model-option:hover { background: rgba(246, 211, 107, .08) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .cm-item:hover .cm-ic,
+html[data-brand="aurelius"] .model-option:hover .material-symbols-outlined { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .model-option.active { background: rgba(246, 211, 107, .11) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .model-option.active .material-symbols-outlined,
+html[data-brand="aurelius"] .cm-check:not(.off) { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .cm-head { color: var(--au-gold) !important; font-family: var(--font-mono) !important; font-size: 11px !important; letter-spacing: .06em; }
+html[data-brand="aurelius"] .cm-sep { background: var(--au-line) !important; }
+html[data-brand="aurelius"] .effort-seg button.active,
+html[data-brand="aurelius"] .effort-seg button[aria-pressed="true"] { background: var(--au-gold-btn) !important; color: #150F04 !important; }
+
+/* ---------- Nachrichten ---------- */
+html[data-brand="aurelius"] .message-row.user-message > .content {
+  background: linear-gradient(180deg, #1B160D, #15110A) !important;
+  border: 1px solid var(--au-line) !important;
+  border-radius: 18px 18px 6px 18px !important;
+}
+html[data-brand="aurelius"] .message-row.ai-message > .avatar {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  background: radial-gradient(circle at 50% 40%, #1a150c, #070605) !important;
+  border: 1px solid var(--au-line-strong) !important;
+  box-shadow: 0 0 16px rgba(246, 211, 107, .12);
+  display: grid !important;
+  place-items: center;
+  padding: 5px;
+}
+html[data-brand="aurelius"] .message-row.ai-message > .avatar img {
+  content: url(../images/aurelius-logo.svg);
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+  display: block !important;
+}
+html[data-brand="aurelius"] .message-row.ai-message > .content {
+  background: linear-gradient(180deg, rgba(22, 18, 12, .92), rgba(12, 10, 7, .92)) !important;
+  border: 1px solid var(--au-line) !important;
+  border-radius: 6px 20px 20px 20px !important;
+  padding: 16px 22px 18px !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+}
+html[data-brand="aurelius"] .message-row.ai-message > .content::before {
+  content: 'Aurelius';
+  display: block;
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: .26em;
+  text-transform: uppercase;
+  color: var(--au-gold);
+  opacity: .85;
+}
+html[data-brand="aurelius"] .message-row.ai-message .ma-bar { padding-left: 46px; }
+html[data-brand="aurelius"] .ma-bar button:hover,
+html[data-brand="aurelius"] .ma-bar .on { color: var(--au-gold) !important; }
+
+/* Text in Antworten */
+html[data-brand="aurelius"] .ai-message .md h1,
+html[data-brand="aurelius"] .ai-message .md h2,
+html[data-brand="aurelius"] .ai-message .md h3 {
+  font-family: var(--font-serif) !important;
+  font-style: italic;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  color: var(--au-gold-hi) !important;
+}
+html[data-brand="aurelius"] .ai-message .md h1 { font-size: 1.75em !important; }
+html[data-brand="aurelius"] .ai-message .md h2 { font-size: 1.5em !important; }
+html[data-brand="aurelius"] .ai-message .md h3 { font-size: 1.28em !important; }
+html[data-brand="aurelius"] .ai-message .md h4 { color: var(--au-gold) !important; font-family: var(--font-mono) !important; font-size: .78em !important; letter-spacing: .18em; text-transform: uppercase; }
+html[data-brand="aurelius"] .ai-message .md strong { color: #FFF7E3 !important; }
+html[data-brand="aurelius"] .ai-message .md a,
+html[data-brand="aurelius"] .ai-message .md a.cite { color: var(--au-gold) !important; text-decoration-color: rgba(246, 211, 107, .4) !important; }
+html[data-brand="aurelius"] .ai-message .md hr {
+  border: 0 !important; height: 1px !important;
+  background: linear-gradient(90deg, transparent, rgba(246, 211, 107, .55), transparent) !important;
+  margin: 1.4em 0 !important;
+}
+html[data-brand="aurelius"] .ai-message .md blockquote { border-left: 2px solid var(--au-gold) !important; background: rgba(246, 211, 107, .05) !important; }
+html[data-brand="aurelius"] .ai-message .md ul > li::marker,
+html[data-brand="aurelius"] .ai-message .md ol > li::marker { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .ai-message .md :not(pre) > code { background: rgba(246, 211, 107, .09) !important; color: var(--au-gold-hi) !important; border-color: var(--au-line) !important; }
+html[data-brand="aurelius"] .ai-message .md table th { color: var(--au-gold) !important; font-family: var(--font-mono); font-size: .78em; letter-spacing: .1em; text-transform: uppercase; }
+html[data-brand="aurelius"] .ai-message .md table,
+html[data-brand="aurelius"] .ai-message .md th,
+html[data-brand="aurelius"] .ai-message .md td { border-color: var(--au-line) !important; }
+html[data-brand="aurelius"] .followup { border-color: var(--au-line) !important; color: var(--text-secondary) !important; }
+html[data-brand="aurelius"] .followup:hover { border-color: var(--au-gold) !important; color: var(--au-gold-pale) !important; background: rgba(246, 211, 107, .06) !important; }
+html[data-brand="aurelius"] .followup .material-symbols-outlined { color: var(--au-gold) !important; }
+
+/* ---------- Schaltflächen, Fokus, Dialoge ---------- */
+html[data-brand="aurelius"] .btn-save,
+html[data-brand="aurelius"] .btn-primary,
+html[data-brand="aurelius"] .cc-btn-primary {
+  background: var(--au-gold-btn) !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 16px rgba(246, 211, 107, .22), inset 0 1px 0 rgba(255, 255, 255, .45) !important;
+}
+html[data-brand="aurelius"] .btn-cancel { border-color: var(--au-line-strong) !important; }
+html[data-brand="aurelius"] .btn-cancel:hover { color: var(--au-gold) !important; border-color: var(--au-gold) !important; }
+html[data-brand="aurelius"] :focus-visible { outline-color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .modal-content,
+html[data-brand="aurelius"] .settings-modal .modal-content {
+  border: 1px solid var(--au-line-strong) !important;
+  background: linear-gradient(180deg, #110E0A, #0A0907) !important;
+}
+
+/* ---------- Login & Lade-Anzeige ---------- */
+html[data-brand="aurelius"] .login-screen {
+  background:
+    radial-gradient(70% 50% at 30% 20%, rgba(246, 211, 107, .10), transparent 65%),
+    #070605 !important;
+}
+html[data-brand="aurelius"] .x-login-card { border-color: var(--au-line-strong) !important; background: rgba(14, 12, 8, .9) !important; }
+html[data-brand="aurelius"] .x-login-title {
+  font-family: var(--font-serif) !important;
+  font-style: italic;
+  font-weight: 600 !important;
+  font-size: clamp(30px, 3.4vw, 42px) !important;
+  background: var(--au-gold-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}
+html[data-brand="aurelius"] .login-brand-row .brand-mark-au { width: 30px; height: 30px; }
+html[data-brand="aurelius"] .db-boot-ring { border-color: var(--au-line) !important; border-top-color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .db-boot-card h2 { font-family: var(--font-serif) !important; font-style: italic; color: var(--au-gold-hi) !important; font-size: 28px !important; }
+
+/* ---------- Teilen ist in Aurelius ausgeschaltet ---------- */
+html[data-brand="aurelius"] .ap-mi[data-act="publish"],
+html[data-brand="aurelius"] .ap-mi[data-act="link"],
+html[data-brand="aurelius"] .ap-mi[data-act="unpublish"],
+html[data-brand="aurelius"] .ap-mi[data-act="app"] { display: none !important; }
+
+/* Artefakt-Fenster */
+html[data-brand="aurelius"] .artifact-panel,
+html[data-brand="aurelius"] .ap-head { border-color: var(--au-line) !important; }
+html[data-brand="aurelius"] .ap-tabs button.active { color: var(--au-gold) !important; box-shadow: inset 0 -2px 0 var(--au-gold) !important; }
+
+/* Handy */
+@media (max-width: 768px) {
+  html[data-brand="aurelius"] .message-row.ai-message > .content { padding: 12px 15px 14px !important; }
+  html[data-brand="aurelius"] .message-row.ai-message > .avatar { width: 28px !important; height: 28px !important; padding: 4px; }
+  html[data-brand="aurelius"] .brand-name { font-size: 20px !important; }
+  html[data-brand="aurelius"] .welcome-screen::before { width: 64px; height: 64px; margin-bottom: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-brand="aurelius"] .welcome-screen::before,
+  html[data-brand="aurelius"] .greeting,
+  html[data-brand="aurelius"] .greeting span { animation: none !important; }
+}
