@@ -33,7 +33,7 @@ import * as Spotify from './spotify.js';
 import { mount as mountSpotifyPlayer, show as showSpotifyPlayer } from './spotify-player.js';
 import * as Menu from './menu.js';
 import { Router } from './router.js';
-import { Storage } from './storage.js';
+import { Storage, isMine, currentBrand } from './storage.js';
 import { initGoogleLogin, loginWithEmail, registerWithEmail, logoutUser, onAuthStateChanged, resendVerificationEmail, refreshAuth, auth } from './auth.js';
 import { ensureDbConnection, retryDbNow, dbState } from './firebase.js';
 import { apiFetch, apiJson } from './backend.js';
@@ -87,8 +87,11 @@ const stopBtn = document.getElementById('stop-btn');
 // „Coden Flash“ → auf kleinen Bildschirmen nur „Flash“ (das „Coden“ blendet CSS aus)
 function setModelLabel(name) {
     const el = document.getElementById('current-model-text'); if (!el) return;
-    const n = String(name || '').trim(); const short = n.replace(/^Coden\s+/, '');
-    el.replaceChildren(...(short !== n ? [Object.assign(document.createElement('span'), { className: 'ml-brand', textContent: 'Coden ' }), short] : [n]));
+    // Coden × Aurelius: Modelle heißen je nach Marke „Coden …“ oder „Aurelius …“
+    const brand = currentBrand() === 'aurelius' ? 'Aurelius' : 'Coden';
+    const raw = String(name || '').trim(); const short = raw.replace(/^(Coden|Aurelius)\s+/, '');
+    const n = short !== raw ? `${brand} ${short}` : raw;
+    el.replaceChildren(...(short !== raw ? [Object.assign(document.createElement('span'), { className: 'ml-brand', textContent: brand + ' ' }), short] : [n]));
     el.title = n;
 }
 function setStreaming(on) {
@@ -359,11 +362,12 @@ if (auth) {
                     initApp();
                 } else {
                     sessions = Storage.getSessions();
-                    if (sessions.length === 0) {
+                    const mineNow = sessions.filter(isMine);
+                    if (mineNow.length === 0) {
                         currentSession = Storage.createNewSession();
-                        sessions.push(currentSession);
+                        sessions.unshift(currentSession);
                     } else {
-                        currentSession = sessions.find(x => x.id === activeSessionId) || sessions[0];
+                        currentSession = mineNow.find(x => x.id === activeSessionId) || mineNow[0];
                     }
                     activeSessionId = currentSession.id;
                     loadSession(activeSessionId);
@@ -522,7 +526,7 @@ const multimodalLive = sharedLive; // dieselbe Verbindung nutzt auch das Lern-St
 let appListenersWired = false;
 function initApp() {
     Buddy.init();
-    Layout.init({ sessionsGetter: () => sessions });
+    Layout.init({ sessionsGetter: () => sessions.filter(isMine) });
     try {
         appInitialized = true; 
         refreshPush(); Tasks.start(); setTimeout(() => refreshUsageBanner(true), 1500);
@@ -530,13 +534,14 @@ function initApp() {
         sessions = Storage.getSessions();
         
         // Session laden oder neu erstellen
-        if (sessions.length === 0) { 
+        const mineStart = sessions.filter(isMine); // nur Chats der gewählten Marke (Coden / Aurelius)
+        if (mineStart.length === 0) { 
             ChatApps.clear(); appPicker?.redraw();
         currentSession = Storage.createNewSession(); 
-            sessions.push(currentSession); 
+            sessions.unshift(currentSession); 
             Storage.saveSessions(sessions); 
         } else { 
-            currentSession = sessions[0]; 
+            currentSession = mineStart[0]; 
         }
         activeSessionId = currentSession.id;
         
@@ -591,7 +596,7 @@ function initApp() {
             });
 
             // Startseiten-Übersicht (fällige Aufgaben / Arbeiten & letzte Chats)
-            mountStartpageOverview({ getSessions: () => sessions, getActiveId: () => activeSessionId });
+            mountStartpageOverview({ getSessions: () => sessions.filter(isMine), getActiveId: () => activeSessionId });
 
             // „Ändern“ an einer Inline-Freigabe → Konnektoren-Seite (dort: Werkzeuge, Server, Browser-Domains widerrufen)
             document.addEventListener('coden:managePermissions', () => Router.go('verbindungen'));
@@ -1551,10 +1556,26 @@ if (newChatBtn) {
     });
 }
 
+// Coden × Aurelius: Beim Markenwechsel die Chats der anderen Marke ausblenden und deren letzten Chat öffnen
+document.addEventListener('coden:brand', () => {
+    setModelLabel(document.getElementById('current-model-text')?.textContent);
+    if (!appInitialized) return;
+    if (currentSession && isMine(currentSession) && !currentSession.temp) { UI.renderSidebar(sessions, activeSessionId); return; }
+    const next = sessions.find(s => isMine(s) && !s.temp);
+    if (next && next.messages?.length) loadSession(next.id);
+    else if (next) { loadSession(next.id); }
+    else openNewChat();
+    document.dispatchEvent(new CustomEvent('coden:sessions-changed'));
+});
+// Recherche gehört zu Aurelius: beim Wechsel zu Coden ausschalten
+document.addEventListener('coden:brand', (e) => {
+    if (e.detail === 'coden') Research.consume();
+});
+
 function loadSession(id) {
     dropTemp(id);
     ChatApps.clear(); appPicker?.redraw(); setTimeout(() => updateProjectChip(), 0);
-    const s = sessions.find(s => s.id === id) || sessions[0];
+    const s = sessions.find(s => s.id === id) || sessions.find(isMine) || sessions[0];
     if (s) {
         activeSessionId = s.id;
         currentSession = s;
@@ -1572,13 +1593,13 @@ function loadSession(id) {
 function deleteSession(id) {
     sessions = sessions.filter(s => s.id !== id);
     Storage.deleteSessionFromCloud?.(id);
-    if (sessions.length === 0) {
+    if (!sessions.some(isMine)) {
         currentSession = Storage.createNewSession();
-        sessions.push(currentSession);
+        sessions.unshift(currentSession);
         activeSessionId = currentSession.id;
         UI.resetUI();
     } else if (id === activeSessionId) {
-        currentSession = sessions[0];
+        currentSession = sessions.find(isMine);
         activeSessionId = currentSession.id;
         loadSession(currentSession.id);
         return;
@@ -2346,13 +2367,15 @@ async function handleSend() {
       try {
           const { handwritingRequested, forceHandwritingPrompt } = await import('./handwriting-core.js');
           const hasImg = (context[context.length - 1]?.images || []).length > 0;
-          if (localStorage.getItem('coden_hw_mode') === '1' || handwritingRequested(text)) hwExtra += '\n' + forceHandwritingPrompt({ withImage: hasImg });
+          if ((currentBrand() === 'aurelius' && localStorage.getItem('coden_hw_mode') === '1') || handwritingRequested(text)) hwExtra += '\n' + forceHandwritingPrompt({ withImage: hasImg });
       } catch (_) { /* ohne Handschrift weiter */ }
       const settingsNow = Storage.getSettings();
       const aiPrefs = normalizeAiPrefs(settingsNow.aiPrefs);
-      const lpExtra = learningProfilePrompt(settingsNow.learningProfile);
-      const weakExtra = sessionAtSend.temp ? '' : weakTopicsPrompt(settingsNow.weakTopics);
-      const tutorExtra = tutorModePrompt(settingsNow.tutorMode === true);
+      // Schulisches (Lernprofil, Schwächen, Tutor, Lernplan, Handschrift, schülerfreundlich) gehört zu Aurelius
+      const school = currentBrand() === 'aurelius';
+      const lpExtra = school ? learningProfilePrompt(settingsNow.learningProfile) : '';
+      const weakExtra = (sessionAtSend.temp || !school) ? '' : weakTopicsPrompt(settingsNow.weakTopics);
+      const tutorExtra = school ? tutorModePrompt(settingsNow.tutorMode === true) : '';
       const factExtra = factConfidencePrompt(aiPrefs.factCheck);
       const pastHits = (!sessionAtSend.temp && aiPrefs.pastChatMemory)
           ? searchPastChats(sessions, sessionAtSend.id, text)
@@ -2365,7 +2388,7 @@ async function handleSend() {
               return ret.snippetsText ? `\n[RELEVANTE ABSCHNITTE AUS DEN ZERLEGTEN DOKUMENTEN DIESES CHATS]\n${ret.tocText}\n\n${ret.snippetsText}\n` : '';
           })()
           : '';
-      const hzExtra = getAutoHumanizerPrompt('chat');
+      const hzExtra = school ? getAutoHumanizerPrompt('chat') : '';
       const routed = routeModelForPrompt({
           text,
           hasImages: attachedImages.length > 0,
@@ -2379,12 +2402,12 @@ async function handleSend() {
           ? (currentSelectedModel === 'auto' ? 'flash' : currentSelectedModel)
           : routed.tier;
       if (routed.auto) {
-          initialLive.think({ h: `Auto-Router: ${TIER_DISPLAY[effectiveTier] || effectiveTier}`, v: routed.reason || '' });
+          initialLive.think({ h: `Auto-Router: ${String(TIER_DISPLAY[effectiveTier] || effectiveTier).replace(/^Coden\b/, currentBrand() === 'aurelius' ? 'Aurelius' : 'Coden')}`, v: routed.reason || '' });
       }
       if (pastHits.length) {
           initialLive.think({ h: `Frühere Chats durchsucht (${pastHits.length} Treffer)`, v: pastHits.map(h => h.title).join(', ') });
       }
-      const systemPrompt = buildChatPrompt({ userName, extras: `${lpExtra}${weakExtra}${tutorExtra}${factExtra}${pastExtra}${followDocExtra}${sessionAtSend.temp ? '' : StudyStore.context()}${nbExtra ? '\n' + nbExtra : ''}${hwExtra ? '\n' + hwExtra : ''}${hzExtra ? '\n' + hzExtra : ''}\n${MCP.prompt()}${ChatApps.prompt()}${personal}${Assistants.prompt(sessionAtSend.assistantId)}${skillInfo.text}${researchOn ? '' : WebSearch.prompt()}${spotifyPrompt()}${researchExtra}${proj.text}` });
+      const systemPrompt = buildChatPrompt({ userName, extras: `${lpExtra}${weakExtra}${tutorExtra}${factExtra}${pastExtra}${followDocExtra}${(sessionAtSend.temp || !school) ? '' : StudyStore.context()}${nbExtra ? '\n' + nbExtra : ''}${hwExtra ? '\n' + hwExtra : ''}${hzExtra ? '\n' + hzExtra : ''}\n${MCP.prompt()}${ChatApps.prompt()}${personal}${Assistants.prompt(sessionAtSend.assistantId)}${skillInfo.text}${researchOn ? '' : WebSearch.prompt()}${spotifyPrompt()}${researchExtra}${proj.text}` });
       context.unshift({ role: 'system', content: systemPrompt });
 
       Storage.syncNow(); // Frage sofort sichern, damit andere Geräte sie sehen

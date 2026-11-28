@@ -3,6 +3,7 @@ import { splitArtifacts, Artifacts, ARTIFACT_ICON, ARTIFACT_LABEL } from './arti
 import { createThinkPanel, thinkSummary } from './think-panel.js';
 import { splitSuggestions } from './system-prompt.js';
 import { colorize, extractWidgets, hydrateWidgets, loader } from './rich-elements.js';
+import { isMine } from './storage.js';
 
 const AI_PROFILE_PIC_SRC = './images/coden_logo.jpg';
 
@@ -347,7 +348,7 @@ export const UI = {
 
     renderSidebar: (sessions, activeSessionId) => {
         document.getElementById('sb-ctx-menu')?.remove();
-        sessions = sessions.filter(s => !s.temp); // temporäre Chats tauchen nicht im Verlauf auf
+        sessions = sessions.filter(s => !s.temp && isMine(s)); // temporäre Chats und Chats der anderen Marke (Coden/Aurelius) nicht zeigen
         const list = document.querySelector('.sidebar-scroll-area');
         if (!list) return;
         const collapsed = (() => { try { return JSON.parse(localStorage.getItem('coden_sb_collapsed') || '{}'); } catch (_) { return {}; } })();

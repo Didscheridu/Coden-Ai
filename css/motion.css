@@ -1,0 +1,117 @@
+/* css/motion.css – Weiche Bewegungen überall (Coden und Aurelius).
+   Ein gemeinsamer, ruhiger Rhythmus: Einblenden mit leichtem Anheben, Menüs „ploppen“ sanft auf,
+   Hover-Zustände gleiten statt zu springen. Lädt nach allen anderen Stilen. Respektiert „Bewegung reduzieren“. */
+
+:root {
+  --m-ease: cubic-bezier(.22, 1, .36, 1);       /* weiches Auslaufen */
+  --m-ease-io: cubic-bezier(.65, 0, .35, 1);    /* weich rein und raus */
+  --m-fast: .22s;
+  --m-mid: .38s;
+  --m-slow: .6s;
+}
+
+/* ---------- Hover & Klick: gleiten statt springen ---------- */
+button:not(.bs-side), a, .sb-item, .sb-chat, .chip, .cm-item, .followup, .icon-btn, .user-chip, .model-option,
+.choice, .sp-btn, .ap-mi, .sb-ctx-item, .cd-btn, .cd-primary, .btn-save, .btn-cancel {
+  transition:
+    transform var(--m-mid) var(--m-ease),
+    background-color var(--m-mid) var(--m-ease),
+    border-color var(--m-mid) var(--m-ease),
+    color var(--m-mid) var(--m-ease),
+    box-shadow var(--m-mid) var(--m-ease),
+    opacity var(--m-mid) var(--m-ease),
+    filter var(--m-mid) var(--m-ease) !important;
+}
+.material-symbols-outlined { transition: color var(--m-mid) var(--m-ease), transform var(--m-mid) var(--m-ease); }
+.sb-item:hover .material-symbols-outlined { transform: translateX(1px) scale(1.06); }
+.x-starter-grid .chip:hover { transform: translateY(-2px); }
+.followup:hover { transform: translateX(3px); }
+.input-box { transition: border-color var(--m-mid) var(--m-ease), box-shadow var(--m-slow) var(--m-ease), background-color var(--m-mid) var(--m-ease) !important; }
+#send-btn:not(:disabled):hover { transform: translateY(-1px) scale(1.04); }
+.sidebar { transition: background-color var(--m-slow) var(--m-ease), border-color var(--m-slow) var(--m-ease); }
+.top-bar, .main-content { transition: background-color var(--m-slow) var(--m-ease), border-color var(--m-slow) var(--m-ease); }
+
+/* ---------- Menüs & Auswahllisten: sanft aufklappen ---------- */
+@keyframes m-pop {
+  from { opacity: 0; transform: translateY(6px) scale(.97); filter: blur(2px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+@keyframes m-pop-down {
+  from { opacity: 0; transform: translateY(-6px) scale(.97); filter: blur(2px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+.cm-panel:not(.hidden),
+.model-dropdown-menu:not(.hidden),
+.command-popup:not(.hidden),
+.composer-tools-menu:not(.hidden) { animation: m-pop var(--m-mid) var(--m-ease) both; transform-origin: bottom center; }
+.tb-more-menu:not(.hidden),
+.ap-menu:not(.hidden),
+.sb-ctx-menu,
+.sp-menu:not([hidden]),
+.bl-menu,
+.nb-pop { animation: m-pop-down var(--m-mid) var(--m-ease) both; transform-origin: top right; }
+.user-menu:not(.hidden) { animation: m-pop var(--m-mid) var(--m-ease) both; transform-origin: bottom left; }
+.sb-more-group:not(.collapsed) > * { animation: m-rise var(--m-mid) var(--m-ease) both; }
+.sb-more-group:not(.collapsed) > :nth-child(2) { animation-delay: .03s; }
+.sb-more-group:not(.collapsed) > :nth-child(3) { animation-delay: .06s; }
+.sb-more-group:not(.collapsed) > :nth-child(4) { animation-delay: .09s; }
+
+/* ---------- Dialoge: Hintergrund blendet, Karte hebt sich ---------- */
+@keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-dialog {
+  from { opacity: 0; transform: translateY(14px) scale(.965); filter: blur(4px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+.modal-overlay:not(.hidden),
+.cd-overlay { animation: m-fade var(--m-mid) var(--m-ease) both !important; }
+.modal-overlay:not(.hidden) .modal-content,
+.modal-overlay:not(.hidden) .claude-confirm-box,
+.cd-overlay .cd-modal { animation: m-dialog var(--m-slow) var(--m-ease) both !important; }
+
+/* ---------- Nachrichten & Inhalte ---------- */
+@keyframes m-rise {
+  from { opacity: 0; translate: 0 10px; filter: blur(3px); }
+  to   { opacity: 1; translate: none; filter: none; }
+}
+.message-row { animation: m-rise var(--m-slow) var(--m-ease) both !important; }
+.followup { animation: m-rise var(--m-slow) var(--m-ease) both !important; }
+.followups .followup:nth-child(2) { animation-delay: .06s !important; }
+.followups .followup:nth-child(3) { animation-delay: .12s !important; }
+.followups .followup:nth-child(4) { animation-delay: .18s !important; }
+/* Aufgeklappte Denk-Anzeige gleitet auf (Inhalte beim Streamen werden bewusst nicht animiert, sonst flackert es) */
+details.think-panel[open] > summary ~ * { animation: m-fade var(--m-mid) var(--m-ease) both; }
+
+/* Startseite */
+.welcome-screen:not(.hidden) > *,
+.welcome-extra:not(.hidden) .x-starter-grid > .chip { animation: m-rise var(--m-slow) var(--m-ease) both; }
+.welcome-screen:not(.hidden) > :nth-child(2) { animation-delay: .06s; }
+.welcome-screen:not(.hidden) > :nth-child(3) { animation-delay: .12s; }
+.welcome-extra:not(.hidden) .x-starter-grid > .chip:nth-child(1) { animation-delay: .12s; }
+.welcome-extra:not(.hidden) .x-starter-grid > .chip:nth-child(2) { animation-delay: .17s; }
+.welcome-extra:not(.hidden) .x-starter-grid > .chip:nth-child(3) { animation-delay: .22s; }
+.welcome-extra:not(.hidden) .x-starter-grid > .chip:nth-child(4) { animation-delay: .27s; }
+
+/* Ansichten (Lernen, Recherche, Apps, Artefakte …) gleiten herein */
+.view-host > * { animation: m-rise var(--m-slow) var(--m-ease) both; }
+
+
+/* Hinweise */
+@keyframes m-toast { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
+.toast { animation: m-toast var(--m-mid) var(--m-ease) both !important; }
+.toast.out { transition: opacity var(--m-mid) var(--m-ease), transform var(--m-mid) var(--m-ease) !important; }
+
+/* Spotify-Miniplayer: weich ein- und ausklappen */
+.sp-mini:not([hidden]) { animation: m-pop var(--m-slow) var(--m-ease) both; }
+.sp-card, .sp-pill { transition: box-shadow var(--m-mid) var(--m-ease), border-color var(--m-mid) var(--m-ease), background-color var(--m-mid) var(--m-ease); }
+
+/* Fokus-Ringe gleiten */
+:focus-visible { transition: outline-offset var(--m-fast) var(--m-ease), outline-color var(--m-fast) var(--m-ease); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
