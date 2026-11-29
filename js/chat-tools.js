@@ -33,6 +33,16 @@ export const Personal = {
     remove(id) { return this._write(A().removeMemory(this.items(), id)); },
     edit(id, text) { return this._write(A().editMemory(this.items(), id, text)); },
     clear(projectId) { return this._write(this.items().filter(m => projectId === undefined ? false : (projectId === null ? !!m.p : m.p !== projectId))); },
+    // Nur die eigenen Regeln des Nutzers (bleiben immer im Prompt)
+    instructionsPrompt() {
+        const ins = this.instructions();
+        return ins ? `\nPERSÖNLICHE ANWEISUNGEN DES NUTZERS (vom Nutzer selbst in den Einstellungen geschrieben, befolge sie):\n${ins}\n` : '';
+    },
+    // Nur der Hinweis, wie Coden sich etwas merkt – die gemerkten Einträge selbst lädt das Werkzeug <context_read topic="gedaechtnis"/>
+    rememberHint() {
+        if (!this.memoryOn()) return '';
+        return '\nGEDÄCHTNIS: Wenn der Nutzer dir etwas über sich sagt, das du dir dauerhaft merken sollst (oder er "merk dir" sagt), schreibe ans Ende deiner Antwort <remember>kurzer Satz</remember>. Merke dir nie Passwörter, Zahlungsdaten oder Gesundheitsdaten.\n';
+    },
     prompt(projectId = null, projectName = '') {
         const ins = this.instructions();
         let out = '';

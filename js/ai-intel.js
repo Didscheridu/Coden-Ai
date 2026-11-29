@@ -257,7 +257,7 @@ FAKTEN- & UNSICHERHEITS-KENNZEICHNUNG:
 - Bei sachlichen Wissens-, Geschichts-, Naturwissenschafts-, Rechts- oder aktuellen Fragen: trenne erkennbar zwischen gesichertem Wissen und unsicheren Details.
 - Wenn alle Kernaussagen sicher sind, reicht am Ende ein knapper Hinweis oder bei Unsicherheiten ein kurzer kompakter Block:
   > [!NOTE] Fakten-Check: Sicher = … · Unsicher / bitte gegenprüfen = …
-- Erfinde NIEMALS Zahlen, Jahreszahlen, Zitate oder Studien. Bei reinem Smalltalk oder reinen Kreativaufgaben lasse den Hinweis weg.`;
+- Erfinde NIEMALS Zahlen, Jahreszahlen, Zitate oder Studien. Bei reinem Smalltalk, reinen Kreativaufgaben und Fragen zu den eigenen Daten des Nutzers (Repos, Dateien, Apps, Konnektoren – dafür gibt es Werkzeuge) lasse den Hinweis weg.`;
 }
 
 // ---------- 7. KI-Einstellungen Normalisierung ----------

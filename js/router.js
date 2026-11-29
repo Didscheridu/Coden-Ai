@@ -1,5 +1,6 @@
 // js/router.js – Tabs über die Adresse (#/apps, #/artefakte, #/buddy …). Zurück-Taste und Links funktionieren dadurch.
 // Der Chat ist die Startansicht; jede andere Ansicht wird in #view-host angezeigt.
+import { hubOf, tabBar, rememberTab } from './hubs.js';
 const views = {};
 let current = null;
 let currentKey = '';
@@ -79,9 +80,11 @@ export const Router = {
         const h = host();
         const c = chat();
 
-        document.querySelectorAll('.sb-nav [data-route]').forEach(a =>
-            a.classList.toggle('active', a.dataset.route === (view ? name : 'chat'))
-        );
+        const activeRoute = view ? name : 'chat';
+        document.querySelectorAll('.sb-nav [data-route]').forEach(a => {
+            const inHub = (a.dataset.routes || '').split(/\s+/).includes(activeRoute);
+            a.classList.toggle('active', a.dataset.route === activeRoute || inHub);
+        });
 
         if (window.innerWidth <= 768) {
             document.getElementById('main-sidebar')?.classList.add('collapsed');
@@ -89,7 +92,7 @@ export const Router = {
         }
 
         if (!view || !h) {
-            if (h) { h.classList.add('hidden'); h.replaceChildren(); }
+            if (h) { h.classList.add('hidden'); h.classList.remove('has-hub'); h.replaceChildren(); }
             c?.classList.remove('hidden');
             document.body.dataset.view = 'chat';
             return;
@@ -101,14 +104,25 @@ export const Router = {
         document.body.dataset.view = name;
         current = view;
 
+        // Zusammengefasste Bereiche: Tabs oben, die Ansicht darunter in einem eigenen Container
+        let target = h;
+        const hub = !params.length ? hubOf(name) : null;
+        h.classList.toggle('has-hub', !!hub);
+        if (hub) {
+            rememberTab(name);
+            target = document.createElement('div');
+            target.className = 'hub-body';
+            h.append(tabBar(name, (r) => Router.go(r)), target);
+        }
+
         try {
-            await view.mount(h, params);
+            await view.mount(target, params);
             if (seq !== renderSeq) return;
         } catch (e) {
             console.error('[router mount]', name, e);
             if (seq !== renderSeq) return;
             currentKey = '';
-            showRouteError(h, e, () => Router.render(true));
+            showRouteError(target, e, () => Router.render(true));
         }
     },
     init() {

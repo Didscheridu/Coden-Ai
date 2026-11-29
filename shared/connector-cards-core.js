@@ -822,7 +822,36 @@ function stripFakeConnectorBrowser(text, activeServers = [], catalog = null) {
     return { text: cleaned.replace(/\n{3,}/g, '\n\n').trim(), hadFakeBrowser, matchedServer };
 }
 
-function matchActiveServersForPrompt(userText, activeServers = [], catalog = null) {
+// Ist die Nachricht eine Folgefrage zum vorigen Thema („und hab ich auch eins namens X?“, „gibt es noch …“)?
+const FOLLOW_UP_RE = /^\s*(und|auch|aber|oder|noch|ok|okay|achso|ach so|dann|gibt es|gibts|hab(?:e)? ich|hast du|ist|sind|welche|wie viele|wieviele|was ist mit|und was|zeig|nochmal|mehr)\b|\b(auch|noch|namens|heißt|heisst|genannt|davon|dazu|darin|darauf|dort|dem|das da|die da)\b/i;
+function isFollowUp(text) {
+    const t = String(text || '').trim();
+    return t.length > 0 && t.length <= 160 && FOLLOW_UP_RE.test(t);
+}
+// Welcher Konnektor war im vorigen Wortwechsel im Spiel? (Werkzeug-Schritt, Spezial-Karte oder Name im Text)
+function serverFromPrevious(previousText, activeServers = []) {
+    const p = String(previousText || '');
+    if (!p.trim() || !activeServers.length) return null;
+    const low = p.toLowerCase();
+    let best = null, bestScore = 0;
+    for (const srv of activeServers) {
+        const name = String(srv.name || '').toLowerCase();
+        let sc = 0;
+        if (name.length >= 3) {
+            if (new RegExp(`<mcp_call[^>]*server\\s*=\\s*["']?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(p)) sc += 60;
+            if (low.includes(`data-src="${name}"`) || low.includes(`ausgeführt: ${name}`) || low.includes(`· ${name}`)) sc += 40;
+            if (low.includes(name)) sc += 10;
+        }
+        const isGh = srv.catalogId === 'github' || /github/i.test(`${srv.name || ''} ${srv.url || ''}`);
+        if (isGh && /\b(repo|repos|repositor(y|ies)|github)\b/i.test(p)) sc += 25;
+        const isGd = srv.native === 'gdrive' || srv.catalogId === 'google-drive';
+        if (isGd && /\b(google\s*drive|drive)\b/i.test(p)) sc += 25;
+        if (sc > bestScore) { bestScore = sc; best = srv; }
+    }
+    return bestScore >= 25 ? best : null;
+}
+
+function matchActiveServersForPrompt(userText, activeServers = [], catalog = null, { previous = '' } = {}) {
     if (!Array.isArray(activeServers) || !activeServers.length) return [];
     const raw = String(userText || '').toLowerCase();
     const norm = raw.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
@@ -863,12 +892,19 @@ function matchActiveServersForPrompt(userText, activeServers = [], catalog = nul
         }
     }
 
+    // Folgefrage ohne eigenen Treffer → beim Konnektor der vorigen Frage bleiben
+    if (!hits.size && previous && isFollowUp(userText)) {
+        const prevSrv = serverFromPrevious(previous, activeServers);
+        if (prevSrv) bump(prevSrv, 30);
+    }
+
     return [...hits.values()].sort((a, b) => b.score - a.score).map(x => x.server);
 }
 
-function detectMissedConnectorCall({ userText, aiText, hadFakeToolStep = false, hadFakeBrowser = false, fakeBrowserServer = null, activeServers = [], catalog = null }) {
+function detectMissedConnectorCall({ userText, aiText, hadFakeToolStep = false, hadFakeBrowser = false, fakeBrowserServer = null, activeServers = [], catalog = null, previous = '' }) {
     if (!Array.isArray(activeServers) || !activeServers.length) return null;
-    const matched = matchActiveServersForPrompt(userText, activeServers, catalog);
+    const matched = matchActiveServersForPrompt(userText, activeServers, catalog, { previous });
+    const followUp = !!previous && isFollowUp(userText) && matched.length > 0 && matched[0] === serverFromPrevious(previous, activeServers);
     const primary = fakeBrowserServer || matched[0] || null;
     if (!primary) return null;
 
@@ -884,13 +920,13 @@ function detectMissedConnectorCall({ userText, aiText, hadFakeToolStep = false, 
 
     // Nur auslösen, wenn der Nutzer wirklich Daten/Aktionen will ODER das Modell Halluzinations-Spuren zeigt
     if (!hadFakeToolStep && !hadFakeBrowser && !claimsApiAccess) {
-        if (isGeneralExplain || !hasActionOrPersonalIntent) return null;
+        if (isGeneralExplain || (!hasActionOrPersonalIntent && !followUp)) return null;
     }
 
     // Deterministische sichere Lese-Direktaufrufe für die häufigsten Alltagsfragen
     let directCall = null;
-    if (isGh && /\b(repo|repos|repso|repository|repositories|projekte?)\b/i.test(u)
-        && /\b(mein|meine|meinen|meinem|habe ich|welche|alle|zeig|liste|auflisten)\b/i.test(u)
+    if (isGh && (/\b(repo|repos|repso|repository|repositories|projekte?)\b/i.test(u) || followUp)
+        && /\b(mein|meine|meinen|meinem|habe ich|hab ich|welche|alle|zeig|liste|auflisten|namens|heißt|heisst|gibt es)\b/i.test(u)
         && !/\b(erstell|neu|delete|lösch|push|commit|branch|issue|pull\s*request|datei|file|code\s+in|readme)\b/i.test(u)) {
         directCall = { server: primary.name, tool: 'list_repositories', args: {} };
     } else if (isGd && /\b(datei|dateien|ordner|dokument|dokumente|files?|drive)\b/i.test(u)
@@ -1045,6 +1081,8 @@ return {
     stripFakeConnectorBrowser,
     matchActiveServersForPrompt,
     detectMissedConnectorCall,
+    isFollowUp,
+    serverFromPrevious,
     normalizeMcpToolArgs,
     isGithubListReposAlias
 };
