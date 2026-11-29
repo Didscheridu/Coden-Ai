@@ -5,10 +5,10 @@
    choose: Zwei Seiten zur Auswahl. leave: Die gewählte Seite füllt den Bildschirm und blendet aus. */
 
 .bs {
-  --bs-gold: #F6D36B;
+  --bs-gold: #E3BC5C;
   --bs-gold-hi: #FFF1C1;
   --bs-gold-deep: #D9A23C;
-  --bs-gold-grad: linear-gradient(115deg, #FFF4CF 0%, #F7D774 26%, #E5B04A 50%, #FFE9A6 72%, #D69A33 100%);
+  --bs-gold-grad: linear-gradient(115deg, #F4DC97 0%, #E3BC5C 50%, #C99A35 100%);
   --bs-violet: #8B7CF6;
   /* Ziel der Emblem-Hälften (misst js/brand.js: Mitte des Logos der jeweiligen Seite) */
   --bs-cx: -25vw; --bs-cy: 0px; --bs-cs: .85;
@@ -79,15 +79,14 @@
 /* Aurelius: tiefes Schwarz, warmes Goldlicht, feine Ringe */
 .bs-aurelius .bs-bg {
   background:
-    radial-gradient(55% 50% at 60% 42%, rgba(246, 211, 107, .20), transparent 70%),
-    radial-gradient(35% 30% at 20% 90%, rgba(217, 162, 60, .10), transparent 70%),
-    repeating-radial-gradient(circle at 60% 42%, rgba(246, 211, 107, .055) 0 1px, transparent 1px 46px),
-    linear-gradient(200deg, #0d0b07 0%, #070605 55%, #030302 100%);
+    radial-gradient(55% 50% at 60% 42%, rgba(227, 188, 92, .08), transparent 70%),
+    repeating-radial-gradient(circle at 60% 42%, rgba(255, 255, 255, .03) 0 1px, transparent 1px 46px),
+    linear-gradient(200deg, #1a1a1a 0%, #111111 55%, #0a0a0a 100%);
 }
 .bs-aurelius .bs-bg::after {
   content: '';
   position: absolute; inset: -20%;
-  background: linear-gradient(105deg, transparent 40%, rgba(255, 236, 170, .07) 50%, transparent 60%);
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .04) 50%, transparent 60%);
   animation: bs-sheen 7s ease-in-out infinite;
 }
 @keyframes bs-sheen { 0%, 20% { transform: translateX(-60%); } 70%, 100% { transform: translateX(60%); } }
@@ -111,7 +110,7 @@
 .bs-logo { width: clamp(76px, 9vw, 112px); height: clamp(76px, 9vw, 112px); display: grid; place-items: center; margin-bottom: 6px; transition: transform .9s cubic-bezier(.22, 1, .36, 1), filter .9s cubic-bezier(.22, 1, .36, 1); }
 .bs-logo svg, .bs-logo img { width: 100%; height: 100%; display: block; }
 .bs-coden .bs-logo { color: #fff; filter: drop-shadow(0 0 22px rgba(139, 124, 246, .55)); }
-.bs-aurelius .bs-logo { filter: drop-shadow(0 0 26px rgba(246, 211, 107, .40)); }
+.bs-aurelius .bs-logo { filter: drop-shadow(0 0 18px rgba(227, 188, 92, .22)); }
 
 .bs-kicker {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -136,19 +135,14 @@
   font-weight: 600;
   font-size: clamp(50px, 6.6vw, 86px);
   letter-spacing: -.01em;
-  background: var(--bs-gold-grad);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: bs-gold-flow 6s ease-in-out infinite;
+  color: #F2F2F2;
   padding: 0 .08em;
 }
 @keyframes bs-gold-flow { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 
 .bs-desc { font-size: 15px; line-height: 1.55; max-width: 34ch; }
 .bs-coden .bs-desc { color: #b4b4be; }
-.bs-aurelius .bs-desc { color: #d8ccb0; font-family: 'Cormorant Garamond', serif; font-size: 19px; font-weight: 500; line-height: 1.4; }
+.bs-aurelius .bs-desc { color: #B4B4B4; font-family: 'Cormorant Garamond', serif; font-size: 19px; font-weight: 500; line-height: 1.4; }
 
 .bs-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 2px; }
 .bs-tags span {
@@ -159,9 +153,9 @@
 }
 .bs-coden .bs-tags span { border: 1px solid rgba(255, 255, 255, .12); color: #d6d6de; background: rgba(255, 255, 255, .03); }
 .bs-aurelius .bs-tags span {
-  border: 1px solid rgba(246, 211, 107, .28);
-  color: var(--bs-gold);
-  background: rgba(246, 211, 107, .05);
+  border: 1px solid rgba(255, 255, 255, .12);
+  color: #C9C9C9;
+  background: rgba(255, 255, 255, .03);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 10.5px;
   letter-spacing: .12em;
@@ -189,7 +183,7 @@
   font-size: 12px;
   letter-spacing: .16em;
   text-transform: uppercase;
-  box-shadow: 0 10px 34px rgba(246, 211, 107, .28), inset 0 1px 0 rgba(255, 255, 255, .5);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .4);
 }
 .bs-last {
   display: none;
@@ -215,7 +209,7 @@
 .bs[data-stage="choose"] .bs-side:hover .bs-cta .material-symbols-outlined,
 .bs.bs-kb[data-stage="choose"] .bs-side:focus .bs-cta .material-symbols-outlined { transform: translateX(4px); }
 .bs[data-stage="choose"] .bs-aurelius:hover .bs-cta,
-.bs.bs-kb[data-stage="choose"] .bs-aurelius:focus .bs-cta { box-shadow: 0 14px 44px rgba(246, 211, 107, .42), inset 0 1px 0 rgba(255, 255, 255, .5); }
+.bs.bs-kb[data-stage="choose"] .bs-aurelius:focus .bs-cta { box-shadow: 0 14px 36px rgba(227, 188, 92, .22), inset 0 1px 0 rgba(255, 255, 255, .4); }
 .bs.bs-kb[data-stage="choose"] .bs-side:focus .bs-cta { outline: 2px solid currentColor; outline-offset: 3px; }
 .bs[data-stage="choose"]:has(.bs-side:hover) .bs-side:not(:hover),
 .bs.bs-kb[data-stage="choose"]:has(.bs-side:focus) .bs-side:not(:focus) { filter: brightness(.62) saturate(.8); }
@@ -239,7 +233,7 @@
 .bs-half { position: absolute; inset: 0; display: grid; place-items: center; will-change: transform, clip-path, opacity; }
 .bs-half svg, .bs-half img { width: 100%; height: 100%; display: block; }
 .bs-half-c { color: #fff; filter: drop-shadow(0 0 18px rgba(139, 124, 246, .6)); clip-path: inset(-40% 50% -40% -40%); animation: bs-in-left .9s cubic-bezier(.22, 1, .36, 1) .15s both; }
-.bs-half-a { filter: drop-shadow(0 0 18px rgba(246, 211, 107, .5)); clip-path: inset(-40% -40% -40% 50%); animation: bs-in-right .9s cubic-bezier(.22, 1, .36, 1) .15s both; }
+.bs-half-a { filter: drop-shadow(0 0 18px rgba(227, 188, 92, .3)); clip-path: inset(-40% -40% -40% 50%); animation: bs-in-right .9s cubic-bezier(.22, 1, .36, 1) .15s both; }
 @keyframes bs-in-left  { from { opacity: 0; transform: translateX(-60px); } to { opacity: 1; transform: none; } }
 @keyframes bs-in-right { from { opacity: 0; transform: translateX(60px); }  to { opacity: 1; transform: none; } }
 

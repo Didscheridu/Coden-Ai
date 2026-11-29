@@ -234,5 +234,52 @@ Insgesamt kurz (höchstens 220 Wörter). Erfinde keine Termine.`;
     ];
   }
 
-  return { NAME, LIMITS, DEFAULT, EARLY_MIN, cleanSettings, isDue, dateKey, minutesOf, longDate, snapshotFromStudy, cleanSnapshot, snapshotText, fallbackPlan, parsePlan, plannerPrompt, workerPrompt, editorPrompt, assemble, steps, addDays };
+  // Brief für die Anzeige in Abschnitte zerlegen (zum Ein- und Ausklappen).
+  // Ergebnis: { head: Text vor dem ersten ##, sections: [{ title, kind, icon, label, body, open, tags, preview }], closing }
+  const KIND_OF = [
+    [/^✍️?\s*/, 'hausaufgabe', 'edit_note', 'Hausaufgabe · in deiner Handschrift'],
+    [/^🎯\s*/, 'arbeit', 'target', 'Arbeit vorbereiten'],
+    [/^📚\s*/, 'lernen', 'menu_book', 'Lerneinheit'],
+    [/^🔁\s*/, 'wiederholen', 'replay', 'Wiederholen'],
+    [/^💬\s*/, 'coden', 'forum', 'Bericht von Coden'],
+    [/^•\s*/, 'arbeit', 'task_alt', 'Erledigt']
+  ];
+  function splitSections(text) {
+    const src = String(text || '').replace(/\r/g, '');
+    // Nur ## außerhalb von Blöcken (<handwriting>, <quiz> …, ```) zählen
+    const lines = src.split('\n'); const parts = []; let cur = { title: null, lines: [] }; let inBlock = null; let fence = false;
+    for (const ln of lines) {
+      if (/^```/.test(ln.trim())) fence = !fence;
+      const open = !fence && ln.match(/^<(handwriting|quiz|flashcards|steps|tabs|stats|proscons|bars|plot|pie|lernplan)\b/i);
+      if (open && !new RegExp(`</${open[1]}>`, 'i').test(ln)) inBlock = open[1].toLowerCase();
+      else if (inBlock && new RegExp(`</${inBlock}>`, 'i').test(ln)) inBlock = null;
+      const h = !inBlock && !fence && ln.match(/^##\s+(.+?)\s*$/);
+      if (h) { parts.push(cur); cur = { title: h[1], lines: [] }; continue; }
+      if (!inBlock && !fence && /^\s*(---|\*\*\*|___)\s*$/.test(ln)) continue; // Trennlinien übernimmt die Gestaltung
+      cur.lines.push(ln);
+    }
+    parts.push(cur);
+    const head = parts[0].lines.join('\n').trim();
+    const sections = []; let closing = '';
+    for (const p of parts.slice(1)) {
+      const body = p.lines.join('\n').trim();
+      let title = p.title, kind = 'info', icon = 'article', label = '';
+      if (/^zum schluss/i.test(title)) { closing = body; continue; }
+      const hit = KIND_OF.find(([re]) => re.test(title));
+      if (hit) { title = title.replace(hit[0], ''); [, kind, icon, label] = hit; }
+      else if (/^heute nacht/i.test(title)) { kind = 'nacht'; icon = 'bedtime'; label = 'Was dein Team erledigt hat'; }
+      else if (/^(dein tag|heute)/i.test(title)) { kind = 'tag'; icon = 'today'; label = 'Was heute ansteht'; }
+      const tags = [];
+      if (/<handwriting\b/i.test(body)) tags.push('Handschrift');
+      if (/<quiz\b/i.test(body)) tags.push('Quiz');
+      if (/<flashcards\b/i.test(body)) tags.push('Karteikarten');
+      if (/<steps\b/i.test(body)) tags.push('Schritte');
+      const plain = body.replace(/<(\w+)[^>]*>[\s\S]*?<\/\1>/g, ' ').replace(/[#*_=>`|-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const preview = plain.length > 140 ? plain.slice(0, 137).replace(/\s+\S*$/, '') + ' …' : plain;
+      sections.push({ title: title.trim(), kind, icon, label, body, open: kind === 'nacht' || kind === 'tag', tags, preview });
+    }
+    return { head, sections, closing };
+  }
+
+  return { splitSections, NAME, LIMITS, DEFAULT, EARLY_MIN, cleanSettings, isDue, dateKey, minutesOf, longDate, snapshotFromStudy, cleanSnapshot, snapshotText, fallbackPlan, parsePlan, plannerPrompt, workerPrompt, editorPrompt, assemble, steps, addDays };
 });
