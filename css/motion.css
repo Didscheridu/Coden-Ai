@@ -1,4 +1,4 @@
-/* css/motion.css – Weiche Bewegungen überall (Coden und Aurelius).
+/* css/motion.css – Weiche Bewegungen überall in Coden.
    Ein gemeinsamer, ruhiger Rhythmus: Einblenden mit leichtem Anheben, Menüs „ploppen“ sanft auf,
    Hover-Zustände gleiten statt zu springen. Lädt nach allen anderen Stilen. Respektiert „Bewegung reduzieren“. */
 
@@ -11,7 +11,7 @@
 }
 
 /* ---------- Hover & Klick: gleiten statt springen ---------- */
-button:not(.bs-side), a, .sb-item, .sb-chat, .chip, .cm-item, .followup, .icon-btn, .user-chip, .model-option,
+button, a, .sb-item, .sb-chat, .chip, .cm-item, .followup, .icon-btn, .user-chip, .model-option,
 .choice, .sp-btn, .ap-mi, .sb-ctx-item, .cd-btn, .cd-primary, .btn-save, .btn-cancel {
   transition:
     transform var(--m-mid) var(--m-ease),

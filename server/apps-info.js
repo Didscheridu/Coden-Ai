@@ -1,13 +1,12 @@
-// Coden ↔ Aurelius: eine KI fragt die andere.
-// - an Coden: Coden sieht Kaydens Apps (Namen, Stand, Dateien; bei genannten Apps auch den Code) und antwortet sachlich.
-// - an Aurelius: Aurelius sieht den Lern-Studio-Stand, den die App mitschickt, und antwortet als Lernbegleiter.
+// Apps nachsehen: Ein Helfer liest Kaydens Apps (Namen, Stand, Dateien; bei genannten Apps auch den Code) und
+// beantwortet eine Frage dazu. Genutzt im Chat (<apps_info>…</apps_info>) und im Morgenbrief („Deine Apps“).
 const express = require('express');
 const db = require('./db');
 const Usage = require('./usage');
 const { generate } = require('./ai');
 const { rateLimit } = require('./rateLimit');
 const { wrapRouter } = require('./util');
-const S = require('../shared/sisters-core');
+const A = require('../shared/apps-info-core');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, n) => String(v == null ? '' : v).replace(/\u0000/g, '').slice(0, n);
@@ -41,41 +40,35 @@ async function appsContext(uid, question, { maxCode = 14000 } = {}) {
   return { text: lines.join('\n'), count: apps.length };
 }
 
-function systemFor(to, name) {
-  if (to === 'coden') return `Du bist Coden – KI für Code, Design und Apps (Teil von Coden × Aurelius). Deine Schwester-KI Aurelius (Schule & Lernen) fragt dich im Auftrag von ${name || 'Kayden'}. Antworte sachlich, kurz und auf Deutsch, nur auf Basis der Daten unten (Kaydens Apps und ihr Code). Wenn etwas nicht in den Daten steht, sag das. Keine Rückfragen, keine Artefakte, kein Code über 25 Zeilen.`;
-  return `Du bist Aurelius – Kaydens persönlicher Lern-Assistent (Teil von Coden × Aurelius). Deine Schwester-KI Coden (Code & Apps) fragt dich im Auftrag von ${name || 'Kayden'}. Antworte sachlich, kurz und auf Deutsch, nur auf Basis des Lern-Studio-Stands unten. Wenn etwas nicht drinsteht, sag das. Keine Rückfragen.`;
-}
+const SYSTEM = (name) => `Du schaust für Coden in den Apps von ${name || 'Kayden'} aus dem Apps-Builder nach. Antworte sachlich, kurz und auf Deutsch, nur auf Basis der Daten unten (Apps und ihr Code). Wenn etwas nicht in den Daten steht, sag das. Keine Rückfragen, keine Artefakte, kein Code über 25 Zeilen.`;
 
-// Eine KI fragt die andere. user = { uid, email, isOwner }
-async function askSister({ user, to, question, context = '', name = '', signal, meter, tier = 'flash' }) {
-  if (!S.NAMES[to]) throw fail(400, 'Unbekanntes Ziel.');
-  const q = str(question, S.LIMITS.question).trim();
+// Frage zu Kaydens Apps beantworten. user = { uid, email, isOwner }
+async function askApps({ user, question, name = '', signal, meter, tier = 'flash' }) {
+  const q = str(question, A.LIMITS.question).trim();
   if (q.length < 3) throw fail(400, 'Die Frage ist zu kurz.');
-  let data;
-  if (to === 'coden') data = (await appsContext(user.uid, q)).text;
-  else data = str(context, S.LIMITS.context).trim() || 'Im Lern-Studio ist nichts eingetragen.';
+  const data = (await appsContext(user.uid, q)).text;
   const text = await generate(tier, [
-    { role: 'system', content: systemFor(to, name) },
+    { role: 'system', content: SYSTEM(name) },
     { role: 'user', content: `${data}\n\n## Frage\n${q}` }
   ], { uid: user.uid, isOwner: user.isOwner, signal, meter, maxTokens: 1800, noTeaser: true });
-  return str(text, S.LIMITS.answer).trim();
+  return str(text, A.LIMITS.answer).trim();
 }
 
-function sistersRouter(requireAuth) {
+function appsInfoRouter(requireAuth) {
   const r = wrapRouter(express.Router());
   r.use(requireAuth);
-  r.post('/ask', rateLimit('sisters-ask', 20, 600), async (req, res) => {
-    const { to, question, context, name } = req.body || {};
+  r.post('/ask', rateLimit('appinfo-ask', 20, 600), async (req, res) => {
+    const { question, name } = req.body || {};
     const c = await Usage.check(req.user);
     if (!c.ok) return res.status(429).json({ error: c.message, code: 'limit', usage: c.view });
     const meter = new Usage.Meter(req.user, 'flash');
     try {
-      const answer = await askSister({ user: req.user, to, question, context, name, meter, signal: AbortSignal.timeout(90_000) });
-      res.json({ to, answer });
+      const answer = await askApps({ user: req.user, question, name, meter, signal: AbortSignal.timeout(90_000) });
+      res.json({ answer });
     } finally { await meter.close().catch(() => {}); }
   });
-  r.use((err, req, res, next) => { if (err.status) return res.status(err.status).json({ error: err.message }); console.error('[sisters]', err); res.status(500).json({ error: 'Die andere KI ist gerade nicht erreichbar.' }); });
+  r.use((err, req, res, next) => { if (err.status) return res.status(err.status).json({ error: err.message }); console.error('[appinfo]', err); res.status(500).json({ error: 'Die Apps konnten gerade nicht gelesen werden.' }); });
   return r;
 }
 
-module.exports = { sistersRouter, askSister, appsContext };
+module.exports = { appsInfoRouter, askApps, appsContext };

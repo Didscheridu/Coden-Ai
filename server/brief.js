@@ -1,6 +1,6 @@
-// Aurelius' Morgenbrief: Jeden Morgen (Standard 07:00) arbeitet ein Agenten-Team für Kayden und schreibt einen Brief.
+// Codens Morgenbrief: Jeden Morgen (Standard 07:00) arbeitet ein Agenten-Team für Kayden und schreibt einen Brief.
 // Ablauf eines Briefs (≈ 2–5 Minuten): Planer → bis zu 4 Agenten gleichzeitig (Hausaufgabe in Handschrift, Lernzettel,
-// Karteikarten …) + Coden wird nach den Apps gefragt → Aurelius schreibt den Rahmen → fertig, Push „Dein Morgenbrief ist da“.
+// Karteikarten …) + Stand der Apps → Coden schreibt den Rahmen → fertig, Push „Dein Morgenbrief ist da“.
 // Ausgelöst: (1) Cron (/api/cron/tasks, auch über vercel.json), (2) POST /api/brief/tick bei offener App, (3) „Jetzt anfordern“.
 // Firestore: brief_settings/{uid} (Einstellungen + letzter Lern-Studio-Schnappschuss), morning_briefs/{id}.
 const express = require('express');
@@ -11,7 +11,7 @@ const Push = require('./push');
 const { generate } = require('./ai');
 const { rateLimit } = require('./rateLimit');
 const { wrapRouter } = require('./util');
-const { askSister } = require('./sisters');
+const { askApps } = require('./apps-info');
 const B = require('../shared/brief-core');
 
 let waitUntil = () => {};
@@ -71,7 +71,7 @@ async function runBrief({ user, briefId, snapshot, settings }) {
     steps = B.steps(jobs, hasApps);
     await save({ steps });
 
-    // 2) Agenten gleichzeitig (+ Coden fragen)
+    // 2) Agenten gleichzeitig (+ Stand der Apps)
     const workerMs = Math.max(20_000, Math.min(170_000, left() - 60_000)); // Platz für den Redakteur lassen
     const sections = await Promise.all(jobs.map(async (job, i) => {
       await mark('job' + i, 'run');
@@ -81,25 +81,25 @@ async function runBrief({ user, briefId, snapshot, settings }) {
         return { ...job, text };
       } catch (e) { await mark('job' + i, 'error'); console.warn('[brief] Agent', job.title, e.message); return { ...job, text: '' }; }
     }).concat(hasApps ? [(async () => {
-      await mark('coden', 'run');
+      await mark('apps', 'run');
       try {
-        const t = await askSister({ user, to: 'coden', name, meter: meterFor('flash'), signal: AbortSignal.timeout(Math.min(80_000, left())), question: 'Gib Aurelius für Kaydens Morgenbrief einen kurzen Stand zu seinen Apps: Welche wurden zuletzt bearbeitet, was ist auffällig oder unfertig, und ein konkreter Vorschlag für heute. Höchstens 5 Stichpunkte.' });
-        await mark('coden', 'done'); return { coden: t };
-      } catch (e) { await mark('coden', 'error'); return { coden: '' }; }
+        const t = await askApps({ user, name, meter: meterFor('flash'), signal: AbortSignal.timeout(Math.min(80_000, left())), question: 'Gib für Kaydens Morgenbrief einen kurzen Stand zu seinen Apps: Welche wurden zuletzt bearbeitet, was ist auffällig oder unfertig, und ein konkreter Vorschlag für heute. Höchstens 5 Stichpunkte.' });
+        await mark('apps', 'done'); return { apps: t };
+      } catch (e) { await mark('apps', 'error'); return { apps: '' }; }
     })()] : []));
-    const coden = (sections.find(s => s && 'coden' in s) || {}).coden || '';
-    const work = sections.filter(s => s && !('coden' in s));
+    const apps = (sections.find(s => s && 'apps' in s && !('kind' in s)) || {}).apps || '';
+    const work = sections.filter(s => s && 'kind' in s);
 
-    // 3) Aurelius schreibt den Rahmen
+    // 3) Coden schreibt den Rahmen
     await mark('editor', 'run');
     const done = work.filter(w => w.text).map(w => `- ${w.title} (${w.kind})`).join('\n') || '- (nichts – es lag nichts Dringendes an)';
     let frame = '';
-    try { frame = await ask('flash', B.editorPrompt(name), `## Lage\n${lage}\n\n## Erledigt\n${done}${coden ? '\n- Stand der Apps bei Coden nachgefragt' : ''}`, 60_000, 1500); } catch (e) { console.warn('[brief] Redakteur', e.message); }
+    try { frame = await ask('flash', B.editorPrompt(name), `## Lage\n${lage}\n\n## Erledigt\n${done}${apps ? '\n- Stand der Apps nachgesehen' : ''}`, 60_000, 1500); } catch (e) { console.warn('[brief] Redakteur', e.message); }
     await mark('editor', frame ? 'done' : 'error');
-    const text = B.assemble({ frame, sections: work, coden, name, today });
+    const text = B.assemble({ frame, sections: work, apps, name, today });
     const okCount = work.filter(w => w.text).length;
     await save({ status: 'done', text, done_at: db.nowIso(), title: `${B.NAME} · ${B.longDate(Date.now(), settings.tz)}` });
-    await Push.notify(user.uid, { title: 'Guten Morgen ☀️ Dein Morgenbrief ist da', body: okCount ? `Aurelius hat heute Nacht ${okCount} ${okCount === 1 ? 'Sache' : 'Sachen'} für dich erledigt.` : 'Aurelius hat deinen Tag zusammengefasst.', url: '/#/morgenbrief', tag: 'brief-' + today }).catch(() => {});
+    await Push.notify(user.uid, { title: 'Guten Morgen ☀️ Dein Morgenbrief ist da', body: okCount ? `Coden hat heute Nacht ${okCount} ${okCount === 1 ? 'Sache' : 'Sachen'} für dich erledigt.` : 'Coden hat deinen Tag zusammengefasst.', url: '/#/morgenbrief', tag: 'brief-' + today }).catch(() => {});
     return true;
   } catch (e) {
     await save({ status: 'error', text: `Der Morgenbrief konnte nicht fertig werden: ${String(e.message || e).slice(0, 300)}`, done_at: db.nowIso() });
@@ -199,7 +199,7 @@ function briefRouter(requireAuth) {
     const today = B.dateKey(Date.now(), settings.tz);
     const used = row && row.manual_day === today ? row.manual_count || 0 : 0;
     if (used >= B.LIMITS.perDay && !req.user.isOwner) throw fail(429, `Heute gehen höchstens ${B.LIMITS.perDay} Morgenbriefe auf Anfrage. Morgen früh kommt wieder einer von selbst.`);
-    if (await running(req.user.uid)) throw fail(409, 'Aurelius schreibt gerade schon einen Morgenbrief.');
+    if (await running(req.user.uid)) throw fail(409, 'Coden schreibt gerade schon einen Morgenbrief.');
     const c = await Usage.check(req.user); if (!c.ok) return res.status(429).json({ error: c.message, code: 'limit', usage: c.view });
     const snapshot = snapIn(req.body) || (row && row.snapshot ? parseSnap(row.snapshot) : B.cleanSnapshot(null));
     await saveSettings(req.user.uid, { manual_day: today, manual_count: used + 1, snapshot: JSON.stringify(snapshot), snapshot_at: db.nowIso() }, req.user);

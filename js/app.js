@@ -34,7 +34,7 @@ import * as Spotify from './spotify.js';
 import { mount as mountSpotifyPlayer, show as showSpotifyPlayer } from './spotify-player.js';
 import * as Menu from './menu.js';
 import { Router } from './router.js';
-import { Storage, isMine, currentBrand } from './storage.js';
+import { Storage } from './storage.js';
 import { initGoogleLogin, loginWithEmail, registerWithEmail, logoutUser, onAuthStateChanged, resendVerificationEmail, refreshAuth, auth } from './auth.js';
 import { ensureDbConnection, retryDbNow, dbState } from './firebase.js';
 import { apiFetch, apiJson } from './backend.js';
@@ -91,11 +91,9 @@ const stopBtn = document.getElementById('stop-btn');
 // „Coden Flash“ → auf kleinen Bildschirmen nur „Flash“ (das „Coden“ blendet CSS aus)
 function setModelLabel(name) {
     const el = document.getElementById('current-model-text'); if (!el) return;
-    // Coden × Aurelius: Modelle heißen je nach Marke „Coden …“ oder „Aurelius …“
-    const brand = currentBrand() === 'aurelius' ? 'Aurelius' : 'Coden';
     const raw = String(name || '').trim(); const short = raw.replace(/^(Coden|Aurelius)\s+/, '');
-    const n = short !== raw ? `${brand} ${short}` : raw;
-    el.replaceChildren(...(short !== raw ? [Object.assign(document.createElement('span'), { className: 'ml-brand', textContent: brand + ' ' }), short] : [n]));
+    const n = short !== raw ? `Coden ${short}` : raw;
+    el.replaceChildren(...(short !== raw ? [Object.assign(document.createElement('span'), { className: 'ml-brand', textContent: 'Coden ' }), short] : [n]));
     el.title = n;
 }
 function setStreaming(on) {
@@ -354,7 +352,7 @@ if (auth) {
                 const badge = document.getElementById('owner-badge');
                 if (badge) badge.style.display = isOwner ? 'inline-block' : 'none';
                 document.body.classList.toggle('is-owner', isOwner);
-                const plan = document.getElementById('uc-plan'); if (plan) plan.textContent = isOwner ? 'Owner' : (window.CodenBrand?.name() || 'Coden');
+                const plan = document.getElementById('uc-plan'); if (plan) plan.textContent = isOwner ? 'Owner' : 'Coden';
 
                 if (loginScreen) loginScreen.classList.add('hidden');
                 if (userEmailDisplay) userEmailDisplay.textContent = user.email;
@@ -382,12 +380,11 @@ if (auth) {
                     initApp();
                 } else {
                     sessions = Storage.getSessions();
-                    const mineNow = sessions.filter(isMine);
-                    if (mineNow.length === 0) {
+                    if (sessions.length === 0) {
                         currentSession = Storage.createNewSession();
                         sessions.unshift(currentSession);
                     } else {
-                        currentSession = mineNow.find(x => x.id === activeSessionId) || mineNow[0];
+                        currentSession = sessions.find(x => x.id === activeSessionId) || sessions[0];
                     }
                     activeSessionId = currentSession.id;
                     loadSession(activeSessionId);
@@ -546,25 +543,24 @@ const multimodalLive = sharedLive; // dieselbe Verbindung nutzt auch das Lern-St
 let appListenersWired = false;
 function initApp() {
     Buddy.init();
-    Layout.init({ sessionsGetter: () => sessions.filter(isMine) });
+    Layout.init({ sessionsGetter: () => sessions });
     try {
         appInitialized = true; 
         mountOfflineIndicator();
         refreshPush(); Tasks.start(); setTimeout(() => refreshUsageBanner(true), 1500);
-        // Aurelius' Morgenbrief: Lern-Studio-Stand schicken, heutigen Brief anstoßen (falls der nächtliche Lauf fehlte)
-        Brief.start({ chats: () => sessions.filter(x => /^au_/.test(String(x.id)) && !x.temp && x.messages?.length).slice(0, 8).map(x => x.title) });
+        // Morgenbrief: Lern-Studio-Stand schicken, heutigen Brief anstoßen (falls der nächtliche Lauf fehlte)
+        Brief.start({ chats: () => sessions.filter(x => !x.temp && x.messages?.length).slice(0, 8).map(x => x.title) });
         setModelLabel(document.getElementById('current-model-text')?.textContent);
         sessions = Storage.getSessions();
         
         // Session laden oder neu erstellen
-        const mineStart = sessions.filter(isMine); // nur Chats der gewählten Marke (Coden / Aurelius)
-        if (mineStart.length === 0) { 
+        if (sessions.length === 0) { 
             ChatApps.clear(); appPicker?.redraw();
         currentSession = Storage.createNewSession(); 
             sessions.unshift(currentSession); 
             Storage.saveSessions(sessions); 
         } else { 
-            currentSession = mineStart[0]; 
+            currentSession = sessions[0]; 
         }
         activeSessionId = currentSession.id;
         
@@ -619,7 +615,7 @@ function initApp() {
             });
 
             // Startseiten-Übersicht (fällige Aufgaben / Arbeiten & letzte Chats)
-            mountStartpageOverview({ getSessions: () => sessions.filter(isMine), getActiveId: () => activeSessionId });
+            mountStartpageOverview({ getSessions: () => sessions, getActiveId: () => activeSessionId });
 
             // „Ändern“ an einer Inline-Freigabe → Konnektoren-Seite (dort: Werkzeuge, Server, Browser-Domains widerrufen)
             document.addEventListener('coden:managePermissions', () => Router.go('verbindungen'));
@@ -1579,26 +1575,10 @@ if (newChatBtn) {
     });
 }
 
-// Coden × Aurelius: Beim Markenwechsel die Chats der anderen Marke ausblenden und deren letzten Chat öffnen
-document.addEventListener('coden:brand', () => {
-    setModelLabel(document.getElementById('current-model-text')?.textContent);
-    if (!appInitialized) return;
-    if (currentSession && isMine(currentSession) && !currentSession.temp) { UI.renderSidebar(sessions, activeSessionId); return; }
-    const next = sessions.find(s => isMine(s) && !s.temp);
-    if (next && next.messages?.length) loadSession(next.id);
-    else if (next) { loadSession(next.id); }
-    else openNewChat();
-    document.dispatchEvent(new CustomEvent('coden:sessions-changed'));
-});
-// Recherche gehört zu Aurelius: beim Wechsel zu Coden ausschalten
-document.addEventListener('coden:brand', (e) => {
-    if (e.detail === 'coden') Research.consume();
-});
-
 function loadSession(id) {
     dropTemp(id);
     ChatApps.clear(); appPicker?.redraw(); setTimeout(() => updateProjectChip(), 0);
-    const s = sessions.find(s => s.id === id) || sessions.find(isMine) || sessions[0];
+    const s = sessions.find(s => s.id === id) || sessions[0];
     if (s) {
         activeSessionId = s.id;
         currentSession = s;
@@ -1616,13 +1596,13 @@ function loadSession(id) {
 function deleteSession(id) {
     sessions = sessions.filter(s => s.id !== id);
     Storage.deleteSessionFromCloud?.(id);
-    if (!sessions.some(isMine)) {
+    if (sessions.length === 0) {
         currentSession = Storage.createNewSession();
         sessions.unshift(currentSession);
         activeSessionId = currentSession.id;
         UI.resetUI();
     } else if (id === activeSessionId) {
-        currentSession = sessions.find(isMine);
+        currentSession = sessions[0];
         activeSessionId = currentSession.id;
         loadSession(currentSession.id);
         return;
@@ -2390,15 +2370,13 @@ async function handleSend() {
       try {
           const { handwritingRequested, forceHandwritingPrompt } = await import('./handwriting-core.js');
           const hasImg = (context[context.length - 1]?.images || []).length > 0;
-          if ((currentBrand() === 'aurelius' && localStorage.getItem('coden_hw_mode') === '1') || handwritingRequested(text)) hwExtra += '\n' + forceHandwritingPrompt({ withImage: hasImg });
+          if (localStorage.getItem('coden_hw_mode') === '1' || handwritingRequested(text)) hwExtra += '\n' + forceHandwritingPrompt({ withImage: hasImg });
       } catch (_) { /* ohne Handschrift weiter */ }
       const settingsNow = Storage.getSettings();
       const aiPrefs = normalizeAiPrefs(settingsNow.aiPrefs);
-      // Schulisches (Lernprofil, Schwächen, Tutor, Lernplan, Handschrift, schülerfreundlich) gehört zu Aurelius
-      const school = currentBrand() === 'aurelius';
-      const lpExtra = school ? learningProfilePrompt(settingsNow.learningProfile) : '';
-      const weakExtra = (sessionAtSend.temp || !school) ? '' : weakTopicsPrompt(settingsNow.weakTopics);
-      const tutorExtra = school ? tutorModePrompt(settingsNow.tutorMode === true) : '';
+      const lpExtra = learningProfilePrompt(settingsNow.learningProfile);
+      const weakExtra = sessionAtSend.temp ? '' : weakTopicsPrompt(settingsNow.weakTopics);
+      const tutorExtra = tutorModePrompt(settingsNow.tutorMode === true);
       const factExtra = factConfidencePrompt(aiPrefs.factCheck);
       const pastHits = (!sessionAtSend.temp && aiPrefs.pastChatMemory)
           ? searchPastChats(sessions, sessionAtSend.id, text)
@@ -2411,7 +2389,7 @@ async function handleSend() {
               return ret.snippetsText ? `\n[RELEVANTE ABSCHNITTE AUS DEN ZERLEGTEN DOKUMENTEN DIESES CHATS]\n${ret.tocText}\n\n${ret.snippetsText}\n` : '';
           })()
           : '';
-      const hzExtra = school ? getAutoHumanizerPrompt('chat') : '';
+      const hzExtra = getAutoHumanizerPrompt('chat');
       const routed = routeModelForPrompt({
           text,
           hasImages: attachedImages.length > 0,
@@ -2425,12 +2403,12 @@ async function handleSend() {
           ? (currentSelectedModel === 'auto' ? 'flash' : currentSelectedModel)
           : routed.tier;
       if (routed.auto) {
-          initialLive.think({ h: `Auto-Router: ${String(TIER_DISPLAY[effectiveTier] || effectiveTier).replace(/^Coden\b/, currentBrand() === 'aurelius' ? 'Aurelius' : 'Coden')}`, v: routed.reason || '' });
+          initialLive.think({ h: `Auto-Router: ${TIER_DISPLAY[effectiveTier] || effectiveTier}`, v: routed.reason || '' });
       }
       if (pastHits.length) {
           initialLive.think({ h: `Frühere Chats durchsucht (${pastHits.length} Treffer)`, v: pastHits.map(h => h.title).join(', ') });
       }
-      const systemPrompt = buildChatPrompt({ userName, extras: `${lpExtra}${weakExtra}${tutorExtra}${factExtra}${pastExtra}${followDocExtra}${(sessionAtSend.temp || !school) ? '' : StudyStore.context()}${nbExtra ? '\n' + nbExtra : ''}${hwExtra ? '\n' + hwExtra : ''}${hzExtra ? '\n' + hzExtra : ''}\n${MCP.prompt()}${ChatApps.prompt()}${personal}${Assistants.prompt(sessionAtSend.assistantId)}${skillInfo.text}${researchOn ? '' : WebSearch.prompt()}${sessionAtSend.temp ? '' : Sisters()?.prompt(currentBrand()) || ''}${spotifyPrompt()}${researchExtra}${proj.text}` });
+      const systemPrompt = buildChatPrompt({ userName, extras: `${lpExtra}${weakExtra}${tutorExtra}${factExtra}${pastExtra}${followDocExtra}${sessionAtSend.temp ? '' : StudyStore.context()}${nbExtra ? '\n' + nbExtra : ''}${hwExtra ? '\n' + hwExtra : ''}${hzExtra ? '\n' + hzExtra : ''}\n${MCP.prompt()}${ChatApps.prompt()}${personal}${Assistants.prompt(sessionAtSend.assistantId)}${skillInfo.text}${researchOn ? '' : WebSearch.prompt()}${sessionAtSend.temp ? '' : AppsInfo()?.prompt() || ''}${spotifyPrompt()}${researchExtra}${proj.text}` });
       context.unshift({ role: 'system', content: systemPrompt });
 
       Storage.syncNow(); // Frage sofort sichern, damit andere Geräte sie sehen
@@ -2445,7 +2423,7 @@ async function handleSend() {
         aiResponse = '';
         let extra = {};
         try {
-            aiResponse = await runAiResponse(context, effectiveTier, { research: researchOn && round === 0, depth: Research.depth(), ref: sessionAtSend.id, meta: { title: sessionAtSend.title, userText: text.slice(0, 2000), temp: !!sessionAtSend.temp }, signal: ac.signal, model: pinnedModel?.key, effort: isByokTier(effectiveTier) ? byokEffort(effectiveTier) : undefined, onExtra: (x) => { extra = { ...extra, ...x }; }, onThink: (k) => live.think(k), onModel: (m) => live.model(m), onDelta: (t) => { aiResponse = t; live.update(withPrefix(cite(hideImageTags(Sisters() ? Sisters().strip(t) : t)))); } });
+            aiResponse = await runAiResponse(context, effectiveTier, { research: researchOn && round === 0, depth: Research.depth(), ref: sessionAtSend.id, meta: { title: sessionAtSend.title, userText: text.slice(0, 2000), temp: !!sessionAtSend.temp }, signal: ac.signal, model: pinnedModel?.key, effort: isByokTier(effectiveTier) ? byokEffort(effectiveTier) : undefined, onExtra: (x) => { extra = { ...extra, ...x }; }, onThink: (k) => live.think(k), onModel: (m) => live.model(m), onDelta: (t) => { aiResponse = t; live.update(withPrefix(cite(hideImageTags(AppsInfo() ? AppsInfo().strip(t) : t)))); } });
             if (researchOn && round === 0) ResearchLib.bust(); // Deep Research landet auch in der Research-Bibliothek
             lastRaw = aiResponse;
             // Websuche (wie bei Claude): <web_search>…</web_search> → suchen, Treffer nummeriert zurückgeben, weiter in derselben Nachricht
@@ -2466,22 +2444,23 @@ async function handleSend() {
                 aiResponse = '';
                 continue;
             }
-            // Coden ↔ Aurelius: <ask_coden>…</ask_coden> bzw. <ask_aurelius>…</ask_aurelius> → die andere KI fragen, weiter in derselben Nachricht
-            const sisterQ = round < 5 && Sisters() && !parseCall(aiResponse) ? Sisters().requested(aiResponse, currentBrand()) : null;
-            if (sisterQ) {
-                const SIS = Sisters(); const who = SIS.NAMES[sisterQ.to];
-                const pre = hideImageTags(SIS.strip(aiResponse)).trim();
+            // In Kaydens Apps nachsehen: <apps_info>Frage</apps_info> → Helfer liest App-Liste und Code, weiter in derselben Nachricht
+            const appsQ = round < 5 && AppsInfo() && !parseCall(aiResponse) ? AppsInfo().requested(aiResponse) : null;
+            if (appsQ) {
+                const AI = AppsInfo();
+                const pre = hideImageTags(AI.strip(aiResponse)).trim();
                 context.push({ role: 'assistant', content: aiResponse.trim() });
                 shownPrefix = withPrefix(cite(pre));
-                live.update(withPrefix(toolStep({ tool: `${who} gefragt`, src: `„${sisterQ.question.slice(0, 120)}“`, running: true, icon: 'forum' })));
+                const src = `„${appsQ.question.slice(0, 120)}“`;
+                live.update(withPrefix(toolStep({ tool: 'Apps nachgesehen', src, running: true, icon: 'apps' })));
                 let answer = '', why = '';
                 try {
-                    const r = await apiJson('/sisters/ask', { method: 'POST', body: JSON.stringify({ to: sisterQ.to, question: sisterQ.question, name: userName, context: sisterQ.to === 'aurelius' ? StudyStore.context() : '' }) });
+                    const r = await apiJson('/appinfo/ask', { method: 'POST', body: JSON.stringify({ question: appsQ.question, name: userName }) });
                     answer = r.answer || '';
                 } catch (e) { why = e.message; }
-                shownPrefix = withPrefix(toolStep({ tool: `${who} gefragt`, src: `„${sisterQ.question.slice(0, 120)}“`, note: why ? 'nicht erreichbar' : 'hat geantwortet', err: !!why, result: answer.slice(0, 1500), icon: 'forum' }));
+                shownPrefix = withPrefix(toolStep({ tool: 'Apps nachgesehen', src, note: why ? 'nicht möglich' : 'gefunden', err: !!why, result: answer.slice(0, 1500), icon: 'apps' }));
                 live.update(shownPrefix);
-                context.push({ role: 'user', content: SIS.block(sisterQ.to, sisterQ.question, answer, why) });
+                context.push({ role: 'user', content: AI.block(appsQ.question, answer, why) });
                 aiResponse = '';
                 continue;
             }
@@ -2862,7 +2841,7 @@ function mountSpotify() {
         try { await Spotify.connect(); } catch (e) { toast(e.message || String(e), { type: 'error', ms: 6000 }); }
     });
 }
-const Sisters = () => window.CodenSisters || null; // shared/sisters-core.js
+const AppsInfo = () => window.CodenAppsInfo || null; // shared/apps-info-core.js
 const spotifyPrompt = () => { try { return window.CodenSpotify ? window.CodenSpotify.prompt(Spotify.promptInfo()) : ''; } catch (_) { return ''; } };
 function toolStep({ tool = '', src = '', args, result, err, note, running, waiting, skill, list, icon: ic }) {
     if (skill) return `<div class="tool-step skill"><span class="material-symbols-outlined ts-ic">auto_awesome</span> Skill <b>${escHtml(skill)}</b> <span class="ts-src">geladen</span></div>`;
@@ -3079,11 +3058,4 @@ document.getElementById('welcome-chips')?.addEventListener('click', (e) => {
     if (c.dataset.go) { location.hash = '#/' + c.dataset.go; return; }
     chatInput.value = c.dataset.prompt; chatInput.focus(); handleSend();
 });
-// Aurelius-Chips: Text vorbereiten, der Nutzer ergänzt Thema/Aufgabe selbst
-document.querySelector('.au-starter-grid')?.addEventListener('click', (e) => {
-    const c = e.target.closest('.chip'); if (!c || !chatInput) return;
-    if (c.dataset.go) { location.hash = '#/' + c.dataset.go; return; }
-    chatInput.value = c.dataset.prompt; chatInput.focus();
-    try { chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length); } catch (_) {}
-    chatInput.dispatchEvent(new Event('input', { bubbles: true }));
-});
+

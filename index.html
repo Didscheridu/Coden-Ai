@@ -8,7 +8,7 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/images/coden_logo.jpg">
     <meta name="theme-color" content="#1C1C1F" id="meta-theme-color">
-    <script>(function(){var t=localStorage.getItem('coden_theme')||'dark',b=localStorage.getItem('coden_brand')==='aurelius'?'aurelius':'coden';if(b==='aurelius')t='dark';document.documentElement.dataset.theme=t;document.documentElement.dataset.brand=b;var m=document.getElementById('meta-theme-color');if(m)m.content=b==='aurelius'?'#070605':(t==='light'?'#FFFFFF':'#1C1C1F');})();</script>
+    <script>(function(){var t=localStorage.getItem('coden_theme')||'dark';document.documentElement.dataset.theme=t;var m=document.getElementById('meta-theme-color');if(m)m.content=t==='light'?'#FFFFFF':'#1C1C1F';try{localStorage.removeItem('coden_brand');}catch(_){}})();</script>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Coden">
     
@@ -59,8 +59,6 @@
     <link rel="stylesheet" href="css/spotify.css">
     <link rel="stylesheet" href="css/responsive.css">
     <link rel="stylesheet" href="css/brief.css">
-    <link rel="stylesheet" href="css/aurelius.css">
-    <link rel="stylesheet" href="css/splash.css">
     <link rel="stylesheet" href="css/motion.css">
 
     <style>
@@ -143,45 +141,6 @@
     </style>
 </head>
 <body>
-    <!-- Coden × Aurelius: Start-Animation und Auswahl (js/brand.js, css/splash.css) -->
-    <div id="brand-splash" class="bs" data-stage="intro" role="dialog" aria-modal="true" aria-label="Coden oder Aurelius wählen">
-        <button type="button" class="bs-side bs-coden" data-pick="coden" aria-label="Coden öffnen: Design, Code und Apps">
-            <span class="bs-bg" aria-hidden="true"></span>
-            <span class="bs-inner">
-                <span class="bs-logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M12.5 11.5L8.5 16l4 4.5M19.5 11.5l4 4.5-4 4.5M17.2 10l-2.4 12"/></svg></span>
-                <span class="bs-kicker">01 · Studio</span>
-                <span class="bs-name">Coden</span>
-                <span class="bs-desc">Design, Code &amp; Apps – vom ersten Entwurf bis zur fertigen App.</span>
-                <span class="bs-tags"><span>Apps-Builder</span><span>Design</span><span>Code Buddy</span><span>3D &amp; Spiele</span></span>
-                <span class="bs-cta">Coden öffnen <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
-                <span class="bs-last">Zuletzt benutzt</span>
-            </span>
-        </button>
-        <button type="button" class="bs-side bs-aurelius" data-pick="aurelius" aria-label="Aurelius öffnen: Schule, Lernen und Texte">
-            <span class="bs-bg" aria-hidden="true"></span>
-            <span class="bs-inner">
-                <span class="bs-logo"><img src="images/aurelius-logo.svg" alt=""></span>
-                <span class="bs-kicker">02 · Akademie</span>
-                <span class="bs-name">Aurelius</span>
-                <span class="bs-desc">Schule, Lernen &amp; Texte – dein eleganter Begleiter für jeden Tag.</span>
-                <span class="bs-tags"><span>Lernstudio</span><span>Handschrift</span><span>Recherche</span><span>Texte</span></span>
-                <span class="bs-cta">Aurelius öffnen <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></span>
-                <span class="bs-last">Zuletzt benutzt</span>
-            </span>
-        </button>
-        <div class="bs-seam" aria-hidden="true"></div>
-        <div class="bs-intro" aria-hidden="true">
-            <div class="bs-emblem">
-                <span class="bs-half bs-half-c"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M12.5 11.5L8.5 16l4 4.5M19.5 11.5l4 4.5-4 4.5M17.2 10l-2.4 12"/></svg></span>
-                <span class="bs-half bs-half-a"><img src="images/aurelius-logo.svg" alt=""></span>
-            </div>
-            <div class="bs-word"><span class="bs-w-c">Coden</span><span class="bs-w-x">×</span><span class="bs-w-a">Aurelius</span></div>
-            <div class="bs-bar"><i></i></div>
-        </div>
-        <p class="bs-brand-x" aria-hidden="true">Coden <b>×</b> Aurelius</p>
-        <p class="bs-hint" aria-hidden="true">← Coden · Aurelius → · Enter zum Öffnen</p>
-    </div>
-    <script src="js/brand.js"></script>
 
     <div id="db-boot-overlay" class="db-boot-overlay" role="status" aria-live="polite">
         <div class="db-boot-card">
@@ -201,8 +160,7 @@
             <div class="login-box x-login-card">
                 <div class="login-brand-row">
                     <svg class="brand-mark-svg" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.5 11.5L8.5 16l4 4.5M19.5 11.5l4 4.5-4 4.5M17.2 10l-2.4 12"/></svg>
-                    <img class="brand-mark-au" src="images/aurelius-logo.svg" alt="" aria-hidden="true">
-                    <span data-brand-full>Coden AI</span>
+                    <span>Coden AI</span>
                 </div>
                 <h1 class="x-login-title">Ruhig arbeiten. Präzise entwickeln.</h1>
                 <p class="x-login-sub">Melde dich an, um Chats, Artefakte und Projekte synchron auf allen Geräten zu nutzen.</p>
@@ -251,27 +209,26 @@
         <aside class="sidebar" id="main-sidebar">
             <div class="sidebar-header">
                 <button class="icon-btn" id="close-sidebar-btn" title="Menü einklappen (Strg+B)" aria-label="Menü einklappen"><span class="material-symbols-outlined">left_panel_close</span></button>
-                <div class="sb-brand" data-brand-switch role="button" tabindex="0" title="Zwischen Coden und Aurelius wechseln">
+                <div class="sb-brand">
                     <svg class="brand-mark-svg" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.5 11.5L8.5 16l4 4.5M19.5 11.5l4 4.5-4 4.5M17.2 10l-2.4 12"/></svg>
-                    <img class="brand-mark-au" src="images/aurelius-logo.svg" alt="" aria-hidden="true">
-                    <span data-brand-name>Coden</span>
+                    <span>Coden</span>
                 </div>
             </div>
             <nav class="sb-nav">
                 <a href="#/chat" class="sb-item new-chat-btn" id="sb-new" title="Neuer Chat (Strg+N)"><span class="material-symbols-outlined">add</span><span class="sb-label">Neuer Chat</span></a>
                 <a href="#" class="sb-item" id="toggle-search-btn" title="Chats durchsuchen (Strg+K)"><span class="material-symbols-outlined">search</span><span class="sb-label">Suchen</span></a>
                 <div id="search-container" class="sb-search"><input type="text" id="chat-search-input" placeholder="Chats durchsuchen…" autocomplete="off"></div>
-                <a href="#/apps" class="sb-item" id="open-apps-btn" data-route="apps" data-brand-only="coden"><span class="material-symbols-outlined">apps</span><span class="sb-label">Apps</span></a>
-                <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen" data-brand-only="aurelius"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span></a>
-                <a href="#/morgenbrief" class="sb-item" id="open-brief-btn" data-route="morgenbrief" data-brand-only="aurelius"><span class="material-symbols-outlined">wb_twilight</span><span class="sb-label">Morgenbrief</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
-                <a href="#/research" class="sb-item" id="open-research-btn" data-route="research" data-brand-only="aurelius"><span class="material-symbols-outlined">travel_explore</span><span class="sb-label">Recherche</span></a>
-                <a href="#/humanizer" class="sb-item" id="open-humanizer-btn" data-route="humanizer" data-brand-only="aurelius"><span class="material-symbols-outlined">auto_fix_high</span><span class="sb-label">Texte verbessern</span></a>
+                <a href="#/apps" class="sb-item" id="open-apps-btn" data-route="apps"><span class="material-symbols-outlined">apps</span><span class="sb-label">Apps</span></a>
+                <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span></a>
+                <a href="#/morgenbrief" class="sb-item" id="open-brief-btn" data-route="morgenbrief"><span class="material-symbols-outlined">wb_twilight</span><span class="sb-label">Morgenbrief</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
                 <a href="#/artefakte" class="sb-item" id="open-artifacts-btn" data-route="artefakte"><span class="material-symbols-outlined">deployed_code</span><span class="sb-label">Artefakte</span></a>
-                <a href="#/design" class="sb-item" id="open-design-btn" data-route="design" data-brand-only="coden"><span class="material-symbols-outlined">palette</span><span class="sb-label">Design</span></a>
+                <a href="#/design" class="sb-item" id="open-design-btn" data-route="design"><span class="material-symbols-outlined">palette</span><span class="sb-label">Design</span></a>
                 <a href="#/projekte" class="sb-item" id="open-projects-btn" data-route="projekte"><span class="material-symbols-outlined">folder_open</span><span class="sb-label">Projekte</span></a>
-                <a href="#/buddy" class="sb-item" id="open-buddy-btn" data-route="buddy" data-brand-only="coden"><span class="material-symbols-outlined">diversity_3</span><span class="sb-label">Code Buddy</span><span class="bd-nav-badge" style="display:none"></span></a>
+                <a href="#/buddy" class="sb-item" id="open-buddy-btn" data-route="buddy"><span class="material-symbols-outlined">diversity_3</span><span class="sb-label">Code Buddy</span><span class="bd-nav-badge" style="display:none"></span></a>
                 <button type="button" class="sb-item sb-more-toggle" id="sb-more-toggle" aria-expanded="false" onclick="const g=document.getElementById('sb-more-group');const open=g.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!open));"><span class="material-symbols-outlined">more_horiz</span><span class="sb-label">Mehr</span></button>
                 <div id="sb-more-group" class="sb-more-group collapsed">
+                    <a href="#/research" class="sb-item" id="open-research-btn" data-route="research"><span class="material-symbols-outlined">travel_explore</span><span class="sb-label">Research</span></a>
+                    <a href="#/humanizer" class="sb-item" id="open-humanizer-btn" data-route="humanizer"><span class="material-symbols-outlined">auto_fix_high</span><span class="sb-label">Humanizer</span></a>
                     <a href="#/verbindungen" class="sb-item" id="open-mcp-btn" data-route="verbindungen"><span class="material-symbols-outlined">hub</span><span class="sb-label">Konnektoren</span></a>
                     <a href="#" class="sb-item" id="open-tasks-btn"><span class="material-symbols-outlined">schedule</span><span class="sb-label">Geplante Aufgaben</span><span class="bd-nav-badge" id="tasks-nav-badge" style="display:none"></span></a>
                 </div>
@@ -281,9 +238,8 @@
                 <div class="user-menu cm-panel hidden" id="user-menu" role="menu" aria-label="Konto">
                     <div id="user-email-display" class="cm-head"></div>
                     <button type="button" class="cm-item" id="open-settings-btn" role="menuitem" title="Einstellungen (Strg+,)"><span class="material-symbols-outlined cm-ic">settings</span><span class="cm-label">Einstellungen</span><span class="cm-kbd" data-kbd="Strg+,">Strg+,</span></button>
-                    <button type="button" class="cm-item" id="um-brand" role="menuitem"><span class="material-symbols-outlined cm-ic">swap_horiz</span><span class="cm-label" id="um-brand-label">Zu Aurelius wechseln</span></button>
                     <button type="button" class="cm-item" id="um-usage" role="menuitem"><span class="material-symbols-outlined cm-ic">data_usage</span><span class="cm-label">Nutzung</span></button>
-                    <button type="button" class="cm-item" id="um-theme" role="menuitem" data-keep="1" data-brand-only="coden"><span class="material-symbols-outlined cm-ic" id="um-theme-icon">light_mode</span><span class="cm-label" id="um-theme-label">Hell-Modus</span></button>
+                    <button type="button" class="cm-item" id="um-theme" role="menuitem" data-keep="1"><span class="material-symbols-outlined cm-ic" id="um-theme-icon">light_mode</span><span class="cm-label" id="um-theme-label">Hell-Modus</span></button>
                     <button type="button" class="cm-item" id="um-skills" role="menuitem"><span class="material-symbols-outlined cm-ic">auto_awesome</span><span class="cm-label">Skills</span></button>
                     <button type="button" class="cm-item" id="um-help" role="menuitem" title="Hilfe &amp; Tastenkürzel (Strg+.)"><span class="material-symbols-outlined cm-ic">help</span><span class="cm-label">Hilfe &amp; Tastenkürzel</span><span class="cm-kbd" data-kbd="Strg+.">Strg+.</span></button>
                     <button type="button" class="cm-item" id="um-more" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">info</span><span class="cm-label">Mehr erfahren</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
@@ -303,7 +259,7 @@
             <header class="top-bar">
                 <div class="tb-left">
                     <div class="brand">
-                        <span class="brand-name"><img class="brand-mark-au" src="images/aurelius-logo.svg" alt="" aria-hidden="true"><span data-brand-full>Coden AI</span></span>
+                        <span class="brand-name">Coden AI</span>
                         <button type="button" id="chat-project-chip" class="hidden"></button>
                         <span id="owner-badge" style="display:none;">Owner</span>
                     </div>
@@ -312,7 +268,7 @@
                     <button type="button" class="icon-btn" id="toggle-workspace-btn" title="Geteilter Arbeitsbereich (Browser &amp; Lernheft)" aria-label="Geteilter Arbeitsbereich">
                         <span class="material-symbols-outlined">splitscreen</span>
                     </button>
-                    <button type="button" class="icon-btn" id="theme-toggle-btn" data-brand-only="coden" title="Design wechseln (Hell / Dunkel)" aria-label="Design wechseln">
+                    <button type="button" class="icon-btn" id="theme-toggle-btn" title="Design wechseln (Hell / Dunkel)" aria-label="Design wechseln">
                         <span class="material-symbols-outlined" id="theme-toggle-icon">light_mode</span>
                     </button>
                     <div class="tb-more-wrap">
@@ -333,8 +289,7 @@
             <div class="chat-scroll-area" id="chat-container">
                 <div class="welcome-screen" id="welcome-screen">
                     <h1 class="greeting"><span id="welcome-greeting">Hallo Entwickler.</span></h1>
-                    <p class="welcome-sub" data-brand-only="coden">Stelle eine Frage, analysiere Code oder starte direkt ein neues Projekt.</p>
-                    <p class="welcome-sub au-welcome-sub" data-brand-only="aurelius">Lernen, schreiben, verstehen – womit fangen wir heute an?</p>
+                    <p class="welcome-sub">Stelle eine Frage, analysiere Code oder starte direkt ein neues Projekt.</p>
                 </div>
             </div>
 
@@ -348,24 +303,24 @@
                         <div class="cm-sep" role="separator"></div>
                         <button type="button" class="cm-item" id="ct-skills" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">category</span><span class="cm-label">Skills</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
                         <button type="button" class="cm-item" id="assistant-btn" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">smart_toy</span><span class="cm-label">Assistent</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
-                        <button type="button" class="cm-item" id="ct-apps" role="menuitem" data-brand-only="coden" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">apps</span><span class="cm-label">Eigene Apps</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
+                        <button type="button" class="cm-item" id="ct-apps" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">apps</span><span class="cm-label">Eigene Apps</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
                         <button type="button" class="cm-item" id="ct-mcp" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">hub</span><span class="cm-label">Konnektoren</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
                         <div class="cm-sep" role="separator"></div>
-                        <button type="button" class="cm-item" id="ct-art-3d" role="menuitem" data-brand-only="coden" data-ct-prompt="Erstelle mir eine interaktive 3D-Szene als three-Artefakt: "><span class="material-symbols-outlined cm-ic">view_in_ar</span><span class="cm-label">3D-Szene erstellen</span></button>
-                        <button type="button" class="cm-item" id="ct-art-canvas" role="menuitem" data-brand-only="coden" data-ct-prompt="Erstelle mir eine interaktive 2D-Canvas-Animation als canvas-Artefakt: "><span class="material-symbols-outlined cm-ic">brush</span><span class="cm-label">2D-Canvas / Spiel</span></button>
+                        <button type="button" class="cm-item" id="ct-art-3d" role="menuitem" data-ct-prompt="Erstelle mir eine interaktive 3D-Szene als three-Artefakt: "><span class="material-symbols-outlined cm-ic">view_in_ar</span><span class="cm-label">3D-Szene erstellen</span></button>
+                        <button type="button" class="cm-item" id="ct-art-canvas" role="menuitem" data-ct-prompt="Erstelle mir eine interaktive 2D-Canvas-Animation als canvas-Artefakt: "><span class="material-symbols-outlined cm-ic">brush</span><span class="cm-label">2D-Canvas / Spiel</span></button>
                         <button type="button" class="cm-item" id="ct-art-chart" role="menuitem" data-ct-prompt="Erstelle mir ein Diagramm oder eine sortierbare Tabelle zu: "><span class="material-symbols-outlined cm-ic">bar_chart</span><span class="cm-label">Diagramm / Tabelle</span></button>
                         <button type="button" class="cm-item" id="ct-art-slides" role="menuitem" data-ct-prompt="Erstelle mir eine Präsentation als slides-Artefakt über: "><span class="material-symbols-outlined cm-ic">slideshow</span><span class="cm-label">Präsentation erstellen</span></button>
                         <div class="cm-sep" role="separator"></div>
                         <button type="button" class="cm-item" id="ct-web" role="menuitemcheckbox" aria-checked="true" data-keep="1"><span class="material-symbols-outlined cm-ic">language</span><span class="cm-label">Websuche</span><span class="material-symbols-outlined cm-check off">check</span></button>
                         <button type="button" class="cm-item" id="ct-spotify" role="menuitem" hidden><span class="material-symbols-outlined cm-ic">music_note</span><span class="cm-label">Spotify verbinden</span></button>
-                        <button type="button" class="cm-item" id="ct-research" role="menuitemcheckbox" data-brand-only="aurelius" aria-checked="false"><span class="material-symbols-outlined cm-ic">travel_explore</span><span class="cm-label">Recherche</span><span class="material-symbols-outlined cm-check off">check</span></button>
-                        <button type="button" class="cm-item" id="ct-attach-research" role="menuitem" data-brand-only="aurelius"><span class="material-symbols-outlined cm-ic">article</span><span class="cm-label">Research-Bericht anhängen</span></button>
+                        <button type="button" class="cm-item" id="ct-research" role="menuitemcheckbox" aria-checked="false"><span class="material-symbols-outlined cm-ic">travel_explore</span><span class="cm-label">Recherche</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item" id="ct-attach-research" role="menuitem"><span class="material-symbols-outlined cm-ic">article</span><span class="cm-label">Research-Bericht anhängen</span></button>
                         <button type="button" class="cm-item" id="ct-temp" role="menuitemcheckbox" aria-checked="false" data-keep="1"><span class="material-symbols-outlined cm-ic">history_toggle_off</span><span class="cm-label">Temporärer Chat</span><span class="material-symbols-outlined cm-check off">check</span></button>
                         <div class="cm-sep" role="separator"></div>
                         <button type="button" class="cm-item" id="ct-export-chat" role="menuitem"><span class="material-symbols-outlined cm-ic">download</span><span class="cm-label">Chat exportieren</span></button>
-                        <button type="button" class="cm-item" id="ct-humanize" role="menuitemcheckbox" data-brand-only="aurelius" aria-checked="true" data-keep="1" title="Coden antwortet automatisch natürlich und schülerfreundlich"><span class="material-symbols-outlined cm-ic">auto_fix_high</span><span class="cm-label">Natürlich &amp; schülerfreundlich</span><span class="material-symbols-outlined cm-check off">check</span></button>
-                        <button type="button" class="cm-item" id="ct-hw-mode" role="menuitemcheckbox" data-brand-only="aurelius" aria-checked="false" data-keep="1" title="Coden antwortet auf Karopapier in deiner Handschrift"><span class="material-symbols-outlined cm-ic">edit_note</span><span class="cm-label">In meiner Handschrift antworten</span><span class="material-symbols-outlined cm-check off">check</span></button>
-                        <button type="button" class="cm-item" id="ct-handwriting" role="menuitem" data-brand-only="aurelius"><span class="material-symbols-outlined cm-ic">stylus_note</span><span class="cm-label">Handschrift trainieren</span></button>
+                        <button type="button" class="cm-item" id="ct-humanize" role="menuitemcheckbox" aria-checked="true" data-keep="1" title="Coden antwortet automatisch natürlich und schülerfreundlich"><span class="material-symbols-outlined cm-ic">auto_fix_high</span><span class="cm-label">Natürlich &amp; schülerfreundlich</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item" id="ct-hw-mode" role="menuitemcheckbox" aria-checked="false" data-keep="1" title="Coden antwortet auf Karopapier in deiner Handschrift"><span class="material-symbols-outlined cm-ic">edit_note</span><span class="cm-label">In meiner Handschrift antworten</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item" id="ct-handwriting" role="menuitem"><span class="material-symbols-outlined cm-ic">stylus_note</span><span class="cm-label">Handschrift trainieren</span></button>
                         <button type="button" class="cm-item" id="ct-chess" role="menuitem"><span class="material-symbols-outlined cm-ic">chess</span><span class="cm-label">Schach vs. Coden</span></button>
                     </div>
                     <input type="file" id="file-upload-input" multiple style="display: none;">
@@ -379,7 +334,7 @@
                                 <span class="material-symbols-outlined">graphic_eq</span>
                                 <span id="live-status-indicator">Live</span>
                             </button>
-                            <button type="button" id="tutor-mode-btn" class="tutor-toggle-btn" data-brand-only="aurelius" aria-pressed="false" title="Tutor-Modus: Schrittweise Denkanstöße statt sofortiger Komplettlösung">
+                            <button type="button" id="tutor-mode-btn" class="tutor-toggle-btn" aria-pressed="false" title="Tutor-Modus: Schrittweise Denkanstöße statt sofortiger Komplettlösung">
                                 <span class="material-symbols-outlined" aria-hidden="true">school</span>
                                 <span>Tutor</span>
                             </button>
@@ -424,21 +379,14 @@
                         </div>
                     </div>
                 </div>
-                <p class="ai-disclosure-note"><span data-brand-name>Coden</span> nutzt kostenlose KI-Modelle (<a href="#/ki" data-legal="ki">Art. 50 KI-VO</a> · <a href="#/agb" data-legal="agb">AGB</a>): Anbieter können Eingaben &amp; Dateien ggf. für KI-Training nutzen – keine Geheimnisse senden &amp; Antworten prüfen.</p>
+                <p class="ai-disclosure-note"><span>Coden</span> nutzt kostenlose KI-Modelle (<a href="#/ki" data-legal="ki">Art. 50 KI-VO</a> · <a href="#/agb" data-legal="agb">AGB</a>): Anbieter können Eingaben &amp; Dateien ggf. für KI-Training nutzen – keine Geheimnisse senden &amp; Antworten prüfen.</p>
             </div>
             <section class="welcome-extra hidden" id="welcome-extra">
-                <div class="chips x-starter-grid" id="welcome-chips" data-brand-only="coden">
+                <div class="chips x-starter-grid" id="welcome-chips">
                         <button class="chip chip-accent" data-go="apps/neu"><span class="material-symbols-outlined">apps</span><span class="chip-copy"><strong>App bauen</strong><small>Web &amp; Mobile Studio</small></span></button>
                         <button class="chip" data-prompt="Erkläre mir diesen Code Schritt für Schritt:"><span class="material-symbols-outlined">school</span><span class="chip-copy"><strong>Code erklären</strong><small>Schritt für Schritt</small></span></button>
                         <button class="chip" data-prompt="Finde den Fehler in meinem Code und erkläre ihn mir:"><span class="material-symbols-outlined">bug_report</span><span class="chip-copy"><strong>Fehler finden</strong><small>Debug &amp; Fix</small></span></button>
                         <button class="chip" data-prompt="Baue mir ein kleines Spiel als Webseite, das ich direkt spielen kann."><span class="material-symbols-outlined">sports_esports</span><span class="chip-copy"><strong>Spiel erstellen</strong><small>Sofort spielbar</small></span></button>
-                    </div>
-                <div class="chips x-starter-grid au-starter-grid" data-brand-only="aurelius">
-                        <button class="chip" data-go="morgenbrief"><span class="material-symbols-outlined">wb_twilight</span><span class="chip-copy"><strong>Morgenbrief</strong><small>Was heute ansteht</small></span></button>
-                        <button class="chip" data-prompt="Erstelle mir einen übersichtlichen Lernzettel zum Thema: "><span class="material-symbols-outlined">description</span><span class="chip-copy"><strong>Lernzettel</strong><small>Kompakt &amp; klar</small></span></button>
-                        <button class="chip" data-prompt="Erkläre mir diese Aufgabe Schritt für Schritt, ohne mir gleich die Lösung zu verraten:"><span class="material-symbols-outlined">school</span><span class="chip-copy"><strong>Aufgabe erklären</strong><small>Schritt für Schritt</small></span></button>
-                        <button class="chip" data-prompt="Verbessere meinen Text (Rechtschreibung, Ausdruck, Aufbau) und erkläre kurz die wichtigsten Änderungen:"><span class="material-symbols-outlined">edit_note</span><span class="chip-copy"><strong>Text verbessern</strong><small>Ausdruck &amp; Fehler</small></span></button>
-                        <button class="chip" data-prompt="Frag mich mit einem Quiz ab zum Thema: "><span class="material-symbols-outlined">quiz</span><span class="chip-copy"><strong>Abfragen</strong><small>Quiz &amp; Karteikarten</small></span></button>
                     </div>
                 <div class="we-gallery" id="we-gallery">
                     <div class="we-head"><span>Neueste Artefakte</span><button id="we-all" class="we-link">Alle anzeigen</button></div>
@@ -699,7 +647,7 @@
     <script src="shared/tasks-core.js"></script>
     <script src="shared/brief-core.js"></script>
     <script src="shared/offline-core.js"></script>
-    <script src="shared/sisters-core.js"></script>
+    <script src="shared/apps-info-core.js"></script>
     <script src="shared/upload-check.js"></script>
     <script src="js/vendor/qrcode.js"></script>
     <script type="module" src="js/app.js"></script>

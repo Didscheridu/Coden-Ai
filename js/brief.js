@@ -1,4 +1,4 @@
-// js/brief.js – Aurelius' Morgenbrief (Route #/morgenbrief, nur in Aurelius).
+// js/brief.js – Codens Morgenbrief (Route #/morgenbrief).
 // Jeden Morgen um 07:00 liegt hier ein Brief: was das Nacht-Team erledigt hat (z. B. eine vergessene Hausaufgabe in
 // Kaydens Handschrift), was heute ansteht und was gelernt werden muss. „Jetzt anfordern“ startet einen neuen (≈ 2–5 Min.).
 // Die App schickt dafür regelmäßig den Lern-Studio-Stand an den Server (Schnappschuss). Logik: shared/brief-core.js.
@@ -13,6 +13,9 @@ import { auth } from './auth.js';
 import { isBriefCachedOffline, updateOfflineIndicator } from './offline-sw.js';
 
 const B = () => window.CodenBrief;
+// Coden-Zeichen (wie in der Seitenleiste), färbt sich über currentColor
+const MARK_SVG = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.5 11.5L8.5 16l4 4.5M19.5 11.5l4 4.5-4 4.5M17.2 10l-2.4 12"/></svg>';
+const mark = () => { const el = document.createElement('span'); el.className = 'bf-mark'; el.innerHTML = MARK_SVG; return el; };
 const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin'; } catch (_) { return 'Europe/Berlin'; } };
 const STATE_ICON = { wait: 'schedule', run: 'progress_activity', done: 'check_circle', error: 'error' };
 
@@ -68,7 +71,7 @@ async function tick() {
         const snap = snapshot();
         const r = await apiJson('/brief/tick', { method: 'POST', body: JSON.stringify(snap ? { snapshot: snap, tz: tz() } : {}) });
         if (r.started) {
-            if (document.documentElement.dataset.brand === 'aurelius') toast('Aurelius schreibt deinen Morgenbrief … ☀️', { type: 'info', ms: 6000, action: { label: 'Ansehen', run: () => { location.hash = '#/morgenbrief'; } } });
+            toast('Coden schreibt deinen Morgenbrief … ☀️', { type: 'info', ms: 6000, action: { label: 'Ansehen', run: () => { location.hash = '#/morgenbrief'; } } });
             if (view.host) refresh(r.id);
         }
         await load();
@@ -104,11 +107,11 @@ function headerEl() {
     const now = h('button', { type: 'button', class: 'bf-now', onclick: requestNow }, icon('auto_awesome'), h('span', { text: 'Jetzt einen anfordern' }));
     if (state.left <= 0 || isOffline) { now.disabled = true; now.title = isOffline ? 'Nur mit Internetverbindung verfügbar.' : 'Für heute sind alle Morgenbriefe auf Anfrage verbraucht.'; }
     return h('header', { class: 'bf-head' },
-        h('div', { class: 'bf-crest' }, h('img', { src: 'images/aurelius-logo.svg', alt: '' })),
+        h('div', { class: 'bf-crest' }, mark()),
         h('div', { class: 'bf-intro' },
-            h('div', { class: 'bf-kicker', text: 'Aurelius · Morgenbrief' }),
+            h('div', { class: 'bf-kicker', text: 'Coden · Morgenbrief' }),
             h('h1', { text: 'Dein Morgenbrief' }),
-            h('p', { text: 'Jeden Morgen schreibt dir Aurelius, was sein Team in der Nacht für dich erledigt hat – vergessene Hausaufgaben in deiner Handschrift, Lernzettel für Arbeiten – und was heute ansteht.' })),
+            h('p', { text: 'Jeden Morgen schreibt dir Coden, was sein Team in der Nacht für dich erledigt hat – vergessene Hausaufgaben in deiner Handschrift, Lernzettel für Arbeiten – und was heute ansteht.' })),
         h('div', { class: 'bf-controls' },
             h('label', { class: 'bf-switch' }, sw, h('span', { class: 'bf-track' }, h('i')), h('span', { text: 'Jeden Morgen um' })), time,
             now,
@@ -198,7 +201,7 @@ function letterEl(cur) {
     const overview = P.sections.filter(x => x.kind === 'nacht' || x.kind === 'tag');
     const work = P.sections.filter(x => !(x.kind === 'nacht' || x.kind === 'tag'));
     const idx = (x) => P.sections.indexOf(x);
-    const count = work.filter(x => x.kind !== 'coden').length;
+    const count = work.filter(x => x.kind !== 'apps').length;
     const tagCount = (t) => work.filter(x => x.tags.includes(t)).length;
     allBtn = h('button', { type: 'button', class: 'bf-all', onclick: () => {
         const secs = [...document.querySelectorAll('.bf-sec')]; const open = secs.some(d => !d.open);
@@ -210,7 +213,7 @@ function letterEl(cur) {
         tagCount('Handschrift') ? h('span', { class: 'bf-pill' }, icon('stylus_note'), h('span', { text: `${tagCount('Handschrift')}× Handschrift` })) : null,
         tagCount('Quiz') ? h('span', { class: 'bf-pill' }, icon('quiz'), h('span', { text: `${tagCount('Quiz')}× Quiz` })) : null,
         tagCount('Karteikarten') ? h('span', { class: 'bf-pill' }, icon('style'), h('span', { text: 'Karteikarten' })) : null,
-        work.some(x => x.kind === 'coden') ? h('span', { class: 'bf-pill' }, icon('forum'), h('span', { text: 'Bericht von Coden' })) : null
+        work.some(x => x.kind === 'apps') ? h('span', { class: 'bf-pill' }, icon('apps'), h('span', { text: 'Stand deiner Apps' })) : null
     ].filter(Boolean);
     const el = h('div', { class: 'bf-letter' },
         rich(h('div', { class: 'answer bf-lhead' }), P.head, `bf${cur.id}h`),
@@ -226,10 +229,10 @@ function letterEl(cur) {
 function emptyEl() {
     const s = state.settings || { time: '07:00', enabled: true };
     return h('div', { class: 'bf-empty' },
-        h('img', { src: 'images/aurelius-logo.svg', alt: '' }),
+        mark(),
         h('h2', { text: 'Noch kein Brief für heute' }),
         h('p', { text: s.enabled ? `Morgen früh um ${s.time} Uhr liegt hier dein Morgenbrief. Oder fordere jetzt einen an – das dauert etwa 2–5 Minuten.` : 'Der tägliche Morgenbrief ist pausiert. Du kannst trotzdem jederzeit einen anfordern.' }),
-        h('p', { class: 'bf-hint', text: 'Tipp: Je mehr im Lern-Studio steht (Fächer, Aufträge, Arbeiten, Lernplan), desto mehr kann Aurelius in der Nacht für dich erledigen.' }));
+        h('p', { class: 'bf-hint', text: 'Tipp: Je mehr im Lern-Studio steht (Fächer, Aufträge, Arbeiten, Lernplan), desto mehr kann Coden in der Nacht für dich erledigen.' }));
 }
 
 function progressEl(b) {
@@ -238,8 +241,8 @@ function progressEl(b) {
     clearInterval(clockTimer); clockTimer = setInterval(() => { if (!clock.isConnected) return clearInterval(clockTimer); clock.textContent = fmtTime((Date.now() - started) / 1000); }, 1000);
     const steps = (b.steps && b.steps.length ? b.steps : [{ k: 'plan', label: 'Planer: Lage sichten', state: 'run' }]);
     return h('div', { class: 'bf-progress' },
-        h('div', { class: 'bf-orb' }, h('img', { src: 'images/aurelius-logo.svg', alt: '' })),
-        h('h2', { text: 'Aurelius schreibt deinen Morgenbrief …' }),
+        h('div', { class: 'bf-orb' }, mark()),
+        h('h2', { text: 'Coden schreibt deinen Morgenbrief …' }),
         h('p', {}, 'Mehrere Agenten arbeiten gleichzeitig. Das dauert etwa 2–5 Minuten – du kannst die Seite ruhig verlassen. ', clock),
         h('ol', { class: 'bf-steps' }, ...steps.map((s, i) => h('li', { class: 'bf-step ' + s.state, style: { animationDelay: (i * 60) + 'ms' } }, icon(STATE_ICON[s.state] || 'schedule'), h('span', { text: s.label })))));
 }
@@ -295,7 +298,7 @@ async function requestNow() {
     const btn = document.querySelector('.bf-now'); if (btn) btn.disabled = true;
     try {
         const r = await apiJson('/brief/now', { method: 'POST', body: JSON.stringify({ snapshot: snapshot() }) });
-        toast('Aurelius macht sich an die Arbeit – in etwa 2–5 Minuten ist dein Brief fertig.', { type: 'ok', ms: 6000 });
+        toast('Coden macht sich an die Arbeit – in etwa 2–5 Minuten ist dein Brief fertig.', { type: 'ok', ms: 6000 });
         await refresh(r.id);
     } catch (e) { toast(e.message, { type: e.status === 409 ? 'info' : 'error', ms: 6000 }); if (btn) btn.disabled = false; }
 }
@@ -308,7 +311,7 @@ async function remove(id) {
 export const BriefView = {
     mount(host) {
         view.host = host;
-        host.replaceChildren(h('div', { class: 'bf-view bf-loading' }, h('div', { class: 'bf-orb' }, h('img', { src: 'images/aurelius-logo.svg', alt: '' })), h('p', { text: 'Lade deine Morgenbriefe …' })));
+        host.replaceChildren(h('div', { class: 'bf-view bf-loading' }, h('div', { class: 'bf-orb' }, mark()), h('p', { text: 'Lade deine Morgenbriefe …' })));
         refresh();
     },
     unmount() { view.host = null; clearTimeout(pollTimer); clearInterval(clockTimer); }

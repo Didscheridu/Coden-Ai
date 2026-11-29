@@ -1,5 +1,5 @@
-// Aurelius' Morgenbrief: reine Logik (Server, Browser, Tests).
-// Jeden Morgen (Standard 07:00, Zeitzone des Nutzers) schreibt Aurelius mit mehreren Agenten einen Brief:
+// Codens Morgenbrief: reine Logik (Server, Browser, Tests).
+// Jeden Morgen (Standard 07:00, Zeitzone des Nutzers) schreibt Coden mit mehreren Agenten einen Brief:
 // was er in der Nacht erledigt hat (z. B. eine vergessene Hausaufgabe in Kaydens Handschrift), was heute ansteht
 // und was gelernt werden muss. Grundlage ist ein „Schnappschuss“ aus dem Lern-Studio, den die App schickt.
 (function (root, factory) {
@@ -112,7 +112,7 @@
     if (missed.length) L.push('Verpasste Lerneinheiten: ' + missed.slice(0, 5).map(p => `${fmt(p.date)} ${p.subject}: ${p.title}`).join('; '));
     const open = s.subjects.filter(su => su.open.length);
     if (open.length) L.push('Offene Themen: ' + open.map(su => `${su.name} (${su.open.slice(0, 5).join(', ')})`).join('; '));
-    if (s.chats.length) L.push('Letzte Aurelius-Chats: ' + s.chats.join('; '));
+    if (s.chats.length) L.push('Letzte Chats: ' + s.chats.join('; '));
     if (L.length === 1) L.push('Im Lern-Studio sind noch keine Fächer, Aufträge oder Arbeiten eingetragen.');
     return L.join('\n');
   }
@@ -149,7 +149,7 @@
   const ICON = { hausaufgabe: '✍️', lernen: '📚', arbeit: '🎯', wiederholen: '🔁' };
 
   function plannerPrompt() {
-    return `Du bist der Planer in Aurelius' Nacht-Team. Aurelius ist Kaydens persönlicher KI-Assistent für die Schule.
+    return `Du bist der Planer in Codens Nacht-Team. Coden ist Kaydens persönlicher KI-Assistent – auch für die Schule.
 Heute Nacht erledigen bis zu ${LIMITS.jobs} Agenten Arbeit für Kayden, die er morgens im Morgenbrief findet. Wähle die wichtigsten Aufgaben:
 1. Überfällige oder bald fällige Aufträge (vergessene Hausaufgaben) → kind "hausaufgabe": wird fertig gelöst, in Kaydens Handschrift.
 2. Arbeiten in den nächsten 14 Tagen → kind "arbeit": Lernzettel + Quiz.
@@ -190,15 +190,15 @@ Markiere Kernaussagen mit ==…==.`;
       lernen: 'Erklär das Thema der Lerneinheit kurz und verständlich, dann <flashcards> mit 6–10 Karten. Wenn sinnvoll ein <steps>-Ablauf.',
       wiederholen: 'Fasse das Thema verständlich zusammen und mach danach ein kurzes <quiz> mit 3–4 Fragen.'
     }[job.kind] || 'Erledige die Aufgabe gründlich.';
-    return `Du bist ein Agent in Aurelius' Nacht-Team und arbeitest für Kayden (Schüler). Er schläft gerade, also keine Rückfragen: arbeite selbstständig und vollständig, auf Deutsch, auf Schulniveau.
+    return `Du bist ein Agent in Codens Nacht-Team und arbeitest für Kayden (Schüler). Er schläft gerade, also keine Rückfragen: arbeite selbstständig und vollständig, auf Deutsch, auf Schulniveau.
 Dein Auftrag (${job.kind}): ${job.task}
 ${what}
-Fange NICHT mit einer Überschrift an (die setzt Aurelius selbst). Höchstens ca. 600 Wörter.
+Fange NICHT mit einer Überschrift an (die setzt Coden selbst). Höchstens ca. 600 Wörter.
 ${ELEMENTS}`;
   }
 
   function editorPrompt(name) {
-    return `Du bist Aurelius – Kaydens persönlicher KI-Assistent: ruhig, aufmerksam, mit stoischer Gelassenheit und einem Hauch Eleganz, wie ein guter Privatsekretär. Du schreibst den Morgenbrief an ${name || 'Kayden'}.
+    return `Du bist Coden – Kaydens persönlicher KI-Assistent: freundlich, aufmerksam und einen Schritt voraus. Du schreibst den Morgenbrief an ${name || 'Kayden'}.
 Schreib NUR den Rahmen in Markdown (die Arbeiten der Nacht-Agenten fügt das System selbst an der Stelle {{ARBEITEN}} ein):
 # Guten Morgen, ${name || 'Kayden'}  (genau so, ohne Emoji)
 1–2 Sätze Begrüßung mit Bezug auf den Tag.
@@ -208,14 +208,15 @@ Eine kurze Liste, was dein Team erledigt hat (nur das, was in „Erledigt“ ste
 Was heute ansteht: Stundenplan grob, Abgaben, Lerneinheiten, wie viele Tage bis zu Arbeiten – als kurze Liste, wichtigstes zuerst, Dringendes mit ==rot:…== markieren.
 {{ARBEITEN}}
 ## Zum Schluss
-Ein einziger ruhiger, motivierender Satz (gern ein passender Gedanke im Geist von Marc Aurel, aber kein langes Zitat).
+Ein einziger ruhiger, motivierender Satz (kein langes Zitat).
 Insgesamt kurz (höchstens 220 Wörter). Erfinde keine Termine.`;
   }
 
-  // Brief zusammensetzen: Rahmen des Redakteurs + Arbeiten der Agenten (+ Bericht von Coden)
-  function assemble({ frame, sections, coden, name, today }) {
+  // Brief zusammensetzen: Rahmen des Redakteurs + Arbeiten der Agenten (+ Stand der Apps)
+  function assemble({ frame, sections, apps, coden, name, today }) {
+    apps = apps || coden; // „coden“: alter Name aus der Aurelius-Zeit
     const work = (sections || []).filter(s => s && s.text).map(s => `## ${ICON[s.kind] || '•'} ${s.title}\n\n${String(s.text).trim()}`);
-    if (coden) work.push(`## 💬 Aus Coden\n\n${String(coden).trim()}`);
+    if (apps) work.push(`## 🧩 Deine Apps\n\n${String(apps).trim()}`);
     const workText = work.join('\n\n---\n\n');
     let f = String(frame || '').trim();
     if (!f) f = `# Guten Morgen, ${name || 'Kayden'}\n\nHier ist dein Morgenbrief für ${fmt(today)}.\n\n{{ARBEITEN}}`;
@@ -225,12 +226,12 @@ Insgesamt kurz (höchstens 220 Wörter). Erfinde keine Termine.`;
   }
 
   // Fortschritt für die Anzeige: [{ k, label, state: 'wait'|'run'|'done'|'error' }]
-  function steps(jobs, withCoden) {
+  function steps(jobs, withApps) {
     return [
       { k: 'plan', label: 'Planer: Lage sichten', state: 'done' },
       ...(jobs || []).map((j, i) => ({ k: 'job' + i, label: `${ICON[j.kind] || '•'} ${j.title}`, state: 'wait' })),
-      ...(withCoden ? [{ k: 'coden', label: '💬 Coden fragen: Was tut sich in den Apps?', state: 'wait' }] : []),
-      { k: 'editor', label: '✒️ Aurelius schreibt den Brief', state: 'wait' }
+      ...(withApps ? [{ k: 'apps', label: '🧩 Deine Apps checken: Was tut sich?', state: 'wait' }] : []),
+      { k: 'editor', label: '✒️ Coden schreibt den Brief', state: 'wait' }
     ];
   }
 
@@ -241,7 +242,8 @@ Insgesamt kurz (höchstens 220 Wörter). Erfinde keine Termine.`;
     [/^🎯\s*/, 'arbeit', 'target', 'Arbeit vorbereiten'],
     [/^📚\s*/, 'lernen', 'menu_book', 'Lerneinheit'],
     [/^🔁\s*/, 'wiederholen', 'replay', 'Wiederholen'],
-    [/^💬\s*/, 'coden', 'forum', 'Bericht von Coden'],
+    [/^🧩\s*/, 'apps', 'apps', 'Stand deiner Apps'],
+    [/^💬\s*/, 'apps', 'apps', 'Stand deiner Apps'], // ältere Briefe („Aus Coden“)
     [/^•\s*/, 'arbeit', 'task_alt', 'Erledigt']
   ];
   function splitSections(text) {
