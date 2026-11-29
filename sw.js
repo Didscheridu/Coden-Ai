@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v4'; // v4: Network-first für eigene JS/CSS-Dateien (sofort aktuelle Fixes)
+const SHELL_CACHE = 'coden-shell-v5'; // v5: Konnektor-Anti-Halluzinations-Guard & Logo-Auflösung
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [

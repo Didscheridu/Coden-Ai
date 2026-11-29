@@ -842,15 +842,31 @@ export const MCP = {
 
         const hasGithub = act.some(s => MCP.isGithubServer(s));
         const ghHint = hasGithub
-            ? '\n- GitHub-Spezialfunktionen: Nutze NUR Werkzeuge, die oben bei GitHub stehen! Um alle eigenen Repositories des Nutzers anzuzeigen, rufe ZUERST `get_me` mit `{}` auf (liefert den `login`-Benutzernamen) und danach `search_repositories` mit `{"query":"user:<login>"}` (oder rufe `list_repositories` mit `{}` auf – Coden löst das automatisch auf). Rufe `search_repositories` NIEMALS mit leerem `{}` auf! Für Dateien nutze `get_file_contents` mit `owner`, `repo`, `path` (ohne führenden Slash). Coden zeigt automatisch interaktive Repo-/Datei-/Issue-Karten und vor jedem Push ein Diff-Bestätigungsfenster.'
+            ? '\n- GitHub-Spezialfunktionen: Nutze NUR Werkzeuge, die oben bei GitHub stehen! Um alle eigenen Repositories des Nutzers anzuzeigen, rufe einfach `<mcp_call server="GitHub" tool="list_repositories">{}</mcp_call>` auf (oder `get_me` + `search_repositories` mit `{"query":"user:<login>"}`). Rufe `search_repositories` NIEMALS mit leerem `{}` auf! Für Dateien nutze `get_file_contents` mit `owner`, `repo`, `path` (ohne führenden Slash). Coden zeigt automatisch interaktive Repo-/Datei-/Issue-Karten und vor jedem Push ein Diff-Bestätigungsfenster.'
             : '';
         const hasGdrive = act.some(s => s.native === 'gdrive' || s.catalogId === 'google-drive');
         const gdHint = hasGdrive
             ? '\n- Google-Drive-Spezialfunktionen: Wenn der Nutzer nach Dateien, Ordnern, Google Docs, Tabellen oder Notizen in Google Drive fragt, nutze direkt die Werkzeuge drive_list_files, drive_search_files, drive_read_file, drive_create_file, drive_update_file oder drive_delete_file auf Server "Google Drive". Coden zeigt automatisch eine interaktive Google-Drive-Dateikarte und fragt vor jedem Erstellen, Ändern oder Löschen ausdrücklich um Bestätigung.'
             : '';
 
-        return `\nKONNEKTOREN & MCP-WERKZEUGE (Coden kennt eine Bibliothek mit ${libCount}+ App-Konnektoren):
+        const matchedActive = window.CodenConnectorCards?.matchActiveServersForPrompt?.(userText, act, cat) || [];
+        const priorityDirect = matchedActive.length
+            ? (() => {
+                const top = matchedActive[0];
+                const isGhTop = MCP.isGithubServer(top);
+                const isGdTop = top.native === 'gdrive' || top.catalogId === 'google-drive';
+                const sampleCall = isGhTop
+                    ? `<mcp_call server="${top.name}" tool="list_repositories">{}</mcp_call>`
+                    : isGdTop
+                        ? `<mcp_call server="${top.name}" tool="drive_list_files">{}</mcp_call>`
+                        : `<mcp_call server="${top.name}" tool="${(Array.isArray(top.tools) && top.tools[0]?.name) || 'werkzeugname'}">{}</mcp_call>`;
+                return `\n⚡ WICHTIG FÜR DIESE ANFRAGE: Der Konnektor „${top.name}“ ist AKTIV VERBUNDEN und passt direkt zur Frage des Nutzers!\nRufe das echte Werkzeug SOFORT mit <mcp_call …> auf (z. B. ${sampleCall}) und beende danach deine Nachricht.\nVERBOTEN: Erfinde NIEMALS Daten, Repositories, Dateien oder API-Antworten! Schreibe NIEMALS eigenes <details class="tool-step">-HTML und nutze NIEMALS <browser> für Konnektor-Daten – Coden erzeugt die Werkzeug-Anzeige und Spezial-Karten automatisch nach dem echten <mcp_call>!`;
+            })()
+            : '';
+
+        return `\nKONNEKTOREN & MCP-WERKZEUGE (Coden kennt eine Bibliothek mit ${libCount}+ App-Konnektoren):${priorityDirect}
 Erkenne SELBSTSTÄNDIG aus normaler Alltagssprache, wann eine Aufgabe einen Konnektor braucht (z. B. „schau dir mein Repo an“ → GitHub, „such meine Datei / mein Dokument in Drive“ → Google Drive, „erstell ein Ticket“ → Linear/Jira, „zeig meine Rechnungen/Umsätze“ → Stripe, „prüf mein Design“ → Figma, „mach einen Termin“ → Cal.com/Google Calendar, „leg eine Aufgabe an“ → Todoist/Notion) – der Nutzer muss NICHT „nutze den Konnektor“ sagen!
+STRENGE REGEL: Behaupte NIEMALS, Daten über einen Konnektor oder eine API abgerufen zu haben, ohne wirklich <mcp_call …> aufgerufen zu haben. Schreibe NIEMALS <details class="tool-step"> oder eine <browser>-Vorschaukarte für Konnektor-Daten selbst!
 
 1. Werkzeuge eines verbundenen Konnektors nachsehen (läuft automatisch, ohne Nutzer-Nachfrage):
    <mcp_inspect server="Servername" query="optionales stichwort"/>

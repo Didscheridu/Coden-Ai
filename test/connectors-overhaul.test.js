@@ -357,9 +357,60 @@ async function run() {
   assert.ok(appJs.includes('META_INSPECT_RE') && appJs.includes('MCP.isToolBlocked('), 'js/app.js muss inspect_server abfangen und gesperrte Werkzeuge blockieren');
   assert.ok(connCss.includes('.cn-detail') && connCss.includes('.cn-pol-seg') && connCss.includes('.cn-row.is-clickable'), 'css/connectors.css muss Styles für klickbare Konnektoren und Detail-Modal enthalten');
   const swJs = read('sw.js');
-  assert.ok(swJs.includes("coden-shell-v4") && swJs.includes('isOwnCode'), 'sw.js muss auf coden-shell-v4 stehen und eigene JS/CSS-Dateien network-first laden');
+  assert.ok(swJs.includes("coden-shell-v5") && swJs.includes('isOwnCode'), 'sw.js muss auf coden-shell-v5 stehen und eigene JS/CSS-Dateien network-first laden');
 
-  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, ${noLoginCount} ohne Anmeldung, 8 Built-ins, Google Drive, Spezial-Karten, Tool-Berechtigungen & Auth-Guard geprüft)`);
+  // 11. Anti-Halluzinations-Guard, History-Bereinigung, sameServer & robuste Logo-Auflösung
+  const ghCatalog = catalog.byId('github');
+  assert.strictEqual(catalog.sameServer({ url: 'https://api.githubcopilot.com/mcp/' }, ghCatalog), true, 'sameServer muss zwei Objekte vergleichen können');
+  assert.strictEqual(catalog.sameServer(ghCatalog, 'https://api.githubcopilot.com/mcp'), true, 'sameServer muss Objekt + URL-String vergleichen können');
+  assert.strictEqual(catalog.findByQuery('GitHub Konnektor')?.id, 'github', 'findByQuery muss „GitHub Konnektor“ auf github auflösen');
+  assert.ok(cards.brandSvg('api.githubcopilot.com')?.includes('<svg'), 'api.githubcopilot.com muss GitHub-SVG auflösen');
+  assert.ok(cards.brandSvg('GitHub Konnektor')?.includes('<svg'), '„GitHub Konnektor“ muss GitHub-SVG auflösen');
+  assert.ok(cards.brandSvg('Google Drive')?.includes('#00AC47'), '„Google Drive“ muss Drive-SVG auflösen');
+  assert.ok(cards.brandSvg('wikipedia.org')?.includes('<svg'), 'Wikipedia braucht Inline-SVG');
+  assert.ok(cards.brandSvg('news.ycombinator.com')?.includes('<svg'), 'Hacker News braucht Inline-SVG');
+
+  const fakeHtml = '<details class="tool-step" data-src="GitHub Konnektor"><summary><span class="material-symbols-outlined">code</span><b>GitHub API-Aufruf</b></summary>fake</details>\n\nDer GitHub-Konnektor ist aktiv.';
+  const stripped = cards.stripFakeToolMarkup(fakeHtml);
+  assert.strictEqual(stripped.hadFakeToolStep, true);
+  assert.strictEqual(stripped.text, 'Der GitHub-Konnektor ist aktiv.');
+
+  const histCleaned = cards.cleanHistoryToolMarkup('<details class="tool-step" data-src="GitHub" data-domain="github.com"><summary><b>Repositories laden</b></summary>json</details>\n\nHier sind deine Repos.\n\n<browser url="https://github.com/kayden" title="GitHub Repos">foo</browser>');
+  assert.ok(!histCleaned.includes('<details') && !histCleaned.includes('<browser'), 'History darf kein rohes tool-step oder browser HTML an das Modell schicken');
+  assert.ok(histCleaned.includes('Werkzeug bereits ausgeführt: GitHub · Repositories laden'));
+
+  const activeGh = [{ id: 'c1', name: 'GitHub', catalogId: 'github', url: 'https://api.githubcopilot.com/mcp/', enabled: true }];
+  const fakeBr = cards.stripFakeConnectorBrowser('Text\n<browser url="https://github.com/kayden" title="GitHub Repositories">Coden-AI-App</browser>\n<browser url="https://amazon.de/dp/123" title="Maus">Preis</browser>', activeGh, catalog);
+  assert.strictEqual(fakeBr.hadFakeBrowser, true);
+  assert.strictEqual(fakeBr.matchedServer?.name, 'GitHub');
+  assert.ok(!fakeBr.text.includes('github.com/kayden') && fakeBr.text.includes('amazon.de/dp/123'), 'Nur Konnektor-Fake-Browser entfernen, echte Web-Vorschau behalten');
+
+  const missedGh = cards.detectMissedConnectorCall({
+    userText: 'ok welche repso habe ich in meine github',
+    aiText: 'Der GitHub-Konnektor ist aktiv. Über die echte API habe ich deine Repositories abgerufen.',
+    hadFakeToolStep: true,
+    hadFakeBrowser: true,
+    fakeBrowserServer: activeGh[0],
+    activeServers: activeGh,
+    catalog
+  });
+  assert.ok(missedGh?.shouldForce, 'Verpasster GitHub-Aufruf muss erkannt werden');
+  assert.deepStrictEqual(missedGh.directCall, { server: 'GitHub', tool: 'list_repositories', args: {} });
+
+  const noFalsePositive = cards.detectMissedConnectorCall({
+    userText: 'Was ist GitHub eigentlich?',
+    aiText: 'GitHub ist eine Plattform für Git-Repositories.',
+    hadFakeToolStep: false,
+    hadFakeBrowser: false,
+    activeServers: activeGh,
+    catalog
+  });
+  assert.strictEqual(noFalsePositive, null, 'Allgemeine Erklärfrage darf keinen Zwangs-Aufruf auslösen');
+
+  assert.ok(appJs.includes('cleanHistoryToolMarkup') && appJs.includes('detectMissedConnectorCall') && appJs.includes('usedConnector'), 'js/app.js muss History-Cleanup und Anti-Halluzinations-Guard verdrahten');
+  assert.ok(uiJs.includes('window.CodenMcpCatalog?.findByQuery?.(srcName)'), 'js/ui.js muss Logo-Fallback über srcName unterstützen');
+
+  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, ${noLoginCount} ohne Anmeldung, 8 Built-ins, Google Drive, Spezial-Karten, Tool-Berechtigungen, Anti-Halluzination & Logo-Guard geprüft)`);
 }
 
 run().catch((e) => {

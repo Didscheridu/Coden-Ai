@@ -2046,7 +2046,12 @@ function renderAttachmentPreviews() {
 const IMAGE_TAG = /<generate_image\s+([^>]*?)\/?>/gi;
 const hideDocTags = (t) => String(t || '').replace(/<doc_read\s+[^>]*?\/?>(?:<\/doc_read>)?/gi, '').replace(/<doc_read[^>]*$/i, '');
 const hideSpotifyTags = (t) => (window.CodenSpotify ? window.CodenSpotify.strip(t) : t);
-const hideConnectorTags = (t) => (window.CodenConnectorCards ? window.CodenConnectorCards.hideConnectorTags(t) : t);
+const hideConnectorTags = (t) => {
+    const CC = window.CodenConnectorCards;
+    if (!CC) return t;
+    const stripped = CC.stripFakeToolMarkup ? CC.stripFakeToolMarkup(t).text : t;
+    return CC.hideConnectorTags(stripped);
+};
 const hideImageTags = (t) => hideConnectorTags(hideSpotifyTags(hideDocTags(hideResearchTags(hideBrowserToolTags(hideNotebookTags(WebSearch.strip(Skills.hide(Personal.hide(ChatApps.hide(hideCalls(String(t || '').replace(/<generate_image\s+[^>]*?\/?>/gi, '').replace(/<generate_image[^>]*$/i, ''))))))))))));
 // ---------- Live-Anzeige je Chat ----------
 // Eine laufende Antwort gehört zu einem Chat, nicht zum Bildschirm: wechselt der Nutzer den Chat und kommt zurück,
@@ -2313,6 +2318,7 @@ async function handleSend() {
         let cleanText = String(m.text || '').replace(/<suggestions>[\s\S]*?<\/suggestions>/gi, '').replace(/<choices>[\s\S]*?<\/choices>/gi, '');
         if (window.CodenSpotify && cleanText.includes('<spotifycard')) cleanText = window.CodenSpotify.cardsToText(cleanText);
         if (window.CodenConnectorCards && cleanText.includes('<connectorcard')) cleanText = window.CodenConnectorCards.cardsToText(cleanText);
+        if (window.CodenConnectorCards?.cleanHistoryToolMarkup) cleanText = window.CodenConnectorCards.cleanHistoryToolMarkup(cleanText);
         if (m.failed === 'partial') cleanText = cleanText.replace(/\n\n⚠️ Die Antwort wurde unterbrochen[^\n]*$/i, '');
         if (cleanText.includes('data:image')) {
             cleanText = cleanText.replace(/data:image\/[^"')\]]+/g, "BILD_WURDE_AUSGEBLENDET");
@@ -2439,7 +2445,7 @@ async function handleSend() {
       // Eine Antwort = eine Nachricht (wie bei Claude): Werkzeug-Aufrufe und nachgeladene Skills erscheinen als Schritte
       // mitten in derselben Nachricht, der Text läuft danach weiter. shownPrefix = schon fertige Teile.
       const live = initialLive;
-      let shownPrefix = '', ended = false, verifiedOnce = false;
+      let shownPrefix = '', ended = false, verifiedOnce = false, retriedConnector = false, usedBrowserOpen = false, usedConnector = false;
       const sources = []; // Treffer aller Websuchen dieser Antwort, fortlaufend nummeriert
       const cite = (t) => (sources.length ? WebSearch.cite(t, sources) : t);
       const withPrefix = (t) => [shownPrefix, t].filter(x => String(x || '').trim()).join('\n\n');
@@ -2574,6 +2580,7 @@ async function handleSend() {
             // Research-Browser: <browser_open /> läuft automatisch (nur Lesen); <browser_action /> fragt inline (wie bei Claude)
             const browserCmd = round < 5 && !parseCall(aiResponse) ? parseBrowserCommand(aiResponse) : null;
             if (browserCmd) {
+                usedBrowserOpen = true;
                 context.push({ role: 'assistant', content: aiResponse.trim() });
                 shownPrefix = withPrefix(cite(preText));
                 const srcLabel = domainFromUrl(browserCmd.url) || browserCmd.site || browserCmd.query || 'Research-Browser';
@@ -2633,6 +2640,7 @@ async function handleSend() {
             const CC = window.CodenConnectorCards;
             const inspectReq = round < 7 && CC && !parseCall(aiResponse) ? CC.parseInspect(aiResponse) : null;
             if (inspectReq) {
+                usedConnector = true;
                 context.push({ role: 'assistant', content: aiResponse.trim() });
                 shownPrefix = withPrefix(cite(preText));
                 const insServer = MCP.byName(inspectReq.server);
@@ -2674,7 +2682,46 @@ async function handleSend() {
                 temp: !!sessionAtSend.temp,
                 askConfirm: (o) => requestInlinePermission({ ...o, hostEl: live.view?.()?.permSlot })
             });
-            const call = done.call;
+            let call = done.call;
+            if (!call && CC) {
+                const activeNow = MCP.active();
+                const fakeStepInfo = CC.stripFakeToolMarkup ? CC.stripFakeToolMarkup(aiResponse) : { hadFakeToolStep: false };
+                const fakeBrowserInfo = !usedBrowserOpen && CC.stripFakeConnectorBrowser
+                    ? CC.stripFakeConnectorBrowser(done.text, activeNow, window.CodenMcpCatalog)
+                    : { text: done.text, hadFakeBrowser: false, matchedServer: null };
+                if (fakeBrowserInfo.hadFakeBrowser) {
+                    done.text = fakeBrowserInfo.text;
+                }
+                if (!usedConnector && !retriedConnector && round < 4 && activeNow.length && CC.detectMissedConnectorCall) {
+                    const missed = CC.detectMissedConnectorCall({
+                        userText: text,
+                        aiText: aiResponse,
+                        hadFakeToolStep: fakeStepInfo.hadFakeToolStep,
+                        hadFakeBrowser: fakeBrowserInfo.hadFakeBrowser,
+                        fakeBrowserServer: fakeBrowserInfo.matchedServer,
+                        activeServers: activeNow,
+                        catalog: window.CodenMcpCatalog
+                    });
+                    if (missed?.shouldForce && missed.server) {
+                        retriedConnector = true;
+                        if (missed.directCall && !MCP.isToolBlocked(missed.server, missed.directCall.tool)) {
+                            // Sicherer, eindeutiger Lese-Direktaufruf (z. B. eigene GitHub-Repos / Google-Drive-Dateien)
+                            call = missed.directCall;
+                            done.text = '';
+                            aiResponse = `<mcp_call server="${missed.directCall.server}" tool="${missed.directCall.tool}">${JSON.stringify(missed.directCall.args || {})}</mcp_call>`;
+                        } else {
+                            // Halluzinierte Antwort verwerfen und das Modell einmalig strikt zum echten <mcp_call> auffordern
+                            live.update(shownPrefix);
+                            context.push({
+                                role: 'user',
+                                content: `STOPP: Du hast gerade keinen echten Konnektor aufgerufen (bzw. Daten oder HTML erfunden). Der Konnektor „${missed.server.name}“ ist AKTIV VERBUNDEN! Erfinde KEINE Daten, KEIN <details class="tool-step"> und KEINE <browser>-Karte. Antworte jetzt AUSSCHLIESSLICH mit dem passenden <mcp_call server="${missed.server.name}" tool="...">{...}</mcp_call> (oder <mcp_inspect server="${missed.server.name}"/>, falls du zuerst den genauen Werkzeugnamen prüfen musst).`
+                            });
+                            aiResponse = '';
+                            continue;
+                        }
+                    }
+                }
+            }
             if (!call) {
                 // Inline-Konnektor-Vorschläge (<mcp_suggest id="..." reason="..."/>) in 1-Klick-Verbinden-Karten umwandeln
                 const rawSuggests = CC ? CC.parseSuggests(aiResponse) : [];
@@ -2768,6 +2815,7 @@ async function handleSend() {
                 break;
             }
             // MCP-Werkzeug aufrufen (mit Nachfrage, GitHub-Push-Diff-Fenster & Spezial-Karten) – als Schritt in derselben Nachricht
+            usedConnector = true;
             context.push({ role: 'assistant', content: aiResponse });
             shownPrefix = withPrefix(done.text);
             const server = MCP.byName(call.server);
@@ -3083,15 +3131,26 @@ const AppsInfo = () => window.CodenAppsInfo || null; // shared/apps-info-core.js
 const spotifyPrompt = () => { try { return window.CodenSpotify ? window.CodenSpotify.prompt(Spotify.promptInfo()) : ''; } catch (_) { return ''; } };
 function toolStep({ tool = '', label = '', src = '', logoDomain = '', summary = '', args, result, err, note, running, waiting, inspect, skill, list, icon: ic }) {
     if (skill) return `<div class="tool-step skill" data-src="Skill"><span class="material-symbols-outlined ts-ic">auto_awesome</span><div class="ts-body"><span class="ts-title">Skill <b>${escHtml(skill)}</b></span><span class="ts-sub">geladen</span></div></div>`;
-    const safeDom = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(logoDomain || '')) ? String(logoDomain) : '';
+    let resolvedDom = String(logoDomain || '').trim();
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(resolvedDom) && src) {
+        const fallbackCat = window.CodenMcpCatalog?.findByQuery?.(src);
+        const fallbackDom = fallbackCat && window.CodenMcpCatalog?.domainOf?.(fallbackCat);
+        if (fallbackDom) resolvedDom = fallbackDom;
+    }
+    const safeDom = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(resolvedDom) ? resolvedDom : '';
+    const brandKey = !safeDom && src && window.CodenConnectorCards?.brandSvg?.(src) ? String(src).trim() : '';
+    const logoKey = safeDom || brandKey;
     const renderBadge = (fallbackIcon, spin = false) => {
         if (safeDom) {
             return `<span class="ts-logo${spin ? ' ts-spin-ring' : ''}" data-domain="${escHtml(safeDom)}" data-fallback="${escHtml(fallbackIcon)}"><img class="cl-logo" src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(safeDom)}&sz=64" alt="" loading="lazy" referrerpolicy="no-referrer"></span>`;
         }
+        if (brandKey) {
+            return `<span class="ts-logo${spin ? ' ts-spin-ring' : ''}" data-domain="${escHtml(brandKey)}" data-fallback="${escHtml(fallbackIcon)}"></span>`;
+        }
         return `<span class="material-symbols-outlined ts-ic${spin ? ' ts-spin' : ''}">${fallbackIcon}</span>`;
     };
     const titleText = label || tool || 'Werkzeug';
-    const dataAttrs = `data-src="${escHtml(src)}"${safeDom ? ` data-domain="${escHtml(safeDom)}"` : ''}`;
+    const dataAttrs = `data-src="${escHtml(src)}"${logoKey ? ` data-domain="${escHtml(logoKey)}"` : ''}`;
     if (waiting) return `<div class="tool-step waiting" ${dataAttrs}>${renderBadge(ic || 'shield')}<div class="ts-body"><span class="ts-title"><b>${escHtml(titleText)}</b></span><span class="ts-sub">${escHtml(src)} · wartet auf Freigabe …</span></div></div>`;
     if (running) return `<div class="tool-step running" ${dataAttrs}>${renderBadge(ic || 'progress_activity', true)}<div class="ts-body"><span class="ts-title"><b>${escHtml(titleText)}</b></span><span class="ts-sub">${escHtml(src)} · ${inspect ? 'prüft Werkzeuge …' : 'läuft …'}</span></div></div>`;
     const metaParts = [src, summary || (note ? String(note).slice(0, 120) : '')].filter(Boolean);

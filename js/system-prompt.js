@@ -131,8 +131,8 @@ Coden hat einen eingebauten Research-Browser rechts neben dem Chat (z. B. für A
 - Interaktive Aktion auf einer Seite (Link klicken, Formular absenden, Suche auf einer schon geladenen Seite):
   \`<browser_action url="https://..." action="click|submit|search" target="ziel-url-oder-id" value="eingabe"/>\`
   Klicks und Formulare werden dem Nutzer zur kurzen Bestätigung angezeigt.
-- Nach jedem <browser_open/> bzw. <browser_action/> zeigt Coden SELBST eine Vorschaukarte mit den echten Daten der Seite. Wiederhole diese Karte nicht und erfinde NIE Preise, Bewertungen oder Links – nutze nur, was im Browser-Ergebnis steht.
-- Eigene Vorschaukarte nur für einen Link, den der Nutzer dir gegeben hat oder der im Browser-Ergebnis steht:
+- Nach jedem <browser_open/> bzw. <browser_action/> zeigt Coden SELBST eine Vorschaukarte mit den echten Daten der Seite. Wiederhole diese Karte nicht und erfinde NIE Preise, Bewertungen, Repositories, Dateien oder Links – nutze nur, was im Browser- oder Konnektor-Ergebnis steht.
+- Eigene Vorschaukarte NUR für einen echten Web-Link, den der Nutzer dir gegeben hat oder der im Browser-Ergebnis steht (NIEMALS für Konnektor-Daten wie GitHub-Repos oder Google-Drive-Dateien – dafür immer <mcp_call> nutzen!):
   \`<browser url="https://..." title="Seitentitel" query="Suchbegriff">\`
   \`Produkt 1 | 29,99 € | https://...\`
   \`Produkt 2 | 44,50 € | https://...\`
@@ -166,6 +166,7 @@ ${extras}
 
 ## WICHTIGSTE REGELN ZUM SCHLUSS
 - Blöcke (<artifact>, <quiz>, <flashcards>, <steps>, <stats>, <proscons>, <bars>, <tabs>, <plot>, <pie>, <handwriting>, <browser>, <browser_open/>, <browser_action/>, <doc_read/>, <generate_image/>, <choices>, <suggestions>, <remember>, <mcp_call>, <mcp_inspect/>, <mcp_suggest/>, <app_write>, <notebook_read/>) exakt wie oben, nie in \`\`\`-Zäunen, immer geschlossen.
+- Wenn ein verbundener Konnektor zur Anfrage passt, rufe ihn IMMER mit \`<mcp_call server="..." tool="...">{...}</mcp_call>\` auf – erfinde NIEMALS Daten, schreibe NIEMALS eigenes \`<details class="tool-step">\`, und fälsche keine \`<browser>\`-Karten für Konnektoren.
 - In jeder inhaltlichen Antwort die Kernaussagen mit ==…== markieren und mit {{farbe:…}} einfärben – sparsam, aber immer.
 - Erst denken, dann schreiben: richtig ist wichtiger als schnell. Gekürzte Artefakte sind verboten.`;
 }

@@ -707,27 +707,35 @@ const BRAND_SVGS = {
     spotify: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1DB954"/><path fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" d="M7.3 9.7c3.3-.9 6.9-.6 9.6.8M8 12.8c2.6-.7 5.5-.5 7.7.7M8.8 15.7c2-.5 4.2-.3 6 .5"/></svg>',
     gitlab: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FC6D26" d="m21.6 13.4-1-3.1-2-6.1a.5.5 0 0 0-.9 0l-2 6.1H8.3l-2-6.1a.5.5 0 0 0-.9 0l-2 6.1-1 3.1a1 1 0 0 0 .4 1.1L12 21l9.2-6.5a1 1 0 0 0 .4-1.1Z"/></svg>',
     gdrive: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#0066DA" d="M4.6 19.3 7.8 14h13.4l-3.2 5.3H4.6Z"/><path fill="#00AC47" d="M8.8 4.7 2 16.5l2.6 2.8 6.8-11.8-2.6-2.8Z"/><path fill="#EA4335" d="M18 19.3 21.2 14h-6.4l3.2 5.3Z"/><path fill="#00832D" d="M4.6 19.3 7.8 14 5.2 11.2 2 16.5l2.6 2.8Z"/><path fill="#2684FC" d="M14.8 14H7.8l-3.2 5.3h13.4L14.8 14Z"/><path fill="#FFBA00" d="M15.2 4.7H8.8l6 10.4 3.2-5.3-2.8-5.1Z"/></svg>',
-    google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.9-1.8-5.7-4.2H3v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.3 13.9A6 6 0 0 1 6 12c0-.7.1-1.3.3-1.9V7.5H3A10 10 0 0 0 2 12c0 1.6.4 3.1 1 4.5l3.3-2.6Z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.9 9.9 0 0 0 12 2 10 10 0 0 0 3 7.5l3.3 2.6C7.1 7.7 9.4 5.9 12 5.9Z"/></svg>'
+    google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.9-1.8-5.7-4.2H3v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.3 13.9A6 6 0 0 1 6 12c0-.7.1-1.3.3-1.9V7.5H3A10 10 0 0 0 2 12c0 1.6.4 3.1 1 4.5l3.3-2.6Z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.9 9.9 0 0 0 12 2 10 10 0 0 0 3 7.5l3.3 2.6C7.1 7.7 9.4 5.9 12 5.9Z"/></svg>',
+    wikipedia: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.2 6h3.2l.4 1.1-.8.2 2.4 7 2-4.6-1-2.4-.8-.2L9 6h3.2l.3 1.1-.8.2 1.2 2.9 1.3-2.9-.8-.2L13.7 6h3l.3 1.1-.8.2 2.2 6.8 2.2-6.8-.9-.2L20 6h2.8l-.3 1.1-.8.2-3.5 10.7h-1.1l-2.3-6.6-2.4 6.6h-1.1L7.8 7.3 7 7.1 6.7 6Z"/></svg>',
+    hackernews: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4" fill="#FF6600"/><path fill="#fff" d="M7.3 6.5h2.2l2.5 5 2.5-5h2.2l-3.7 7v4h-2v-4l-3.7-7Z"/></svg>',
+    npm: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2.5" fill="#CB3837"/><path fill="#fff" d="M5.5 9h3.8v6H7.9v-4.5H6.9V15H5.5V9Zm4.8 0h3.8v4.5h-1.9V15h-1.9V9Zm1.9 1.5v1.5h.6v-1.5h-.6Zm2.9-1.5H19v6h-1.4v-4.5h-.9V15h-1.1v-4.5h-.9V15h-1.6V9Z"/></svg>',
+    arxiv: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#B31B1B"/><path fill="#fff" d="m7.2 6.6 4.8 5.2 4.8-5.2 1.4 1.4-4.8 5 4.8 5-1.4 1.4-4.8-5-4.8 5-1.4-1.4 4.8-5-4.8-5 1.4-1.4Z"/></svg>'
 };
 
 const BRAND_RULES = [
-    [/github\.com|^github$/i, 'github'],
-    [/linear\.app|^linear$/i, 'linear'],
-    [/figma\.com|^figma$/i, 'figma'],
-    [/canva\.com|^canva$/i, 'canva'],
-    [/stripe\.com|^stripe$/i, 'stripe'],
-    [/notion\.(so|site|com)|^notion$/i, 'notion'],
-    [/slack\.com|^slack$/i, 'slack'],
-    [/atlassian\.(com|net)|jira|confluence|^atlassian$/i, 'atlassian'],
-    [/todoist\.com|^todoist$/i, 'todoist'],
-    [/^cal\.com$|^calcom$/i, 'calcom'],
-    [/vercel\.com|^vercel$/i, 'vercel'],
-    [/supabase\.(com|io)|^supabase$/i, 'supabase'],
-    [/discord\.(com|gg)|^discord$/i, 'discord'],
-    [/spotify\.com|^spotify$/i, 'spotify'],
-    [/gitlab\.com|^gitlab$/i, 'gitlab'],
-    [/drive\.google\.com|^google-?drive$|^gdrive$/i, 'gdrive'],
-    [/(calendar|docs|mail|sheets)\.google\.com|^google$/i, 'google']
+    [/github(?:copilot)?\.com|\bgithub\b/i, 'github'],
+    [/linear\.app|\blinear\b/i, 'linear'],
+    [/figma\.com|\bfigma\b/i, 'figma'],
+    [/canva\.com|\bcanva\b/i, 'canva'],
+    [/stripe\.com|\bstripe\b/i, 'stripe'],
+    [/notion\.(so|site|com)|\bnotion\b/i, 'notion'],
+    [/slack\.com|\bslack\b/i, 'slack'],
+    [/atlassian\.(com|net)|\bjira\b|\bconfluence\b|\batlassian\b/i, 'atlassian'],
+    [/todoist\.com|\btodoist\b/i, 'todoist'],
+    [/^cal\.com$|\bcal\.com\b|^calcom$/i, 'calcom'],
+    [/vercel\.com|\bvercel\b/i, 'vercel'],
+    [/supabase\.(com|io)|\bsupabase\b/i, 'supabase'],
+    [/discord\.(com|gg)|\bdiscord\b/i, 'discord'],
+    [/spotify\.com|\bspotify\b/i, 'spotify'],
+    [/gitlab\.com|\bgitlab\b/i, 'gitlab'],
+    [/drive\.google\.com|google[\s_-]*drive|\bgdrive\b/i, 'gdrive'],
+    [/(calendar|docs|mail|sheets)\.google\.com|gmail\.com|^google$/i, 'google'],
+    [/wikipedia\.org|\bwikipedia\b/i, 'wikipedia'],
+    [/ycombinator\.com|hacker[\s_-]*news|\bhackernews\b/i, 'hackernews'],
+    [/npmjs\.(com|org)|\bnpm\b/i, 'npm'],
+    [/arxiv\.org|\barxiv\b/i, 'arxiv']
 ];
 
 function brandSvg(domainOrId) {
@@ -739,7 +747,167 @@ function brandSvg(domainOrId) {
     return null;
 }
 
-// ---------- 7. MCP Argument-Normalisierung, Typ-Korrektur & Pflichtfeld-Prüfung ----------
+// ---------- 7. Schutz vor gefälschten Werkzeug-Schritten & Halluzinationen ----------
+const FAKE_TOOL_DETAILS_RE = /<details\b[^>]*class\s*=\s*["'][^"']*\btool-(?:step|group)\b[^>]*>[\s\S]*?(?:<\/details>|$)/gi;
+const FAKE_TOOL_DIV_RE = /<div\b[^>]*class\s*=\s*["'][^"']*\btool-step\b[^>]*>[\s\S]*?(?:<\/div>\s*<\/div>|<\/div>|$)/gi;
+
+function stripFakeToolMarkup(text) {
+    const raw = String(text || '');
+    let hadFakeToolStep = false;
+    const cleaned = raw
+        .replace(FAKE_TOOL_DETAILS_RE, () => { hadFakeToolStep = true; return ''; })
+        .replace(FAKE_TOOL_DIV_RE, () => { hadFakeToolStep = true; return ''; })
+        .replace(/<(?:details|div)\b[^>]*class\s*=\s*["'][^"']*\btool-(?:step|group)\b[^>]*$/i, () => { hadFakeToolStep = true; return ''; });
+    return { text: cleaned.replace(/\n{3,}/g, '\n\n').trim(), hadFakeToolStep };
+}
+
+function cleanHistoryToolMarkup(text) {
+    let s = String(text || '');
+    s = s.replace(/<details\b[^>]*class\s*=\s*["'][^"']*\btool-(?:step|group)\b[^>]*>([\s\S]*?)<\/details>/gi, (m, inner) => {
+        const srcM = m.match(/data-src\s*=\s*["']([^"']+)["']/i);
+        const titleM = inner.match(/<b[^>]*>([^<]+)<\/b>/i);
+        const label = [srcM?.[1], titleM?.[1]].filter(Boolean).join(' · ');
+        return label ? `[Werkzeug bereits ausgeführt: ${label}]` : '';
+    });
+    s = s.replace(/<div\b[^>]*class\s*=\s*["'][^"']*\btool-step\b[^>]*>[\s\S]*?<\/div>\s*(?:<\/div>)?/gi, '');
+    s = s.replace(/<browser\b([^>]*)>[\s\S]*?<\/browser>/gi, (_, attrs) => {
+        const title = readAttr(attrs, 'title') || readAttr(attrs, 'domain') || readAttr(attrs, 'url');
+        return title ? `[Webseiten-Vorschau: ${title}]` : '';
+    });
+    return s.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function serverDomainsFor(server, catalog) {
+    const out = new Set();
+    const catItem = (server?.catalogId && catalog?.byId?.(server.catalogId))
+        || (server && catalog?.LIBRARY?.find(x => catalog.sameServer?.(server, x)))
+        || (server?.name && catalog?.findByQuery?.(server.name))
+        || null;
+    const d1 = catItem && catalog?.domainOf?.(catItem);
+    const d2 = server && catalog?.domainOf?.(server);
+    if (d1) out.add(String(d1).toLowerCase().replace(/^www\./, ''));
+    if (d2) out.add(String(d2).toLowerCase().replace(/^www\./, ''));
+    if (server?.catalogId === 'github' || /github/i.test(`${server?.name || ''} ${server?.url || ''}`)) {
+        out.add('github.com');
+    }
+    if (server?.native === 'gdrive' || server?.catalogId === 'google-drive' || /drive/i.test(String(server?.name || ''))) {
+        out.add('drive.google.com');
+    }
+    return [...out];
+}
+
+function stripFakeConnectorBrowser(text, activeServers = [], catalog = null) {
+    const raw = String(text || '');
+    if (!/<browser\b/i.test(raw) || !Array.isArray(activeServers) || !activeServers.length) {
+        return { text: raw, hadFakeBrowser: false, matchedServer: null };
+    }
+    let hadFakeBrowser = false;
+    let matchedServer = null;
+    const cleaned = raw.replace(/<browser\b([^>]*)>[\s\S]*?<\/browser>/gi, (m, attrs) => {
+        const url = readAttr(attrs, 'url').toLowerCase();
+        const dom = readAttr(attrs, 'domain').toLowerCase().replace(/^www\./, '');
+        const title = readAttr(attrs, 'title').toLowerCase();
+        for (const srv of activeServers) {
+            const doms = serverDomainsFor(srv, catalog);
+            const srvName = String(srv.name || '').toLowerCase();
+            if (doms.some(d => (dom && (dom === d || dom.endsWith('.' + d))) || (url && url.includes(d)))
+                || (srvName.length >= 4 && title.includes(srvName))) {
+                hadFakeBrowser = true;
+                if (!matchedServer) matchedServer = srv;
+                return '';
+            }
+        }
+        return m;
+    });
+    return { text: cleaned.replace(/\n{3,}/g, '\n\n').trim(), hadFakeBrowser, matchedServer };
+}
+
+function matchActiveServersForPrompt(userText, activeServers = [], catalog = null) {
+    if (!Array.isArray(activeServers) || !activeServers.length) return [];
+    const raw = String(userText || '').toLowerCase();
+    const norm = raw.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+    const hits = new Map();
+    const bump = (srv, pts) => {
+        if (!srv) return;
+        const key = String(srv.id || srv.name);
+        const cur = hits.get(key) || { server: srv, score: 0 };
+        cur.score += pts;
+        hits.set(key, cur);
+    };
+
+    for (const srv of activeServers) {
+        const nameLow = String(srv.name || '').toLowerCase();
+        const idLow = String(srv.catalogId || '').toLowerCase();
+        if (nameLow.length >= 3 && raw.includes(nameLow)) bump(srv, 50);
+        if (idLow.length >= 3 && raw.includes(idLow)) bump(srv, 45);
+        const isGh = srv.catalogId === 'github' || /github/i.test(`${srv.name || ''} ${srv.url || ''}`);
+        if (isGh && /\b(github|git\s*hub|repo|repos|repso|repository|repositories|pull\s*request|commits?|branches?|issues?)\b/i.test(norm)) {
+            bump(srv, 40);
+        }
+        const isGd = srv.native === 'gdrive' || srv.catalogId === 'google-drive' || /google\s*drive/i.test(String(srv.name || ''));
+        if (isGd && /\b(google\s*drive|gdrive|drive)\b/i.test(norm)) {
+            bump(srv, 40);
+        }
+    }
+
+    if (catalog?.matchPrompt) {
+        const catMatches = catalog.matchPrompt(userText, { limit: 6 });
+        for (let i = 0; i < catMatches.length; i++) {
+            const cm = catMatches[i];
+            const srv = activeServers.find(s =>
+                s.catalogId === cm.id
+                || catalog.sameServer?.(s, cm)
+                || String(s.name || '').toLowerCase() === String(cm.name || '').toLowerCase()
+            );
+            if (srv) bump(srv, Math.max(15, 35 - i * 4));
+        }
+    }
+
+    return [...hits.values()].sort((a, b) => b.score - a.score).map(x => x.server);
+}
+
+function detectMissedConnectorCall({ userText, aiText, hadFakeToolStep = false, hadFakeBrowser = false, fakeBrowserServer = null, activeServers = [], catalog = null }) {
+    if (!Array.isArray(activeServers) || !activeServers.length) return null;
+    const matched = matchActiveServersForPrompt(userText, activeServers, catalog);
+    const primary = fakeBrowserServer || matched[0] || null;
+    if (!primary) return null;
+
+    const u = String(userText || '').toLowerCase();
+    const a = String(aiText || '').toLowerCase();
+    const isGeneralExplain = /^\s*(was ist|erkl[äa]r|wie funktioniert|definition|unterschied zwischen|vergleich)\b/i.test(u)
+        && !/\b(mein|meine|meinen|meinem|habe ich|zeig|liste|suche?|such|lies|öffne|schau|guck|hol|lade|prüf)\b/i.test(u);
+
+    const hasActionOrPersonalIntent = /\b(mein|meine|meinen|meinem|ich habe|habe ich|zeig|zeige|liste|auflisten|welche|alle|letzte|aktuell|suche?|finde?|lies|lese|öffne|schau|guck|prüf|erstell|push|commit|schreib|aktualisier|lösch|hol|lade|über|aus)\b/i.test(u);
+    const claimsApiAccess = /\b(über die (?:echte )?api|konnektor ist aktiv|habe ich (?:deine|die) .*(?:abgerufen|geladen|gefunden)|aus deinem .*(?:abgerufen|geladen))\b/i.test(a);
+    const isGh = primary.catalogId === 'github' || /github/i.test(`${primary.name || ''} ${primary.url || ''}`);
+    const isGd = primary.native === 'gdrive' || primary.catalogId === 'google-drive' || /google\s*drive/i.test(String(primary.name || ''));
+
+    // Nur auslösen, wenn der Nutzer wirklich Daten/Aktionen will ODER das Modell Halluzinations-Spuren zeigt
+    if (!hadFakeToolStep && !hadFakeBrowser && !claimsApiAccess) {
+        if (isGeneralExplain || !hasActionOrPersonalIntent) return null;
+    }
+
+    // Deterministische sichere Lese-Direktaufrufe für die häufigsten Alltagsfragen
+    let directCall = null;
+    if (isGh && /\b(repo|repos|repso|repository|repositories|projekte?)\b/i.test(u)
+        && /\b(mein|meine|meinen|meinem|habe ich|welche|alle|zeig|liste|auflisten)\b/i.test(u)
+        && !/\b(erstell|neu|delete|lösch|push|commit|branch|issue|pull\s*request|datei|file|code\s+in|readme)\b/i.test(u)) {
+        directCall = { server: primary.name, tool: 'list_repositories', args: {} };
+    } else if (isGd && /\b(datei|dateien|ordner|dokument|dokumente|files?|drive)\b/i.test(u)
+        && /\b(mein|meine|meinen|meinem|habe ich|welche|alle|zeig|liste|auflisten)\b/i.test(u)
+        && !/\b(erstell|neu|lösch|delete|änder|bearbeit|aktualisier|schreib)\b/i.test(u)) {
+        directCall = { server: primary.name, tool: 'drive_list_files', args: {} };
+    }
+
+    return {
+        shouldForce: true,
+        server: primary,
+        directCall,
+        reason: hadFakeToolStep ? 'fake_tool_step' : (hadFakeBrowser ? 'fake_browser' : (claimsApiAccess ? 'claimed_api' : 'missed_active_connector'))
+    };
+}
+
+// ---------- 8. MCP Argument-Normalisierung, Typ-Korrektur & Pflichtfeld-Prüfung ----------
 const ARG_ALIAS_MAP = {
     query: ['q', 'search', 'term', 'keyword', 'search_query', 'searchQuery'],
     q: ['query', 'search', 'term', 'keyword'],
@@ -872,6 +1040,11 @@ return {
     buildCardFromToolResult,
     buildSuggestCard,
     brandSvg,
+    stripFakeToolMarkup,
+    cleanHistoryToolMarkup,
+    stripFakeConnectorBrowser,
+    matchActiveServersForPrompt,
+    detectMissedConnectorCall,
     normalizeMcpToolArgs,
     isGithubListReposAlias
 };

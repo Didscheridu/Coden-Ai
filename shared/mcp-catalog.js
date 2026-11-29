@@ -437,9 +437,19 @@ function findByQuery(q) {
     if (!raw) return null;
     const direct = byId(raw) || (ALIASES[raw] ? byId(ALIASES[raw]) : null);
     if (direct) return direct;
-    const n = normText(raw).replace(/\s+/g, '');
+    const cleaned = normText(raw).replace(/\b(konnektor|connector|mcp|server|api|tool|tools|integration)\b/g, '').replace(/\s+/g, ' ').trim();
+    if (cleaned && cleaned !== raw) {
+        const cleanedDirect = byId(cleaned) || (ALIASES[cleaned] ? byId(ALIASES[cleaned]) : null);
+        if (cleanedDirect) return cleanedDirect;
+    }
+    const target = cleaned || normText(raw);
+    const n = target.replace(/\s+/g, '');
+    if (!n) return null;
     return LIBRARY.find(x => normText(x.id).replace(/\s+/g, '') === n || normText(x.name).replace(/\s+/g, '') === n)
-        || LIBRARY.find(x => normText(x.name).includes(normText(raw)))
+        || LIBRARY.find(x => {
+            const nameN = normText(x.name);
+            return nameN && (nameN.includes(target) || (target.length >= 4 && target.includes(nameN)));
+        })
         || null;
 }
 
@@ -512,9 +522,15 @@ function matchPrompt(userText, { limit = 6, excludeIds = [] } = {}) {
 
 // Umgebungsvariable für die Coden-App eines Dienstes
 const envName = (id) => 'MCP_OAUTH_' + String(id).toUpperCase().replace(/[^A-Z0-9]/g, '_');
-// Gehört die Adresse zum Katalog-Eintrag? (nur dann darf die Coden-App benutzt werden)
-function sameServer(item, url) {
-    try { const a = new URL(item.url), b = new URL(url); return a.origin === b.origin && b.pathname.replace(/\/+$/, '') === a.pathname.replace(/\/+$/, ''); } catch (_) { return false; }
+// Gehört die Adresse zum Katalog-Eintrag? (akzeptiert sowohl String-URLs als auch Objekte mit .url)
+function sameServer(itemOrUrlA, itemOrUrlB) {
+    try {
+        const uA = typeof itemOrUrlA === 'string' ? itemOrUrlA : itemOrUrlA?.url;
+        const uB = typeof itemOrUrlB === 'string' ? itemOrUrlB : itemOrUrlB?.url;
+        if (!uA || !uB) return false;
+        const a = new URL(uA), b = new URL(uB);
+        return a.origin === b.origin && b.pathname.replace(/\/+$/, '') === a.pathname.replace(/\/+$/, '');
+    } catch (_) { return false; }
 }
 
 return {

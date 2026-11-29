@@ -52,14 +52,24 @@ const CALLOUT = { NOTE: ['info', 'Hinweis'], TIP: ['lightbulb', 'Tipp'], WARNING
 const CALLOUT_RE = new RegExp('^\\s*\\[!(' + Object.keys(CALLOUT).join('|') + ')\\]\\s*(<br>)?', 'i');
 const openToolGroups = new Set();
 
+const isValidHostname = (v) => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(v || '').trim());
+
 function extractLogoDomain(el) {
     if (!el) return '';
-    const direct = el.dataset?.domain || el.closest?.('.tool-step')?.dataset?.domain;
+    const step = el.closest?.('.tool-step') || (el.classList?.contains('tool-step') ? el : null);
+    const direct = el.dataset?.domain || step?.dataset?.domain;
     if (direct) return direct;
-    const src = el.querySelector?.('img')?.getAttribute('src') || '';
-    const m = src.match(/[?&]domain=([^&]+)/i);
+    const imgSrc = el.querySelector?.('img')?.getAttribute('src') || '';
+    const m = imgSrc.match(/[?&]domain=([^&]+)/i);
     if (m) {
         try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
+    }
+    const srcName = (el.dataset?.src || step?.dataset?.src || '').trim();
+    if (srcName) {
+        if (window.CodenConnectorCards?.brandSvg?.(srcName)) return srcName;
+        const cat = window.CodenMcpCatalog?.findByQuery?.(srcName);
+        const catDom = cat && window.CodenMcpCatalog?.domainOf?.(cat);
+        if (catDom) return catDom;
     }
     return '';
 }
@@ -75,7 +85,27 @@ function hydrateToolLogo(logoEl) {
         return;
     }
     const img = logoEl.querySelector('img');
-    if (!img) return;
+    if (!img) {
+        if (isValidHostname(domain)) {
+            const ni = document.createElement('img');
+            ni.className = 'cl-logo';
+            ni.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+            ni.alt = '';
+            ni.loading = 'lazy';
+            ni.referrerPolicy = 'no-referrer';
+            const fallbackName = logoEl.dataset.fallback || 'hub';
+            ni.addEventListener('error', () => {
+                logoEl.classList.remove('has-img');
+                const ic = document.createElement('span');
+                ic.className = 'material-symbols-outlined ts-ic';
+                ic.textContent = fallbackName;
+                logoEl.replaceChildren(ic);
+            }, { once: true });
+            logoEl.classList.add('has-img');
+            logoEl.replaceChildren(ni);
+        }
+        return;
+    }
     img.classList.add('cl-logo');
     logoEl.classList.add('has-img');
     const fallbackName = logoEl.dataset.fallback || logoEl.querySelector('.ts-ic')?.textContent?.trim() || 'hub';
@@ -98,7 +128,7 @@ function buildCompactLogo(domain, fallbackIcon = 'hub') {
         wrap.innerHTML = svg;
         return wrap;
     }
-    if (domain) {
+    if (isValidHostname(domain)) {
         wrap.classList.add('has-img');
         const img = document.createElement('img');
         img.className = 'cl-logo';
