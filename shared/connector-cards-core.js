@@ -751,14 +751,22 @@ function brandSvg(domainOrId) {
 const FAKE_TOOL_DETAILS_RE = /<details\b[^>]*class\s*=\s*["'][^"']*\btool-(?:step|group)\b[^>]*>[\s\S]*?(?:<\/details>|$)/gi;
 const FAKE_TOOL_DIV_RE = /<div\b[^>]*class\s*=\s*["'][^"']*\btool-step\b[^>]*>[\s\S]*?(?:<\/div>\s*<\/div>|<\/div>|$)/gi;
 
+// Nur als Text behauptete Werkzeug-Aufrufe, z. B. „[Werkzeug bereits ausgeführt: GitHub · Push files]“,
+// „[Tool: …]“, „[MCP-Aufruf: …]“ – schwache Modelle schreiben so etwas statt eines echten <mcp_call>.
+const FAKE_TOOL_TEXT_RE = /^[ \t>*_-]*\[(?:werkzeug|tool|tools|mcp|aufruf|tool[ -]?call|function[ -]?call|konnektor)\b[^\]\n]{0,240}\][ \t*_]*$/gim;
+const FAKE_TOOL_TEXT_OPEN_RE = /\n?[ \t>*_-]*\[(?:werkzeug|tool|mcp|aufruf|konnektor)\b[^\]\n]{0,240}$/i;
+
 function stripFakeToolMarkup(text) {
     const raw = String(text || '');
     let hadFakeToolStep = false;
+    const claimed = [];
     const cleaned = raw
         .replace(FAKE_TOOL_DETAILS_RE, () => { hadFakeToolStep = true; return ''; })
         .replace(FAKE_TOOL_DIV_RE, () => { hadFakeToolStep = true; return ''; })
-        .replace(/<(?:details|div)\b[^>]*class\s*=\s*["'][^"']*\btool-(?:step|group)\b[^>]*$/i, () => { hadFakeToolStep = true; return ''; });
-    return { text: cleaned.replace(/\n{3,}/g, '\n\n').trim(), hadFakeToolStep };
+        .replace(/<(?:details|div)\b[^>]*class\s*=\s*["'][^"']*\btool-(?:step|group)\b[^>]*$/i, () => { hadFakeToolStep = true; return ''; })
+        .replace(FAKE_TOOL_TEXT_RE, (m) => { hadFakeToolStep = true; claimed.push(m.replace(/^[^[]*\[|\][^\]]*$/g, '').trim()); return ''; })
+        .replace(FAKE_TOOL_TEXT_OPEN_RE, (m) => { hadFakeToolStep = true; return ''; });
+    return { text: cleaned.replace(/\n{3,}/g, '\n\n').trim(), hadFakeToolStep, claimed };
 }
 
 function cleanHistoryToolMarkup(text) {
@@ -766,9 +774,12 @@ function cleanHistoryToolMarkup(text) {
     s = s.replace(/<details\b[^>]*class\s*=\s*["'][^"']*\btool-(?:step|group)\b[^>]*>([\s\S]*?)<\/details>/gi, (m, inner) => {
         const srcM = m.match(/data-src\s*=\s*["']([^"']+)["']/i);
         const titleM = inner.match(/<b[^>]*>([^<]+)<\/b>/i);
-        const label = [srcM?.[1], titleM?.[1]].filter(Boolean).join(' · ');
-        return label ? `[Werkzeug bereits ausgeführt: ${label}]` : '';
+        // Früher stand hier „[Werkzeug bereits ausgeführt: …]“ – schwache Modelle haben das nachgeahmt und Werkzeug-Aufrufe
+        // nur noch als Text behauptet, statt sie wirklich aufzurufen. Deshalb verschwindet der Schritt im Verlauf ganz.
+        return '';
     });
+    // Alte, schon so gespeicherte Marker ebenfalls entfernen
+    s = s.replace(FAKE_TOOL_TEXT_RE, '');
     s = s.replace(/<div\b[^>]*class\s*=\s*["'][^"']*\btool-step\b[^>]*>[\s\S]*?<\/div>\s*(?:<\/div>)?/gi, '');
     s = s.replace(/<browser\b([^>]*)>[\s\S]*?<\/browser>/gi, (_, attrs) => {
         const title = readAttr(attrs, 'title') || readAttr(attrs, 'domain') || readAttr(attrs, 'url');
@@ -901,11 +912,14 @@ function matchActiveServersForPrompt(userText, activeServers = [], catalog = nul
     return [...hits.values()].sort((a, b) => b.score - a.score).map(x => x.server);
 }
 
-function detectMissedConnectorCall({ userText, aiText, hadFakeToolStep = false, hadFakeBrowser = false, fakeBrowserServer = null, activeServers = [], catalog = null, previous = '' }) {
+function detectMissedConnectorCall({ userText, aiText, hadFakeToolStep = false, hadFakeBrowser = false, fakeBrowserServer = null, activeServers = [], catalog = null, previous = '', claimed = [] }) {
     if (!Array.isArray(activeServers) || !activeServers.length) return null;
     const matched = matchActiveServersForPrompt(userText, activeServers, catalog, { previous });
     const followUp = !!previous && isFollowUp(userText) && matched.length > 0 && matched[0] === serverFromPrevious(previous, activeServers);
-    const primary = fakeBrowserServer || matched[0] || null;
+    // Behauptete Aufrufe („[Werkzeug …: GitHub · Push files]“) nennen oft den Konnektor – sonst: vorheriger Turn / einziger aktiver
+    const fromClaim = hadFakeToolStep && claimed.length ? matchActiveServersForPrompt(claimed.join(' '), activeServers, catalog)[0] : null;
+    const fallback = hadFakeToolStep ? (fromClaim || serverFromPrevious(previous, activeServers) || (activeServers.length === 1 ? activeServers[0] : null)) : null;
+    const primary = fakeBrowserServer || matched[0] || fallback || null;
     if (!primary) return null;
 
     const u = String(userText || '').toLowerCase();
