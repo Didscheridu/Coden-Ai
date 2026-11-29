@@ -43,8 +43,8 @@ const STEPS = [
     {
         icon: 'hub',
         target: '#sb-more-toggle',
-        title: 'Humanizer & Konnektoren',
-        desc: 'Unter „Mehr“ formulierst du Texte im Humanizer natürlich & schülerfreundlich und verbindest deine Apps (MCP) mit dauerhaften Freigaben pro Werkzeug oder Server.',
+        title: 'Alle Bereiche unter „Mehr“',
+        desc: 'In der Seitenleiste stehen 5 Bereiche: Erstellen (Apps, Design, Artefakte), Lernen (mit Morgenbrief), Projekte (mit Research), Konnektoren und Code Buddy. Unter „Mehr“ findest du alles einzeln, dazu Humanizer und geplante Aufgaben.',
         hint: 'Bereit! Du kannst diese Einführung jederzeit unter Hilfe wieder starten.'
     }
 ];

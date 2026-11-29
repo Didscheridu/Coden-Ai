@@ -769,7 +769,7 @@ export const MCP = {
     },
 
     // Intelligenter 2-Stufen-System-Prompt: Coden kennt IMMER seine verbundenen Konnektoren, kann Werkzeuge per <mcp_inspect/> nachsehen und fehlende aus der 275-App-Bibliothek per <mcp_suggest/> direkt im Chat anbieten.
-    prompt(userText = '') {
+    prompt(userText = '', { previous = '' } = {}) {
         const cat = window.CodenMcpCatalog;
         const allList = mergeAll();
         const act = allList.filter(s => s.enabled && s.status !== 'needs_reauth');
@@ -834,7 +834,7 @@ export const MCP = {
         }).join('\n');
 
         const suggested = cat?.matchPrompt
-            ? cat.matchPrompt(userText, { limit: 6, excludeIds: [...connectedIds] })
+            ? cat.matchPrompt(userText, { limit: 4, excludeIds: [...connectedIds, ...deadIds] })
             : [];
         const suggestLines = suggested.length
             ? suggested.map(c => `- id="${c.id}" (${c.name}): ${c.desc}`).join('\n')
@@ -849,7 +849,7 @@ export const MCP = {
             ? '\n- Google-Drive-Spezialfunktionen: Wenn der Nutzer nach Dateien, Ordnern, Google Docs, Tabellen oder Notizen in Google Drive fragt, nutze direkt die Werkzeuge drive_list_files, drive_search_files, drive_read_file, drive_create_file, drive_update_file oder drive_delete_file auf Server "Google Drive". Coden zeigt automatisch eine interaktive Google-Drive-Dateikarte und fragt vor jedem Erstellen, Ändern oder Löschen ausdrücklich um Bestätigung.'
             : '';
 
-        const matchedActive = window.CodenConnectorCards?.matchActiveServersForPrompt?.(userText, act, cat) || [];
+        const matchedActive = window.CodenConnectorCards?.matchActiveServersForPrompt?.(userText, act, cat, { previous }) || [];
         const priorityDirect = matchedActive.length
             ? (() => {
                 const top = matchedActive[0];
@@ -931,7 +931,34 @@ const CAT = () => window.CodenMcpCatalog;
 let appsConfigured = null; // Dienste mit hinterlegter Coden-App
 let ownerEnv = null;
 let builtinToolsMap = {};
+// Katalog-Einträge, deren Adresse es (noch) nicht gibt: vom Server per DNS geprüft + eigene Fehlversuche (24 h)
+const DEAD_KEY = 'coden_mcp_dead';
+let deadIds = new Set();
+const loadDeadLocal = () => { try { const o = JSON.parse(localStorage.getItem(DEAD_KEY) || '{}'); const now = Date.now(); return Object.keys(o).filter(k => now - o[k] < 864e5); } catch (_) { return []; } };
+function markDead(id) {
+    if (!id) return;
+    deadIds.add(id);
+    try { const o = JSON.parse(localStorage.getItem(DEAD_KEY) || '{}'); o[id] = Date.now(); localStorage.setItem(DEAD_KEY, JSON.stringify(o)); } catch (_) {}
+    notifyChange();
+}
+export const isDead = (item) => !!item && deadIds.has(item.id) && !connectionOf(item);
+export const deadCatalogIds = () => [...deadIds];
+let healthLoaded = false;
+export async function loadCatalogHealth() {
+    if (healthLoaded) return deadIds;
+    healthLoaded = true;
+    for (const id of loadDeadLocal()) deadIds.add(id);
+    try {
+        const r = await apiJson('/mcp/catalog-health');
+        for (const id of r.dead || []) deadIds.add(id);
+        notifyChange();
+    } catch (_) { healthLoaded = false; }
+    return deadIds;
+}
+const deadMsg = (item) => `${item.name} bietet (noch) keinen erreichbaren MCP-Server an. Sobald es ihn gibt, kannst du ihn hier verbinden.`;
+
 export async function loadCatalogStatus(force) {
+    loadCatalogHealth().catch(() => {});
     if (appsConfigured && !force) return appsConfigured;
     try {
         const r = await apiJson('/mcp/catalog-status');
@@ -966,7 +993,8 @@ async function tryConnectWithoutLogin(item, customUrl = '') {
         const conn = await MCP.saveDirect({ name: item.name, url, authType: 'none', catalogId: item.id });
         toast(`${item.name} ohne Anmeldung verbunden`, { type: 'ok' });
         return conn;
-    } catch (_) {
+    } catch (e) {
+        if (e?.code === 'DEAD_HOST' && !customUrl) markDead(item.id);
         return null;
     }
 }
@@ -974,6 +1002,7 @@ async function tryConnectWithoutLogin(item, customUrl = '') {
 // Muss direkt im Klick aufgerufen werden (Popup sonst blockiert). Gibt die Verbindung zurück oder null.
 export async function connectItem(item, { preferNoAuth = false } = {}) {
     const existing = connectionOf(item);
+    if (!existing && deadIds.has(item.id)) { toast(deadMsg(item), { type: 'error', ms: 6000 }); return null; }
     if (item.native === 'gdrive' || item.id === 'google-drive') {
         try {
             return await GDrive.connect();
@@ -990,6 +1019,7 @@ export async function connectItem(item, { preferNoAuth = false } = {}) {
             toast(`${item.name} ohne Anmeldung verbunden`, { type: 'ok' });
             return conn;
         } catch (e) {
+            if (e.code === 'DEAD_HOST') { markDead(item.id); toast(deadMsg(item), { type: 'error', ms: 6000 }); return null; }
             if (item.auth === 'none') {
                 toast(e.message || `${item.name} ist aktuell nicht erreichbar.`, { type: 'error', ms: 5500 });
                 return null;
@@ -1001,11 +1031,13 @@ export async function connectItem(item, { preferNoAuth = false } = {}) {
         // Erst still ohne Anmeldung versuchen – klappt bei offenen/kostenlosen Remote-MCP-Servern sofort!
         const openConn = await tryConnectWithoutLogin(item);
         if (openConn) return openConn;
+        if (deadIds.has(item.id)) { toast(deadMsg(item), { type: 'error', ms: 6000 }); return null; }
         return askKey(item);
     }
     if (item.app && !(appsConfigured || new Set()).has(item.id)) {
         const openConn = await tryConnectWithoutLogin(item);
         if (openConn) return openConn;
+        if (deadIds.has(item.id)) { toast(deadMsg(item), { type: 'error', ms: 6000 }); return null; }
         return askKey(item, { reason: 'app' });
     }
     try {
@@ -1013,9 +1045,11 @@ export async function connectItem(item, { preferNoAuth = false } = {}) {
         toast(`${item.name} verbunden`, { type: 'ok' });
         return conn;
     } catch (e) {
+        if (e.code === 'DEAD_HOST') { markDead(item.id); toast(deadMsg(item), { type: 'error', ms: 6000 }); return null; }
         if (SOFT_FAIL.has(e.code) || (item.key && e.code)) {
             const openConn = await tryConnectWithoutLogin(item);
             if (openConn) return openConn;
+            if (deadIds.has(item.id)) { toast(deadMsg(item), { type: 'error', ms: 6000 }); return null; }
             return askKey(item, { reason: e.message });
         }
         if (/geschlossen|abgebrochen/i.test(e.message)) return null;
@@ -1738,7 +1772,9 @@ export const McpView = {
             const kickerParts = [catLabelMap[item.cat] || 'App'];
             if (spKind) kickerParts.push('Spezial-Karte');
 
-            const footNote = activeConn
+            const footNote = (!activeConn && !needsReauth && isDead(item))
+                ? 'Noch kein MCP-Server'
+                : activeConn
                 ? 'Aktiv für Coden'
                 : needsReauth
                     ? 'Sitzung erneuern'
@@ -1746,7 +1782,10 @@ export const McpView = {
                         ? 'Google-Konto'
                         : (AUTH_CAPTION[item.auth] || 'Konnektor');
 
-            const btnLabel = activeConn
+            const dead = !activeConn && !needsReauth && isDead(item);
+            const btnLabel = dead
+                ? 'Nicht verfügbar'
+                : activeConn
                 ? 'Verbunden'
                 : needsReauth
                     ? 'Freigeben'
@@ -1758,21 +1797,24 @@ export const McpView = {
 
             const btn = h('button', {
                 type: 'button',
-                class: 'cn-tile-btn' + (activeConn ? ' is-linked' : (item.auth === 'none' || isGd ? ' is-instant' : '')),
+                class: 'cn-tile-btn' + (activeConn ? ' is-linked' : dead ? ' is-dead' : (item.auth === 'none' || isGd ? ' is-instant' : '')),
+                disabled: dead,
+                title: dead ? deadMsg(item) : undefined,
                 onclick: async (e) => {
                     e.stopPropagation();
+                    if (dead) return;
                     if (activeConn) { openConnectorDetail(conn || item); return; }
                     const b = e.currentTarget; b.disabled = true; const old = [...b.childNodes];
                     b.replaceChildren(icon('progress_activity', 'cn-spin'), h('span', { text: 'Verbinde …' }));
                     try { await connectItem(item); } finally { if (b.isConnected) { b.disabled = false; b.replaceChildren(...old); } }
                 }
             },
-                activeConn ? icon('check') : (item.auth === 'none' ? icon('bolt') : null),
+                activeConn ? icon('check') : dead ? icon('cloud_off') : (item.auth === 'none' ? icon('bolt') : null),
                 h('span', { text: btnLabel })
             );
 
             const cardEl = h('div', {
-                class: 'cn-tile is-clickable' + (activeConn ? ' linked' : '') + (isGd ? ' is-featured' : ''),
+                class: 'cn-tile is-clickable' + (activeConn ? ' linked' : '') + (dead ? ' is-dead' : '') + (isGd ? ' is-featured' : ''),
                 role: 'button',
                 tabindex: 0,
                 title: `${item.name} – Beschreibung & Werkzeuge ansehen`,
@@ -1831,7 +1873,7 @@ export const McpView = {
                     if (!hay.includes(query)) return false;
                 }
                 return true;
-            });
+            }).map((x, i) => ({ x, i, d: isDead(x) ? 1 : 0 })).sort((a, b) => a.d - b.d || a.i - b.i).map(o => o.x); // nicht erreichbare ans Ende
             countEl.textContent = `${list.length} von ${CAT().LIBRARY.length}`;
             const isNarrowed = Boolean(query) || activeCat !== 'all' || activeFilter !== 'all';
             const slice = isNarrowed ? list : list.slice(0, visibleLimit);
@@ -1907,6 +1949,7 @@ export const McpView = {
         drawCats(); draw();
         unsub = MCP.onChange(() => { draw(); const resetBtn = askRow.querySelector('button'); if (MCP.hasAlwaysAllowed() && !resetBtn) askRow.append(h('button', { type: 'button', class: 'cd-btn sm', onclick: () => { MCP.clearAllAlwaysAllowed(); toast('Dauerhafte Werkzeug-Freigaben zurückgesetzt', { type: 'ok' }); } }, 'Freigaben zurücksetzen')); else if (!MCP.hasAlwaysAllowed() && resetBtn) resetBtn.remove(); });
         loadCatalogStatus().then(drawGrid);
+        loadCatalogHealth().then(drawGrid).catch(() => {});
         MCP.completePendingOAuthIfAny()
             .then((c) => { if (c) toast(`${c.name} verbunden`, { type: 'ok' }); })
             .catch((e) => toast(e.message, { type: 'error' }))

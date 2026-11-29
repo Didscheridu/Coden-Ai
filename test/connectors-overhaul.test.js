@@ -215,7 +215,7 @@ async function run() {
   const appJs = read('js/app.js');
   assert.ok(appJs.includes('registerConnectorCards()'), 'js/app.js muss registerConnectorCards() aufrufen');
   assert.ok(appJs.includes('requestGithubPushPermission'), 'js/app.js muss requestGithubPushPermission nutzen');
-  assert.ok(appJs.includes('MCP.prompt(text)'), 'js/app.js muss userText an MCP.prompt(text) übergeben');
+  assert.ok(appJs.includes('MCP.prompt(text'), 'js/app.js muss userText an MCP.prompt(text) übergeben');
 
   const serverMcp = read('server/mcp.js');
   assert.ok(/MAX_CONNS\s*=\s*100/.test(serverMcp), 'server/mcp.js muss MAX_CONNS = 100 setzen');

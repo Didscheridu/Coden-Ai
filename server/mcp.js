@@ -94,10 +94,93 @@ function request(u, { method = 'POST', headers = {}, body, redirects = false, ma
       res.on('error', reject);
     });
     req.on('timeout', () => req.destroy(httpErr(504, 'Der MCP-Server antwortet nicht (Zeitüberschreitung).')));
-    req.on('error', (e) => reject(e.status ? e : e.code === 'EBLOCKED' ? httpErr(400, e.message) : httpErr(502, 'Keine Verbindung zum MCP-Server: ' + (e.code || e.message))));
+    req.on('error', (e) => reject(e.status ? e : e.code === 'EBLOCKED' ? httpErr(400, e.message) : netErr(e, u)));
     if (body) req.write(body); req.end();
   });
 }
+
+// Netzwerkfehler verständlich machen (statt „ENOTFOUND“) und mit Code UNREACHABLE markieren
+const DEAD_HOST = new Set(['ENOTFOUND', 'EAI_NONAME', 'ENODATA']);
+function netErr(e, u) {
+  const host = u && u.hostname ? u.hostname : 'dem Server';
+  if (DEAD_HOST.has(e.code)) return httpErr(502, `Unter ${host} gibt es keinen erreichbaren MCP-Server. Dieser Dienst bietet (noch) keinen öffentlichen MCP-Zugang an.`, { code: 'DEAD_HOST' });
+  if (e.code === 'EAI_AGAIN' || e.code === 'ECONNREFUSED' || e.code === 'ECONNRESET' || e.code === 'ETIMEDOUT' || e.code === 'EHOSTUNREACH' || e.code === 'ENETUNREACH') {
+    return httpErr(502, `${host} ist gerade nicht erreichbar (${e.code}). Versuche es später noch einmal.`, { code: 'UNREACHABLE' });
+  }
+  if (/certificate|SSL|TLS/i.test(String(e.code || e.message))) return httpErr(502, `${host} hat ein ungültiges Sicherheitszertifikat.`, { code: 'UNREACHABLE' });
+  return httpErr(502, 'Keine Verbindung zum MCP-Server: ' + (e.code || e.message));
+}
+
+// ---------- Älterer MCP-Transport „HTTP+SSE“ (Protokoll 2024-11-05) ----------
+// Viele Server (…/sse) sprechen noch den alten Weg: GET öffnet einen Ereignis-Strom, das erste Ereignis „endpoint“
+// nennt die Adresse, an die Anfragen per POST gehen; die Antworten kommen über den Strom zurück.
+function legacySseRequest({ u, extra, method, params, timeout = TIMEOUT }) {
+  return new Promise((resolve, reject) => {
+    const lib = u.protocol === 'http:' ? http : https;
+    const pending = new Map(); let endpoint = null; let buf = ''; let size = 0; let finished = false; let info = null;
+    const done = (err, val) => { if (finished) return; finished = true; clearTimeout(timer); try { req.destroy(); } catch (_) {} err ? reject(err) : resolve(val); };
+    const timer = setTimeout(() => done(httpErr(504, 'Der MCP-Server antwortet nicht (Zeitüberschreitung).')), timeout);
+    const waitFor = (id) => new Promise((res2, rej2) => pending.set(String(id), { res2, rej2 }));
+    const post = (payload) => request(endpoint, { headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': 'Coden-MCP/1.0', ...extra }, body: JSON.stringify(payload) })
+      .then((r) => {
+        if (r.status === 401 || r.status === 403) throw httpErr(401, 'Der MCP-Server verlangt eine Anmeldung. Prüfe den Token bzw. die Header.', { wwwAuth: r.headers['www-authenticate'] || '' });
+        if (r.status >= 400) throw httpErr(502, `Der MCP-Server meldet Fehler ${r.status}${errorSnippetFrom(r) ? ': ' + errorSnippetFrom(r) : '.'}`);
+        // Manche Server antworten direkt im POST statt über den Strom
+        if (r.text && payload.id !== undefined) { try { const m = rpcFrom(r, payload.id); const p = pending.get(String(payload.id)); if (p) { pending.delete(String(payload.id)); p.res2(m); } } catch (_) { /* Antwort kommt über den Strom */ } }
+      });
+    const run = async () => {
+      try {
+        const init = waitFor(1);
+        await post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'Coden', version: '1.0.0' } } });
+        info = await init;
+        await post({ jsonrpc: '2.0', method: 'notifications/initialized' }).catch(() => {});
+        const answer = waitFor(2);
+        await post({ jsonrpc: '2.0', id: 2, method, params: params || {} });
+        done(null, { result: await answer, server: info?.serverInfo || null });
+      } catch (e) { done(e); }
+    };
+    const onEvent = (ev, data) => {
+      if (ev === 'endpoint' && !endpoint) {
+        let ep; try { ep = new URL(String(data).trim(), u); } catch (_) { return done(httpErr(502, 'Der MCP-Server hat eine ungültige Endpunkt-Adresse geschickt.')); }
+        if (ep.origin !== u.origin) return done(httpErr(502, 'Der MCP-Server verweist auf eine fremde Adresse – das wird aus Sicherheitsgründen nicht verfolgt.'));
+        endpoint = ep; run(); return;
+      }
+      let msg; try { msg = JSON.parse(data); } catch (_) { return; }
+      for (const m of Array.isArray(msg) ? msg : [msg]) {
+        if (!m || m.id === undefined) continue;
+        const p = pending.get(String(m.id)); if (!p) continue;
+        pending.delete(String(m.id));
+        if (m.error) p.rej2(httpErr(502, 'MCP-Fehler: ' + String(m.error.message || m.error.code || 'unbekannt').slice(0, 300)));
+        else p.res2(m.result);
+      }
+    };
+    const req = lib.request(u, { method: 'GET', headers: { Accept: 'text/event-stream', 'Cache-Control': 'no-cache', 'User-Agent': 'Coden-MCP/1.0', ...extra }, lookup: guardedLookup }, (res) => {
+      if (res.statusCode === 401 || res.statusCode === 403) { res.resume(); return done(httpErr(401, 'Der MCP-Server verlangt eine Anmeldung. Prüfe den Token bzw. die Header.', { wwwAuth: res.headers['www-authenticate'] || '' })); }
+      if (res.statusCode >= 300) { res.resume(); return done(httpErr(502, res.statusCode === 404 ? 'Unter dieser Adresse gibt es keinen MCP-Server (404).' : `Der MCP-Server meldet Fehler ${res.statusCode}.`, { sseStatus: res.statusCode })); }
+      if (!String(res.headers['content-type'] || '').includes('text/event-stream')) { res.resume(); return done(httpErr(502, 'Der Server spricht kein MCP über SSE.', { sseStatus: 415 })); }
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        size += chunk.length; if (size > MAX_BODY) return done(httpErr(502, 'Die Antwort ist zu groß.'));
+        buf += chunk;
+        let i;
+        while ((i = buf.search(/\r?\n\r?\n/)) >= 0) {
+          const block = buf.slice(0, i); buf = buf.slice(i).replace(/^\r?\n\r?\n/, '');
+          let ev = 'message'; const data = [];
+          for (const line of block.split(/\r?\n/)) {
+            if (line.startsWith('event:')) ev = line.slice(6).trim();
+            else if (line.startsWith('data:')) data.push(line.replace(/^data:\s?/, ''));
+          }
+          if (data.length) onEvent(ev, data.join('\n'));
+        }
+      });
+      res.on('end', () => done(httpErr(502, 'Der MCP-Server hat die Verbindung beendet.')));
+      res.on('error', (e) => done(netErr(e, u)));
+    });
+    req.on('error', (e) => done(e.code === 'EBLOCKED' ? httpErr(400, e.message) : netErr(e, u)));
+    req.end();
+  });
+}
+const isSseUrl = (u) => /\/sse\/?$/i.test(u.pathname);
 
 async function requestJson(urlStr, opts = {}) {
   const u = typeof urlStr === 'string' ? parseServerUrl(urlStr) : urlStr;
@@ -150,19 +233,73 @@ function errorSnippetFrom(res) {
   return txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
 }
 
+// ---------- Katalog-Prüfung: Gibt es die Adressen aus dem Katalog überhaupt? ----------
+// Manche Einträge im Katalog zeigen auf Adressen, die (noch) nicht existieren. Der Server prüft per DNS, welche Hosts
+// es gibt, und merkt sich das 6 Stunden. Die App blendet tote Einträge dann als „Nicht verfügbar“ aus.
+const HEALTH_TTL_MS = 6 * 3600_000;
+let healthCache = null; // { at, dead: [ids] }
+let healthLookup = (host) => new Promise((resolve) => {
+  const t = setTimeout(() => resolve('timeout'), 4000);
+  dns.lookup(host, { all: true }, (err) => { clearTimeout(t); resolve(err ? (DEAD_HOST.has(err.code) ? 'dead' : 'error') : 'ok'); });
+});
+function healthCandidates() {
+  return CATALOG.LIBRARY.filter(x => x && x.url && x.auth !== 'custom' && !x.native && !findBuiltin({ catalogId: x.id, url: x.url }));
+}
+async function catalogHealth(force = false) {
+  if (!force && healthCache && Date.now() - healthCache.at < HEALTH_TTL_MS) return healthCache;
+  const items = healthCandidates();
+  const byHost = new Map();
+  for (const x of items) {
+    let host; try { host = new URL(x.url).hostname.toLowerCase(); } catch (_) { continue; }
+    byHost.set(host, (byHost.get(host) || []).concat(x.id));
+  }
+  const hosts = [...byHost.keys()];
+  const state = new Map();
+  for (let i = 0; i < hosts.length; i += 20) {
+    const part = hosts.slice(i, i + 20);
+    const res = await Promise.all(part.map(h => (/(^|\.)example\.(com|org|net)$/.test(h) ? Promise.resolve('dead') : healthLookup(h).catch(() => 'error'))));
+    part.forEach((h, k) => state.set(h, res[k]));
+  }
+  const dead = [];
+  for (const [h, ids] of byHost) if (state.get(h) === 'dead') dead.push(...ids);
+  healthCache = { at: Date.now(), dead, checked: hosts.length };
+  return healthCache;
+}
+
 // Führt eine Anfrage nach dem MCP-Ablauf aus: initialize -> initialized -> Anfrage
 async function mcpRequest({ url, headers, method, params }) {
   const u = parseServerUrl(url); const extra = cleanHeaders(headers);
+  // …/sse = älterer Transport. Klappt der nicht, noch die moderne Adresse …/mcp desselben Servers probieren.
+  if (isSseUrl(u)) {
+    try { return await legacySseRequest({ u, extra, method, params }); }
+    catch (e) {
+      if (e.status === 401 || e.code === 'UNREACHABLE' || e.code === 'DEAD_HOST') throw e;
+      const alt = new URL(u.toString()); alt.pathname = alt.pathname.replace(/\/sse\/?$/i, '/mcp');
+      try { return await streamableRequest({ u: alt, extra, method, params }); } catch (_) { throw e; }
+    }
+  }
+  try { return await streamableRequest({ u, extra, method, params }); }
+  catch (e) {
+    // Server, die nur den alten SSE-Weg können, lehnen den POST mit 404/405 ab → alten Weg probieren
+    if (e.legacyHint) {
+      try { return await legacySseRequest({ u, extra, method, params }); }
+      catch (le) { if (!le.sseStatus) throw le; /* kein SSE-Server → ursprünglichen Fehler zeigen */ }
+    }
+    throw e;
+  }
+}
+
+async function streamableRequest({ u, extra, method, params }) {
   const base = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': 'Coden-MCP/1.0', ...extra };
   const post = (payload, more = {}) => request(u, { headers: { ...base, ...more }, body: JSON.stringify(payload) });
   const fail = (r) => {
     if (r.status === 401 || r.status === 403) {
       throw httpErr(401, 'Der MCP-Server verlangt eine Anmeldung. Prüfe den Token bzw. die Header.', { wwwAuth: r.headers['www-authenticate'] || '' });
     }
-    if (r.status === 404) throw httpErr(502, 'Unter dieser Adresse gibt es keinen MCP-Server (404).');
+    if (r.status === 404) throw httpErr(502, 'Unter dieser Adresse gibt es keinen MCP-Server (404).', { legacyHint: true });
     if (r.status >= 400) {
       const detail = errorSnippetFrom(r);
-      throw httpErr(502, `Der MCP-Server meldet Fehler ${r.status}${detail ? `: ${detail}` : '.'}`);
+      throw httpErr(502, `Der MCP-Server meldet Fehler ${r.status}${detail ? `: ${detail}` : '.'}`, { legacyHint: r.status === 405 });
     }
   };
   const init = await post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Coden', version: '1.0.0' } } });
@@ -981,6 +1118,12 @@ function mcpRouter(requireAuth) {
     });
   }));
 
+  // Welche Katalog-Einträge sind gerade nicht erreichbar (Adresse existiert nicht)?
+  r.get('/catalog-health', guard(async (req, res) => {
+    const h = await catalogHealth(req.query?.force === '1' && req.user.isOwner);
+    res.json({ dead: h.dead, checked: h.checked, at: new Date(h.at).toISOString() });
+  }));
+
   // ---------- OAuth 2.1 + PKCE Start ----------
   r.post('/oauth/start', rateLimit('mcp-oauth', 20, 60), guard(async (req, res) => {
     const b = req.body || {};
@@ -1303,6 +1446,9 @@ function mcpRouter(requireAuth) {
 }
 
 module.exports = {
+  catalogHealth,
+  _setHealthLookup: (fn) => { healthLookup = fn; healthCache = null; },
+  legacySseRequest,
   mcpRouter,
   codenApp,
   mcpRequest,

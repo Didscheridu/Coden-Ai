@@ -84,7 +84,9 @@ const chk = (name, got, want) => { const ok = JSON.stringify(got) === JSON.strin
   chk('Systemprompt erklärt Markieren, Farben und alle Elemente', ['==grün:', '{{rot:', ...R.WIDGETS.filter(w => w !== 'lernplan' && w !== 'spotifycard' && w !== 'connectorcard').map(w => '<' + w)].every(x => prompt.includes(x)), true);
 
   // ---------- Nur noch Coden (Aurelius ist wieder entfernt) ----------
-  chk('Prompt stellt sich als Coden vor, auch für Schule und Morgenbrief', [prompt.startsWith('Du bist "Coden"'), /Schule, Lernen/.test(prompt), /Morgenbrief/.test(prompt), /Aurelius/.test(prompt)], [true, true, true, false]);
+  // Morgenbrief/Nacht-Team stehen nicht mehr fest im Prompt (lenkte ab) – nur noch als Werkzeug <context_read topic="morgenbrief"/>
+  chk('Prompt stellt sich als Coden vor, auch für Schule, ohne Ablenkung durch Morgenbrief', [prompt.startsWith('Du bist "Coden"'), /Schule, Lernen/.test(prompt), /Nacht-Team/.test(prompt), /Aurelius/.test(prompt)], [true, true, false, false]);
+  chk('Prompt: Fokus auf die letzte Nachricht, Wissen über den Nutzer nur auf Abruf', [/LETZTE Nachricht/.test(prompt), /<context_read\/>/.test(prompt)], [true, true]);
 
   console.log(fails ? `\n${fails} Fehler` : '\nAlle Rich-Element-Tests grün');
   process.exit(fails ? 1 : 0);

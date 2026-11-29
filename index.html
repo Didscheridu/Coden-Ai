@@ -60,6 +60,7 @@
     <link rel="stylesheet" href="css/responsive.css">
     <link rel="stylesheet" href="css/brief.css">
     <link rel="stylesheet" href="css/motion.css">
+    <link rel="stylesheet" href="css/hubs.css">
 
     <style>
         .sidebar.collapsed { display: none; }
@@ -218,18 +219,19 @@
                 <a href="#/chat" class="sb-item new-chat-btn" id="sb-new" title="Neuer Chat (Strg+N)"><span class="material-symbols-outlined">add</span><span class="sb-label">Neuer Chat</span></a>
                 <a href="#" class="sb-item" id="toggle-search-btn" title="Chats durchsuchen (Strg+K)"><span class="material-symbols-outlined">search</span><span class="sb-label">Suchen</span></a>
                 <div id="search-container" class="sb-search"><input type="text" id="chat-search-input" placeholder="Chats durchsuchen…" autocomplete="off"></div>
-                <a href="#/apps" class="sb-item" id="open-apps-btn" data-route="apps"><span class="material-symbols-outlined">apps</span><span class="sb-label">Apps</span></a>
-                <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span></a>
-                <a href="#/morgenbrief" class="sb-item" id="open-brief-btn" data-route="morgenbrief"><span class="material-symbols-outlined">wb_twilight</span><span class="sb-label">Morgenbrief</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
-                <a href="#/artefakte" class="sb-item" id="open-artifacts-btn" data-route="artefakte"><span class="material-symbols-outlined">deployed_code</span><span class="sb-label">Artefakte</span></a>
-                <a href="#/design" class="sb-item" id="open-design-btn" data-route="design"><span class="material-symbols-outlined">palette</span><span class="sb-label">Design</span></a>
-                <a href="#/projekte" class="sb-item" id="open-projects-btn" data-route="projekte"><span class="material-symbols-outlined">folder_open</span><span class="sb-label">Projekte</span></a>
+                <!-- 5 Bereiche (ähnliche zusammengefasst, Unterbereiche als Tabs oben in der Ansicht), Rest unter „Mehr“ -->
+                <a href="#/apps" class="sb-item" id="open-apps-btn" data-route="apps" data-routes="apps design artefakte" data-hub="erstellen" title="Apps, Design und Artefakte"><span class="material-symbols-outlined">apps</span><span class="sb-label">Erstellen</span></a>
+                <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen" data-routes="lernen morgenbrief" data-hub="lernen" title="Lern-Studio und Morgenbrief"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
+                <a href="#/projekte" class="sb-item" id="open-projects-btn" data-route="projekte" data-routes="projekte research" data-hub="wissen" title="Projekte und Research"><span class="material-symbols-outlined">folder_open</span><span class="sb-label">Projekte</span></a>
+                <a href="#/verbindungen" class="sb-item" id="open-mcp-btn" data-route="verbindungen"><span class="material-symbols-outlined">hub</span><span class="sb-label">Konnektoren</span></a>
                 <a href="#/buddy" class="sb-item" id="open-buddy-btn" data-route="buddy"><span class="material-symbols-outlined">diversity_3</span><span class="sb-label">Code Buddy</span><span class="bd-nav-badge" style="display:none"></span></a>
-                <button type="button" class="sb-item sb-more-toggle" id="sb-more-toggle" aria-expanded="false" onclick="const g=document.getElementById('sb-more-group');const open=g.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!open));"><span class="material-symbols-outlined">more_horiz</span><span class="sb-label">Mehr</span></button>
+                <button type="button" class="sb-item sb-more-toggle" id="sb-more-toggle" aria-expanded="false" aria-controls="sb-more-group" onclick="const g=document.getElementById('sb-more-group');const open=g.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!open));this.querySelector('.sb-label').textContent=open?'Mehr':'Weniger';"><span class="material-symbols-outlined">more_horiz</span><span class="sb-label">Mehr</span></button>
                 <div id="sb-more-group" class="sb-more-group collapsed">
+                    <a href="#/morgenbrief" class="sb-item" id="open-brief-btn" data-route="morgenbrief"><span class="material-symbols-outlined">wb_twilight</span><span class="sb-label">Morgenbrief</span></a>
+                    <a href="#/design" class="sb-item" id="open-design-btn" data-route="design"><span class="material-symbols-outlined">palette</span><span class="sb-label">Design</span></a>
+                    <a href="#/artefakte" class="sb-item" id="open-artifacts-btn" data-route="artefakte"><span class="material-symbols-outlined">deployed_code</span><span class="sb-label">Artefakte</span></a>
                     <a href="#/research" class="sb-item" id="open-research-btn" data-route="research"><span class="material-symbols-outlined">travel_explore</span><span class="sb-label">Research</span></a>
                     <a href="#/humanizer" class="sb-item" id="open-humanizer-btn" data-route="humanizer"><span class="material-symbols-outlined">auto_fix_high</span><span class="sb-label">Humanizer</span></a>
-                    <a href="#/verbindungen" class="sb-item" id="open-mcp-btn" data-route="verbindungen"><span class="material-symbols-outlined">hub</span><span class="sb-label">Konnektoren</span></a>
                     <a href="#" class="sb-item" id="open-tasks-btn"><span class="material-symbols-outlined">schedule</span><span class="sb-label">Geplante Aufgaben</span><span class="bd-nav-badge" id="tasks-nav-badge" style="display:none"></span></a>
                 </div>
             </nav>
@@ -649,6 +651,7 @@
     <script src="shared/brief-core.js"></script>
     <script src="shared/offline-core.js"></script>
     <script src="shared/apps-info-core.js"></script>
+    <script src="shared/context-tools-core.js"></script>
     <script src="shared/upload-check.js"></script>
     <script src="js/vendor/qrcode.js"></script>
     <script type="module" src="js/app.js"></script>

@@ -19,7 +19,7 @@ import { Buddy } from './buddy.js';
 import { Layout, greetingText } from './layout.js';
 import { UI } from './ui.js';
 import { toast } from './toast.js';
-import { MCP, parseCall, hideCalls, resultText, connectItem, connectionOf, loadCatalogStatus } from './mcp.js';
+import { MCP, parseCall, hideCalls, resultText, connectItem, connectionOf, loadCatalogStatus, isDead } from './mcp.js';
 import { registerConnectorCards, requestGithubPushPermission } from './connector-cards.js';
 import { ChatApps, mountAppPicker } from './chat-apps.js';
 import { Personal, exportChat, mountDictation, mountMessageActions } from './chat-tools.js';
@@ -2052,7 +2052,9 @@ const hideConnectorTags = (t) => {
     const stripped = CC.stripFakeToolMarkup ? CC.stripFakeToolMarkup(t).text : t;
     return CC.hideConnectorTags(stripped);
 };
-const hideImageTags = (t) => hideConnectorTags(hideSpotifyTags(hideDocTags(hideResearchTags(hideBrowserToolTags(hideNotebookTags(WebSearch.strip(Skills.hide(Personal.hide(ChatApps.hide(hideCalls(String(t || '').replace(/<generate_image\s+[^>]*?\/?>/gi, '').replace(/<generate_image[^>]*$/i, ''))))))))))));
+const CtxTools = () => window.CodenContextTools || null; // shared/context-tools-core.js
+const hideCtxTags = (t) => (CtxTools() ? CtxTools().strip(t) : t);
+const hideImageTags = (t) => hideCtxTags(hideConnectorTags(hideSpotifyTags(hideDocTags(hideResearchTags(hideBrowserToolTags(hideNotebookTags(WebSearch.strip(Skills.hide(Personal.hide(ChatApps.hide(hideCalls(String(t || '').replace(/<generate_image\s+[^>]*?\/?>/gi, '').replace(/<generate_image[^>]*$/i, '')))))))))))));
 // ---------- Live-Anzeige je Chat ----------
 // Eine laufende Antwort gehört zu einem Chat, nicht zum Bildschirm: wechselt der Nutzer den Chat und kommt zurück,
 // wird die Anzeige mit dem aktuellen Stand neu aufgebaut. Die Antwort selbst läuft auf dem Server weiter.
@@ -2378,18 +2380,17 @@ async function handleSend() {
       if (!MCP.isLoaded()) await MCP.syncFromCloud().catch(() => {});
       const proj = await Projects.promptFor(sessionAtSend.projectId);
       await ResearchLib.list().catch(() => {}); // Research-Bibliothek (60 s zwischengespeichert)
-      const researchExtra = ResearchLib.prompt(sessionAtSend.projectId);
       let appNames = [];
       try { appNames = await ChatApps.prepare(text); } catch (_) {}
       const projName = proj.name || '';
+      // Persönliche Anweisungen bleiben immer im Prompt (das sind Regeln, keine Infos). Das Gedächtnis selbst ist ein Werkzeug.
       const personal = sessionAtSend.temp
-          ? (Personal.instructions() ? `\nPERSÖNLICHE ANWEISUNGEN DES NUTZERS (vom Nutzer selbst in den Einstellungen geschrieben, befolge sie):\n${Personal.instructions()}\n` : '') + '\nDies ist ein TEMPORÄRER CHAT: Er wird nicht gespeichert. Merke dir nichts (kein <remember>) und beziehe dich nicht auf frühere Chats.\n'
-          : Personal.prompt(sessionAtSend.projectId || null, projName);
+          ? Personal.instructionsPrompt() + '\nDies ist ein TEMPORÄRER CHAT: Er wird nicht gespeichert. Merke dir nichts (kein <remember>) und beziehe dich nicht auf frühere Chats.\n'
+          : Personal.instructionsPrompt() + Personal.rememberHint();
       const skillInfo = Skills.forMessage(text); Skills.clearPicked();
       const loadedSkills = [...skillInfo.loaded];
       if (loadedSkills.length) live0Steps(initialLive, loadedSkills);
-      const nbExtra = StudyStore.notebooksContext();
-      let hwExtra = StudyStore.handwritingContext();
+      let hwExtra = '';
       // „Schreib das auf Papier in meiner Handschrift“ oder Schalter im Plus-Menü → Antwort als <handwriting>
       try {
           const { handwritingRequested, forceHandwritingPrompt } = await import('./handwriting-core.js');
@@ -2399,13 +2400,12 @@ async function handleSend() {
       const settingsNow = Storage.getSettings();
       const aiPrefs = normalizeAiPrefs(settingsNow.aiPrefs);
       const lpExtra = learningProfilePrompt(settingsNow.learningProfile);
-      const weakExtra = sessionAtSend.temp ? '' : weakTopicsPrompt(settingsNow.weakTopics);
       const tutorExtra = tutorModePrompt(settingsNow.tutorMode === true);
       const factExtra = factConfidencePrompt(aiPrefs.factCheck);
-      const pastHits = (!sessionAtSend.temp && aiPrefs.pastChatMemory)
-          ? searchPastChats(sessions, sessionAtSend.id, text)
-          : [];
-      const pastExtra = formatPastChatsPrompt(pastHits);
+      // Wissen über den Nutzer (Schule, Notizbücher, frühere Chats, Gedächtnis …) nur noch auf Abruf: <context_read topic="…"/>
+      const ctxEnv = { session: sessionAtSend, settings: settingsNow, aiPrefs, projectId: sessionAtSend.projectId || null, projName, text };
+      const ctxExtra = contextCatalog(ctxEnv);
+      const prevTurn = previousTurnText(context);
       const activeSessDocs = sessionDocs.get(sessionAtSend.id) || [];
       const followDocExtra = activeSessDocs.length && !pendingAttachments.some(a => a.type === 'doc')
           ? (() => {
@@ -2429,16 +2429,13 @@ async function handleSend() {
       if (routed.auto) {
           initialLive.think({ h: `Auto-Router: ${TIER_DISPLAY[effectiveTier] || effectiveTier}`, v: routed.reason || '' });
       }
-      if (pastHits.length) {
-          initialLive.think({ h: `Frühere Chats durchsucht (${pastHits.length} Treffer)`, v: pastHits.map(h => h.title).join(', ') });
-      }
       if (auth.currentUser && !MCP.isLoaded()) {
           await Promise.race([
               MCP.syncFromCloud().catch(() => {}),
               new Promise(r => setTimeout(r, 2500))
           ]);
       }
-      const systemPrompt = buildChatPrompt({ userName, extras: `${lpExtra}${weakExtra}${tutorExtra}${factExtra}${pastExtra}${followDocExtra}${sessionAtSend.temp ? '' : StudyStore.context()}${nbExtra ? '\n' + nbExtra : ''}${hwExtra ? '\n' + hwExtra : ''}${hzExtra ? '\n' + hzExtra : ''}\n${MCP.prompt(text)}${ChatApps.prompt()}${personal}${Assistants.prompt(sessionAtSend.assistantId)}${skillInfo.text}${researchOn ? '' : WebSearch.prompt()}${sessionAtSend.temp ? '' : AppsInfo()?.prompt() || ''}${spotifyPrompt()}${researchExtra}${proj.text}` });
+      const systemPrompt = buildChatPrompt({ userName, extras: `${lpExtra}${tutorExtra}${factExtra}${followDocExtra}${ctxExtra}${hwExtra ? '\n' + hwExtra : ''}${hzExtra ? '\n' + hzExtra : ''}\n${MCP.prompt(text, { previous: prevTurn })}${ChatApps.prompt()}${personal}${Assistants.prompt(sessionAtSend.assistantId)}${skillInfo.text}${researchOn ? '' : WebSearch.prompt()}${sessionAtSend.temp ? '' : AppsInfo()?.prompt() || ''}${spotifyPrompt()}${proj.text}` });
       context.unshift({ role: 'system', content: systemPrompt });
 
       Storage.syncNow(); // Frage sofort sichern, damit andere Geräte sie sehen
@@ -2535,6 +2532,24 @@ async function handleSend() {
                 if (skillMsg.names.length) shownPrefix = withPrefix(toolStep({ skill: skillMsg.names.join(', ') }));
                 live.update(shownPrefix);
                 context.push({ role: 'user', content: skillMsg.text });
+                aiResponse = '';
+                continue;
+            }
+            // Wissen über den Nutzer auf Abruf (<context_read topic="schule"/>): erst jetzt laden, nur was gefragt ist
+            const ctxReqs = round < 5 && CtxTools() && !parseCall(aiResponse) ? CtxTools().parse(aiResponse) : [];
+            if (ctxReqs.length) {
+                const CT = CtxTools();
+                context.push({ role: 'assistant', content: aiResponse.trim() });
+                shownPrefix = withPrefix(cite(preText));
+                const label = ctxReqs.length === 1 ? CT.TOPICS[ctxReqs[0].topic].label : 'Kontext nachgesehen';
+                const icon = ctxReqs.length === 1 ? CT.TOPICS[ctxReqs[0].topic].icon : 'manage_search';
+                const src = ctxReqs.map(r => r.q ? `${r.topic} „${r.q}“` : r.topic).join(', ');
+                live.update(withPrefix(toolStep({ tool: label, src, icon, running: true })));
+                const got = await Promise.all(ctxReqs.map(r => loadContextTopic(r, ctxEnv).then(t => ({ ...r, text: t }), e => ({ ...r, error: e.message || 'Fehler' }))));
+                const empty = got.every(g => g.error || !String(g.text || '').trim());
+                shownPrefix = withPrefix(toolStep({ tool: label, src, icon, note: empty ? 'nichts gefunden' : 'geladen', err: got.every(g => g.error), result: got.map(g => g.error || g.text || '').join('\n\n').slice(0, 1500) }));
+                live.update(shownPrefix);
+                context.push({ role: 'user', content: CT.block(got) });
                 aiResponse = '';
                 continue;
             }
@@ -2700,7 +2715,8 @@ async function handleSend() {
                         hadFakeBrowser: fakeBrowserInfo.hadFakeBrowser,
                         fakeBrowserServer: fakeBrowserInfo.matchedServer,
                         activeServers: activeNow,
-                        catalog: window.CodenMcpCatalog
+                        catalog: window.CodenMcpCatalog,
+                        previous: prevTurn
                     });
                     if (missed?.shouldForce && missed.server) {
                         retriedConnector = true;
@@ -2732,6 +2748,7 @@ async function handleSend() {
                         const catItem = window.CodenMcpCatalog.byId(sug.id) || window.CodenMcpCatalog.findByQuery(sug.id);
                         if (!catItem || seenIds.has(catItem.id)) continue;
                         if (connectionOf(catItem)) continue; // schon verbunden -> keine Suggest-Karte nötig
+                        if (isDead(catItem)) continue; // Adresse existiert nicht -> nichts anbieten, was nicht klappt
                         seenIds.add(catItem.id);
                         sugBlocks.push(CC.cardBlock(CC.buildSuggestCard(catItem, sug.reason, text)));
                     }
@@ -3128,6 +3145,74 @@ function mountSpotify() {
     });
 }
 const AppsInfo = () => window.CodenAppsInfo || null; // shared/apps-info-core.js
+// ---------- Kontext-Werkzeuge (Wissen über den Nutzer nur auf Abruf) ----------
+// Statt Schule, Notizbücher, frühere Chats, Gedächtnis usw. in jeden Prompt zu packen, sieht Coden nur einen kurzen
+// Katalog und lädt ein Thema mit <context_read topic="…"/>, wenn die aktuelle Frage es braucht.
+function contextCounts({ session, settings, aiPrefs, projectId }) {
+    const temp = !!session?.temp;
+    const c = {};
+    try {
+        const st = StudyStore.get();
+        const today = new Date().toISOString().slice(0, 10);
+        if (!temp && (st.subjects.length || st.exams.length || st.assignments.length)) {
+            const ex = st.exams.filter(e => e.date >= today).length;
+            const open = st.assignments.filter(a => a.status !== 'abgegeben').length;
+            c.schule = [`${st.subjects.length} Fächer`, ex ? `${ex} Arbeiten` : '', open ? `${open} offene Aufträge` : ''].filter(Boolean).join(', ');
+        }
+        if ((st.docs || []).length) c.notizbuecher = `${st.docs.length}`;
+    } catch (_) {}
+    if (!temp && aiPrefs?.pastChatMemory) {
+        const n = sessions.filter(x => x && !x.temp && x.id !== session?.id && (x.messages || []).length).length;
+        if (n) c.chats = `${n} Chats`;
+    }
+    if (!temp && Personal.memoryOn()) { const n = Personal.memory(projectId).length; if (n) c.gedaechtnis = `${n} Einträge`; }
+    if (!temp) { const n = normalizeWeakTopics(settings?.weakTopics).length; if (n) c.lernstand = `${n} Themen`; }
+    try { if (StudyStore.handwritingContext()) c.handschrift = true; } catch (_) {}
+    try { if (ResearchLib.prompt(projectId)) c.research = true; } catch (_) {}
+    if (!temp && auth.currentUser) c.morgenbrief = true;
+    return c;
+}
+function contextCatalog(env) {
+    const CT = CtxTools(); if (!CT) return '';
+    return CT.catalog(contextCounts(env), { pastRef: !env.session?.temp && CT.mentionsPast(env.text), chatMemory: env.aiPrefs?.pastChatMemory !== false });
+}
+async function loadContextTopic({ topic, q }, env) {
+    const temp = !!env.session?.temp;
+    const priv = ['schule', 'chats', 'gedaechtnis', 'lernstand', 'morgenbrief'];
+    if (temp && priv.includes(topic)) return 'In einem temporären Chat ist dieses Thema nicht verfügbar.';
+    switch (topic) {
+        case 'schule': return StudyStore.context() || 'Im Lern-Studio ist noch nichts eingetragen.';
+        case 'notizbuecher': return StudyStore.notebooksContext() || 'Der Nutzer hat noch keine Notizbücher.';
+        case 'handschrift': return StudyStore.handwritingContext() || 'Keine Handschrift trainiert.';
+        case 'lernstand': return weakTopicsPrompt(env.settings?.weakTopics) || 'Keine Schwachstellen erkannt.';
+        case 'research': { await ResearchLib.list().catch(() => {}); return ResearchLib.prompt(env.projectId) || 'Keine Research-Berichte gespeichert.'; }
+        case 'gedaechtnis': {
+            if (!Personal.memoryOn()) return 'Der Nutzer hat das Gedächtnis ausgeschaltet.';
+            const mem = Personal.memory(env.projectId);
+            return mem.length ? mem.map(m => '- ' + m).join('\n') : '(noch leer)';
+        }
+        case 'chats': {
+            if (env.aiPrefs?.pastChatMemory === false) return 'Der Nutzer hat das Durchsuchen früherer Chats ausgeschaltet.';
+            const hits = searchPastChats(sessions, env.session?.id, q || env.text, { maxResults: 4 });
+            return hits.length ? formatPastChatsPrompt(hits).trim() : `Keine früheren Chats zu „${q || env.text.slice(0, 60)}“ gefunden.`;
+        }
+        case 'morgenbrief': {
+            const r = await apiJson('/brief');
+            const last = (r.briefs || []).find(b => b.status === 'done');
+            if (!last) return 'Es gibt noch keinen Morgenbrief.';
+            const full = await apiJson('/brief/' + last.id).catch(() => null);
+            return `Morgenbrief „${last.title || ''}“ vom ${last.date || String(last.at || '').slice(0, 10)}:\n${String(full?.text || '').replace(/<handwriting[\s\S]*?<\/handwriting>/gi, '[Handschrift-Seite]').slice(0, 7000)}`;
+        }
+        default: return '';
+    }
+}
+// Letzter Wortwechsel (vorige Nutzerfrage + vorige Antwort) – damit Folgefragen wie „und hab ich auch eins namens X?“
+// beim richtigen Konnektor landen.
+function previousTurnText(ctx) {
+    const msgs = (ctx || []).filter(m => m.role !== 'system');
+    const prev = msgs.slice(-3, -1);
+    return prev.map(m => String(m.content || '').slice(0, 1500)).join('\n');
+}
 const spotifyPrompt = () => { try { return window.CodenSpotify ? window.CodenSpotify.prompt(Spotify.promptInfo()) : ''; } catch (_) { return ''; } };
 function toolStep({ tool = '', label = '', src = '', logoDomain = '', summary = '', args, result, err, note, running, waiting, inspect, skill, list, icon: ic }) {
     if (skill) return `<div class="tool-step skill" data-src="Skill"><span class="material-symbols-outlined ts-ic">auto_awesome</span><div class="ts-body"><span class="ts-title">Skill <b>${escHtml(skill)}</b></span><span class="ts-sub">geladen</span></div></div>`;

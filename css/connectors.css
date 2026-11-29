@@ -885,3 +885,8 @@ a.cite:hover { background: var(--bg-surface-hover); color: var(--text-primary) !
   .cc-cal-time { width: 76px; font-size: 11.5px; }
   .cc-design-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* Katalog-Einträge ohne erreichbaren MCP-Server (Adresse existiert nicht) */
+.cn-tile.is-dead { opacity: 0.55; }
+.cn-tile.is-dead .cn-tile-auth { color: var(--text-muted, #8a8a8a); }
+.cn-tile-btn.is-dead, .cn-tile-btn.is-dead:hover { background: transparent; border-style: dashed; color: var(--text-muted, #8a8a8a); cursor: not-allowed; }
