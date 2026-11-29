@@ -35,6 +35,21 @@ const { setup } = require('./helpers');
   chk('Lauf: gespeicherter Text', (await call('/runs/' + id1, null, anna)).j.text, 'Hallo aus dem Hintergrund!');
   chk('Lauf: live abgeholt -> nicht mehr offen', (await call('/runs?kind=chat', null, anna)).j.runs.some(r => r.id === id1), false);
 
+  // 1b) „fin“ kommt, sobald der Text komplett ist – vor dem Speichern. Wer danach sofort auflegt, hat die Antwort trotzdem.
+  chk('fin vor done, nach dem letzten Text', evs.map(e => e.t).filter(t => t !== 'k' && t !== 'm').slice(-2), ['fin', 'done']);
+  {
+    const r = await start('s1b'); const rd = r.body.getReader(); const dec = new TextDecoder(); let buf = '', idb = null;
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
+      const evb = events(buf); idb = idb || evb[0]?.id;
+      if (evb.some(e => e.t === 'fin')) { await rd.cancel(); break; }
+    }
+    await wait(400);
+    const row = (await call('/runs/' + idb, null, anna)).j;
+    chk('Nach fin aufgelegt: trotzdem fertig gespeichert', `${row.status} ${row.text}`, 'done Hallo aus dem Hintergrund!');
+    chk('Nach fin aufgelegt: gilt als abgeholt (keine doppelte Nachricht)', (await call('/runs?kind=chat', null, anna)).j.runs.some(x => x.id === idb), false);
+  }
+
   // 2) Verbindung trennen: der Server schreibt trotzdem fertig
   delay = 120;
   const ac = new AbortController(); const res = await start('s2', ac.signal);

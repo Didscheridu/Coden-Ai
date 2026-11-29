@@ -304,6 +304,35 @@ customRenderer.code = function(tokenOrCode, language) {
 
 marked.setOptions({ renderer: customRenderer, breaks: true, gfm: true });
 
+// ---------- Mitscrollen beim Schreiben (wie bei ChatGPT/Claude) ----------
+// Ist man ganz unten, läuft der Chat beim Schreiben mit. Scrollt man selbst nach oben, bleibt die Ansicht stehen,
+// bis man wieder ganz unten ist. Entschieden wird an der Scroll-Richtung des Nutzers, nicht an einem festen Abstand,
+// damit große Stücke (Codeblock, Karte) das Mitlaufen nicht abreißen lassen und ein kleiner Wisch nach oben reicht.
+export const Follow = (() => {
+    let on = true, lastTop = 0, bound = null;
+    const el = () => document.getElementById('chat-container');
+    const dist = (c) => c.scrollHeight - c.scrollTop - c.clientHeight;
+    function bind() {
+        const c = el(); if (!c || bound === c) return c; bound = c; lastTop = c.scrollTop;
+        c.addEventListener('scroll', () => {
+            const top = c.scrollTop;
+            if (dist(c) < 32) on = true;            // wieder ganz unten -> mitlaufen
+            else if (top < lastTop - 1) on = false; // nach oben gescrollt -> stehen lassen
+            lastTop = top;
+        }, { passive: true });
+        c.addEventListener('wheel', (e) => { if (e.deltaY < 0 && c.scrollTop > 0) on = false; }, { passive: true });
+        c.addEventListener('keydown', (e) => { if (['PageUp', 'ArrowUp', 'Home'].includes(e.key)) on = false; });
+        return c;
+    }
+    return {
+        get on() { bind(); return on; },
+        // Neue eigene Nachricht oder Chat geöffnet: wieder unten andocken
+        reset() { const c = bind(); on = true; if (c) lastTop = c.scrollTop; },
+        // Nur ans Ende springen, wenn der Nutzer unten ist
+        pin() { const c = bind(); if (!c || !on) return; c.scrollTop = c.scrollHeight; lastTop = c.scrollTop; }
+    };
+})();
+
 export const UI = {
     chatContainer: document.getElementById('chat-container'),
     welcomeScreen: document.getElementById('welcome-screen'),
@@ -454,7 +483,9 @@ export const UI = {
         const permSlot = document.createElement('div'); permSlot.className = 'inline-perm-slot';
         content.replaceChildren(panel.el, answer, permSlot);
         let target = '', shownLen = 0, raf = 0, lastFrame = 0, started = false, info = null; const opened = new Set();
-        const stick = () => chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight < 140;
+        // Wächst die Nachricht (Text, Denk-Anzeige, Karten, Bilder), läuft der Chat nur mit, wenn man unten ist
+        const grow = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (row.isConnected) Follow.pin(); }) : null;
+        grow?.observe(content);
         // Neues Artefakt im Text? -> Fenster sofort öffnen und live mitschreiben lassen (wie bei Claude); auf dem Handy nur die Karte
         const autoOpen = (items) => { const it = items[items.length - 1]; if (!it || opened.has(it.key) || window.innerWidth < 900 || !row.isConnected) return; opened.add(it.key); Artifacts.open(it); };
         const nextSliceEnd = (cur, goal, dtMs) => {
@@ -483,9 +514,8 @@ export const UI = {
             const nextLen = nextSliceEnd(shownLen, target.length, dt);
             if (nextLen !== shownLen || !answer.childNodes.length) {
                 shownLen = nextLen;
-                const follow = stick();
                 autoOpen(UI.renderRich(answer, target.slice(0, shownLen), key, { final: false }));
-                if (follow) chatContainer.scrollTop = chatContainer.scrollHeight;
+                Follow.pin();
             }
             if (shownLen < target.length) {
                 raf = requestAnimationFrame(paint);
@@ -511,7 +541,8 @@ export const UI = {
                 if (!text.trim()) { row.remove(); return i; }
                 UI.renderRich(answer, text, key);
                 UI.addSuggestions(row, text);
-                if (stick()) chatContainer.scrollTop = chatContainer.scrollHeight;
+                Follow.pin();
+                setTimeout(() => grow?.disconnect(), 1500); // Bilder/Karten laden noch kurz nach
                 return i;
             },
             fail(msg, actions = []) {
@@ -533,7 +564,7 @@ export const UI = {
                 return i;
             },
             info: () => info,
-            remove() { cancelAnimationFrame(raf); raf = 0; panel.remove(); row.remove(); }
+            remove() { cancelAnimationFrame(raf); raf = 0; grow?.disconnect(); panel.remove(); row.remove(); }
         };
     },
 
@@ -547,7 +578,7 @@ export const UI = {
         if (existing) {
             const label = existing.querySelector('.loading-text');
             if (label && label.textContent !== modelNameDisplay) label.textContent = modelNameDisplay;
-            UI.scrollToBottom();
+            if (Follow.on) UI.scrollToBottom();
             return;
         }
         const row = document.createElement('div'); row.id = 'coden-loading-row'; row.className = 'loading-row';
@@ -563,6 +594,7 @@ export const UI = {
     },
 
     scrollToBottom: (instant) => {
+        Follow.reset();
         UI.chatContainer.scrollTo({ top: UI.chatContainer.scrollHeight, behavior: instant ? 'auto' : 'smooth' });
     },
 

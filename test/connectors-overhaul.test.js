@@ -419,6 +419,13 @@ async function run() {
   });
   assert.strictEqual(noFalsePositive, null, 'Allgemeine Erklärfrage darf keinen Zwangs-Aufruf auslösen');
 
+  // Vorab-Erkennung (nur aus der Frage, noch ohne Antwort): entscheidet, ob Coden den Text bis zum echten Aufruf zurückhält
+  const pre = (userText) => cards.detectMissedConnectorCall({ userText, aiText: '', activeServers: activeGh, catalog });
+  assert.ok(pre('zeig mir meine github repos')?.shouldForce, 'Daten-Frage an aktiven Konnektor: Antwort zurückhalten, bis der Aufruf kommt');
+  assert.strictEqual(pre('Was ist GitHub eigentlich?'), null, 'Erklärfrage: ganz normal live mitschreiben');
+  assert.strictEqual(pre('schreib mir ein gedicht über den herbst'), null, 'Frage ohne Konnektor-Bezug: live mitschreiben');
+  assert.ok(appJs.includes('expectsConnector(round)') && appJs.includes('TOOL_TAG_RE'), 'js/app.js muss den Text in Werkzeug-Runden zurückhalten statt ihn aufblitzen zu lassen');
+
   assert.ok(appJs.includes('cleanHistoryToolMarkup') && appJs.includes('detectMissedConnectorCall') && appJs.includes('usedConnector'), 'js/app.js muss History-Cleanup und Anti-Halluzinations-Guard verdrahten');
   assert.ok(uiJs.includes('window.CodenMcpCatalog?.findByQuery?.(srcName)'), 'js/ui.js muss Logo-Fallback über srcName unterstützen');
 

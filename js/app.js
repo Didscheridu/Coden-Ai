@@ -2055,6 +2055,11 @@ const hideConnectorTags = (t) => {
 const CtxTools = () => window.CodenContextTools || null; // shared/context-tools-core.js
 const hideCtxTags = (t) => (CtxTools() ? CtxTools().strip(t) : t);
 const hideImageTags = (t) => hideCtxTags(hideConnectorTags(hideSpotifyTags(hideDocTags(hideResearchTags(hideBrowserToolTags(hideNotebookTags(WebSearch.strip(Skills.hide(Personal.hide(ChatApps.hide(hideCalls(String(t || '').replace(/<generate_image\s+[^>]*?\/?>/gi, '').replace(/<generate_image[^>]*$/i, '')))))))))))));
+const CCg = () => window.CodenConnectorCards || null;
+// Ein gerade erst angefangener Befehl („<mcp_ca…“) soll beim Mitschreiben nicht kurz als Text aufblitzen
+const hidePartialTag = (t) => String(t || '').replace(/<\/?[a-z_]{0,24}$/i, '');
+// Echte Werkzeug-Befehle: ab hier bleibt der Text davor sicher stehen
+const TOOL_TAG_RE = /<(mcp_call|mcp_inspect|web_search|browser_open|browser_action|apps_info|context_read|doc_read|notebook_read|research_read|use_skill)\b/i;
 // ---------- Live-Anzeige je Chat ----------
 // Eine laufende Antwort gehört zu einem Chat, nicht zum Bildschirm: wechselt der Nutzer den Chat und kommt zurück,
 // wird die Anzeige mit dem aktuellen Stand neu aufgebaut. Die Antwort selbst läuft auf dem Server weiter.
@@ -2446,11 +2451,37 @@ async function handleSend() {
       const sources = []; // Treffer aller Websuchen dieser Antwort, fortlaufend nummeriert
       const cite = (t) => (sources.length ? WebSearch.cite(t, sources) : t);
       const withPrefix = (t) => [shownPrefix, t].filter(x => String(x || '').trim()).join('\n\n');
+      // Gleiche Bedingung wie der Konnektor-Schutz weiter unten (detectMissedConnectorCall), nur vorab aus der Frage allein
+      const expectsConnector = (round) => {
+          const CC = CCg();
+          if (round >= 6 || usedConnector || retriedConnector || researchOn || !CC?.detectMissedConnectorCall) return false;
+          const act = MCP.active(); if (!act.length) return false;
+          try { return !!CC.detectMissedConnectorCall({ userText: text, aiText: '', activeServers: act, catalog: window.CodenMcpCatalog, previous: prevTurn })?.shouldForce; }
+          catch (_) { return false; }
+      };
       for (let round = 0; round < 8; round++) {
         aiResponse = '';
         let extra = {};
+        // Zurückhalten statt aufblitzen lassen: Braucht die Frage sicher einen verbundenen Konnektor und wurde in dieser
+        // Antwort noch keiner benutzt, würde ein Text OHNE echten <mcp_call> danach sowieso verworfen (Schutz gegen erfundene
+        // Daten). Darum zeigt Coden in so einer Runde erst etwas, sobald ein Werkzeug-Aufruf kommt – oder am Ende der Runde.
+        const holdForTool = expectsConnector(round);
+        let holdShown = false, fakeHeld = false;
+        const showLive = (t) => {
+            if (holdForTool && !TOOL_TAG_RE.test(t)) {
+                if (!holdShown) { holdShown = true; live.think({ h: 'Coden bereitet den Werkzeug-Aufruf vor …', v: 'Die Antwort erscheint, sobald die echten Daten da sind.' }); }
+                return;
+            }
+            // Behauptet das Modell nur einen Werkzeug-Aufruf („[Werkzeug bereits ausgeführt: …]“), wird die Runde gleich
+            // wiederholt -> den Text gar nicht erst weiter anzeigen
+            if (CCg()?.stripFakeToolMarkup && CCg().stripFakeToolMarkup(t).hadFakeToolStep) {
+                if (!fakeHeld) { fakeHeld = true; live.update(shownPrefix); live.think({ h: 'Werkzeug wird richtig aufgerufen …', v: '' }); }
+                return;
+            }
+            live.update(withPrefix(cite(hidePartialTag(hideImageTags(AppsInfo() ? AppsInfo().strip(t) : t)))));
+        };
         try {
-            aiResponse = await runAiResponse(context, effectiveTier, { research: researchOn && round === 0, depth: Research.depth(), ref: sessionAtSend.id, meta: { title: sessionAtSend.title, userText: text.slice(0, 2000), temp: !!sessionAtSend.temp }, signal: ac.signal, model: pinnedModel?.key, effort: isByokTier(effectiveTier) ? byokEffort(effectiveTier) : undefined, onExtra: (x) => { extra = { ...extra, ...x }; }, onThink: (k) => live.think(k), onModel: (m) => live.model(m), onDelta: (t) => { aiResponse = t; live.update(withPrefix(cite(hideImageTags(AppsInfo() ? AppsInfo().strip(t) : t)))); } });
+            aiResponse = await runAiResponse(context, effectiveTier, { research: researchOn && round === 0, depth: Research.depth(), ref: sessionAtSend.id, meta: { title: sessionAtSend.title, userText: text.slice(0, 2000), temp: !!sessionAtSend.temp }, signal: ac.signal, model: pinnedModel?.key, effort: isByokTier(effectiveTier) ? byokEffort(effectiveTier) : undefined, onExtra: (x) => { extra = { ...extra, ...x }; }, onThink: (k) => live.think(k), onModel: (m) => live.model(m), onDelta: (t) => { aiResponse = t; showLive(t); } });
             if (researchOn && round === 0) ResearchLib.bust(); // Deep Research landet auch in der Research-Bibliothek
             lastRaw = aiResponse;
             // Websuche (wie bei Claude): <web_search>…</web_search> → suchen, Treffer nummeriert zurückgeben, weiter in derselben Nachricht
@@ -2692,7 +2723,7 @@ async function handleSend() {
                 aiResponse = '';
                 continue;
             }
-            const done = await processAnswer(aiResponse, (t) => live.update(withPrefix(cite(t))), {
+            const done = await processAnswer(aiResponse, (t) => { if (!holdForTool || TOOL_TAG_RE.test(aiResponse)) live.update(withPrefix(cite(t))); }, {
                 ...extra,
                 temp: !!sessionAtSend.temp,
                 askConfirm: (o) => requestInlinePermission({ ...o, hostEl: live.view?.()?.permSlot })
@@ -2789,6 +2820,9 @@ async function handleSend() {
                 if (round < 4 && !done.text.trim()) {
                     if (/<mcp_call\b/i.test(aiResponse)) {
                         context.push({ role: 'assistant', content: aiResponse.trim() });
+                        // Der Text vor dem kaputten Aufruf war schon zu sehen -> stehen lassen statt verschwinden
+                        const preCall = hidePartialTag(hideImageTags(aiResponse)).trim();
+                        if (preCall) { shownPrefix = withPrefix(cite(preCall)); live.update(shownPrefix); }
                         context.push({ role: 'user', content: 'Dein letzter <mcp_call>-Aufruf war unvollständig oder ungültig. Schreibe am Ende deiner Antwort exakt: <mcp_call server="Servername" tool="werkzeugname">{"feld":"wert"}</mcp_call>' });
                         aiResponse = '';
                         continue;
@@ -2799,34 +2833,34 @@ async function handleSend() {
                         continue;
                     }
                 }
-                if (!verifiedOnce && round < 5 && done.text.trim() && needsAutoSelfCheck(text, done.text, aiPrefs)) {
+                // Selbstprüfung: Die Sandbox rechnet Zahlen und JS-Code in Millisekunden nach. Nur wenn sie wirklich einen
+                // Fehler findet, schreibt das Modell eine korrigierte Fassung. Früher lief nach JEDER Mathe-/Code-Antwort ein
+                // kompletter zweiter Modell-Aufruf – das waren die ~10 Sekunden, bis eine fertige Antwort „fertig“ war.
+                const verifyInput = (!verifiedOnce && round < 5 && done.text.trim() && needsAutoSelfCheck(text, done.text, aiPrefs)) ? extractMathAndCodeForVerify(done.text) : null;
+                if (verifyInput && (verifyInput.equations.length || verifyInput.codeBlocks.length)) {
                     verifiedOnce = true;
                     live.think({ h: 'Prüfe Rechnung & Code …', v: 'Rechne Zahlen & Code in der Sandbox nach' });
                     try {
-                        const extracted = extractMathAndCodeForVerify(done.text);
-                        let sandboxReport = null;
-                        if (extracted.equations.length || extracted.codeBlocks.length) {
-                            sandboxReport = await apiJson('/sandbox/verify', {
-                                method: 'POST',
-                                body: JSON.stringify(extracted)
-                            }).catch(() => null);
+                        const sandboxReport = await Promise.race([
+                            apiJson('/sandbox/verify', { method: 'POST', body: JSON.stringify(verifyInput) }).catch(() => null),
+                            new Promise(r => setTimeout(() => r(null), 4000))
+                        ]);
+                        if (!sandboxReport?.discrepancies?.length) {
+                            // nichts zu korrigieren -> sofort fertig
+                            live.think({ h: sandboxReport ? 'Rechnung & Code geprüft' : 'Prüfung übersprungen', v: sandboxReport ? 'Alles stimmt' : 'Sandbox gerade nicht erreichbar' });
+                        } else {
+                            live.think({ h: 'Fehler gefunden – wird korrigiert …', v: sandboxReport.discrepancies.slice(0, 2).join(' · ').slice(0, 200) });
+                            const checkPrompt = buildSelfCheckPrompt({ userText: text, draftText: done.text, sandboxReport });
+                            const checkOut = await generateAiResponse([
+                                ...context,
+                                { role: 'assistant', content: done.text },
+                                { role: 'user', content: checkPrompt }
+                            ], effectiveTier).catch(() => '[VERIFIED_OK]');
+                            const trimmedCheck = String(checkOut || '').trim();
+                            const fixed = trimmedCheck && !/\[VERIFIED_OK\]/i.test(trimmedCheck) && trimmedCheck.length >= 30;
+                            if (fixed) { done.text = hideImageTags(trimmedCheck); live.update(withPrefix(cite(done.text))); }
+                            live.think({ h: fixed ? 'Rechnung & Code korrigiert' : 'Rechnung & Code geprüft', v: fixed ? 'Abweichung erkannt und korrigiert' : 'Prüfung abgeschlossen' });
                         }
-                        const checkPrompt = buildSelfCheckPrompt({ userText: text, draftText: done.text, sandboxReport });
-                        const checkOut = await generateAiResponse([
-                            ...context,
-                            { role: 'assistant', content: done.text },
-                            { role: 'user', content: checkPrompt }
-                        ], effectiveTier).catch(() => '[VERIFIED_OK]');
-                        const trimmedCheck = String(checkOut || '').trim();
-                        if (trimmedCheck && !/\[VERIFIED_OK\]/i.test(trimmedCheck) && trimmedCheck.length >= 30) {
-                            done.text = hideImageTags(trimmedCheck);
-                            live.update(withPrefix(cite(done.text)));
-                        }
-                        const hasSandbox = !!(sandboxReport && (sandboxReport.mathResults?.length || sandboxReport.codeResults?.length));
-                        live.think({
-                            h: hasSandbox ? 'Rechnung & Code geprüft' : 'Logik selbst geprüft',
-                            v: sandboxReport?.discrepancies?.length ? 'Abweichung erkannt und korrigiert' : 'Prüfung abgeschlossen'
-                        });
                     } catch (_) { /* Fallback: ursprüngliche Antwort behalten */ }
                 }
                 if (fakeLeft) {
