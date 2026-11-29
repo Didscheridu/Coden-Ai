@@ -3,6 +3,7 @@
 import { h, icon } from './apps/dom.js';
 import { toast } from './toast.js';
 import { MCP, connectItem, connectionOf, resultText } from './mcp.js';
+import { GDrive, createGoogleSignInButton } from './gdrive.js';
 
 const CAT = () => window.CodenMcpCatalog;
 const CC = () => window.CodenConnectorCards;
@@ -91,29 +92,34 @@ function buildSuggestCardEl(d) {
             return;
         }
 
-        const connectBtn = h('button', {
-            type: 'button',
-            class: 'cc-btn primary',
-            onclick: async (e) => {
-                const b = e.currentTarget;
-                b.disabled = true;
-                const prev = [...b.childNodes];
-                b.replaceChildren(icon('progress_activity', 'cn-spin'), h('span', { text: 'Verbinde …' }));
-                try {
-                    const res = await connectItem(item);
-                    if (res) {
-                        renderActions();
-                        return;
-                    }
-                } catch (err) {
-                    toast(err?.message || 'Verbindung fehlgeschlagen', { type: 'error' });
+        const isGdrive = item.native === 'gdrive' || item.id === 'google-drive';
+        const onConnectClick = async (e) => {
+            const b = e.currentTarget;
+            b.disabled = true;
+            const prev = [...b.childNodes];
+            if (!isGdrive) b.replaceChildren(icon('progress_activity', 'cn-spin'), h('span', { text: 'Verbinde …' }));
+            try {
+                const res = await connectItem(item);
+                if (res) {
+                    renderActions();
+                    return;
                 }
-                if (b.isConnected) {
-                    b.disabled = false;
-                    b.replaceChildren(...prev);
-                }
+            } catch (err) {
+                toast(err?.message || 'Verbindung fehlgeschlagen', { type: 'error' });
             }
-        }, icon('link'), h('span', { text: `${item.name} verbinden` }));
+            if (b.isConnected) {
+                b.disabled = false;
+                if (!isGdrive) b.replaceChildren(...prev);
+            }
+        };
+
+        const connectBtn = isGdrive
+            ? createGoogleSignInButton('Mit Google Drive verbinden', onConnectClick)
+            : h('button', {
+                type: 'button',
+                class: 'cc-btn primary',
+                onclick: onConnectClick
+            }, icon(item.auth === 'none' ? 'bolt' : 'link'), h('span', { text: item.auth === 'none' ? `${item.name} ohne Anmeldung verbinden` : `${item.name} verbinden` }));
 
         const libBtn = h('button', {
             type: 'button',
@@ -741,6 +747,215 @@ export function requestGithubPushPermission({ hostEl, server, toolName, args, pr
     });
 }
 
+// ---------- 7b. Google Drive Spezial-Karte (Explorer, Live-Suche & Inline-Vorschau) ----------
+function gdriveFileMeta(mimeType) {
+    const m = String(mimeType || '').toLowerCase();
+    if (m === 'application/vnd.google-apps.folder') return { icon: 'folder', cls: 'cc-gd-ic-folder', label: 'Ordner' };
+    if (m === 'application/vnd.google-apps.document') return { icon: 'description', cls: 'cc-gd-ic-doc', label: 'Google Doc' };
+    if (m === 'application/vnd.google-apps.spreadsheet') return { icon: 'table_chart', cls: 'cc-gd-ic-sheet', label: 'Google Tabelle' };
+    if (m === 'application/vnd.google-apps.presentation') return { icon: 'slideshow', cls: 'cc-gd-ic-slide', label: 'Präsentation' };
+    if (m.includes('pdf')) return { icon: 'picture_as_pdf', cls: 'cc-gd-ic-pdf', label: 'PDF' };
+    if (m.startsWith('image/')) return { icon: 'image', cls: 'cc-gd-ic-img', label: 'Bild' };
+    if (m.startsWith('text/') || /json|javascript|markdown|csv/.test(m)) return { icon: 'article', cls: 'cc-gd-ic-text', label: 'Text' };
+    return { icon: 'draft', cls: 'cc-gd-ic-other', label: 'Datei' };
+}
+
+function fmtShortDate(iso) {
+    if (!iso) return '';
+    try {
+        const dt = new Date(iso);
+        if (Number.isNaN(dt.getTime())) return '';
+        return new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'short', year: 'numeric' }).format(dt);
+    } catch (_) { return ''; }
+}
+
+function buildGdriveCardEl(d) {
+    const card = h('div', { class: 'cc-card cc-gdrive' });
+    let mode = d.mode || (d.file ? 'file' : 'list');
+    let curItems = Array.isArray(d.items) ? d.items : [];
+    let curFile = d.file || null;
+    let curAction = d.action || '';
+    let curQuery = d.query || '';
+    let prevList = curItems.length ? { items: curItems, query: curQuery } : null;
+    let loading = false;
+    let errText = '';
+    let needsReauth = false;
+
+    const headSub = h('small');
+    const bodySlot = h('div', { class: 'cc-gd-body' });
+
+    const searchIn = h('input', {
+        type: 'search',
+        class: 'cc-gd-search-in',
+        value: curQuery,
+        placeholder: 'In Google Drive suchen …',
+        'aria-label': 'In Google Drive suchen'
+    });
+
+    const runDrive = async (toolName, args, saveHistory = false) => {
+        if (saveHistory && mode === 'list') prevList = { items: curItems, query: curQuery };
+        loading = true; errText = ''; needsReauth = false; draw();
+        try {
+            const res = await GDrive.callTool(toolName, args);
+            const built = CC()?.buildCardFromToolResult?.({
+                server: GDrive.asServer() || { name: 'Google Drive' },
+                specialKind: 'gdrive',
+                tool: toolName,
+                args,
+                result: res,
+                resultText: resultText(res)
+            });
+            if (built?.k === 'gdrive-files') {
+                mode = built.mode || 'list';
+                curItems = built.items || [];
+                curFile = built.file || null;
+                curAction = built.action || '';
+                if (toolName === 'drive_search_files') curQuery = args.query || '';
+                else if (toolName === 'drive_list_files') curQuery = '';
+            }
+        } catch (e) {
+            errText = e?.message || 'Google Drive konnte nicht geladen werden.';
+            needsReauth = e?.code === 'NEEDS_REAUTH';
+        } finally {
+            loading = false; draw();
+        }
+    };
+
+    const searchForm = h('form', {
+        class: 'cc-gd-search',
+        onsubmit: (e) => {
+            e.preventDefault();
+            const q = searchIn.value.trim();
+            if (q) runDrive('drive_search_files', { query: q, pageSize: 20 });
+            else runDrive('drive_list_files', { pageSize: 20 });
+        }
+    },
+        icon('search', 'cc-gd-search-ic'),
+        searchIn,
+        h('button', { type: 'submit', class: 'cc-btn ghost sm', text: 'Suchen' })
+    );
+
+    const draw = () => {
+        if (mode === 'action' && curFile) {
+            const actionText = curAction === 'created' ? 'In Google Drive erstellt' : curAction === 'updated' ? 'In Google Drive aktualisiert' : 'In den Papierkorb verschoben';
+            headSub.textContent = `Google Drive · ${actionText}`;
+        } else if (mode === 'file' && curFile) {
+            const info = gdriveFileMeta(curFile.mimeType);
+            headSub.textContent = [info.label, curFile.size ? fmtBytes(curFile.size) : '', fmtShortDate(curFile.modifiedTime)].filter(Boolean).join(' · ');
+        } else {
+            headSub.textContent = [curQuery ? `Suche „${curQuery}“` : 'Meine Ablage', `${curItems.length} ${curItems.length === 1 ? 'Eintrag' : 'Einträge'}`].join(' · ');
+        }
+
+        if (loading) {
+            bodySlot.replaceChildren(h('div', { class: 'cc-loading' }, icon('progress_activity', 'cn-spin'), h('span', { text: 'Lade aus Google Drive …' })));
+            return;
+        }
+        if (errText) {
+            bodySlot.replaceChildren(
+                h('div', { class: 'cc-error' }, icon('error'), h('span', { text: errText })),
+                needsReauth ? h('div', { class: 'cc-actions' }, createGoogleSignInButton('Mit Google anmelden', async () => {
+                    try {
+                        await GDrive.connect();
+                        runDrive(curQuery ? 'drive_search_files' : 'drive_list_files', curQuery ? { query: curQuery } : { pageSize: 20 });
+                    } catch (e) {
+                        if (!/geschlossen|abgebrochen/i.test(e?.message || '')) toast(e.message, { type: 'error' });
+                    }
+                })) : null
+            );
+            return;
+        }
+        if (mode === 'action' && curFile) {
+            const label = curAction === 'created' ? 'Datei erstellt' : curAction === 'updated' ? 'Datei aktualisiert' : 'In den Papierkorb verschoben';
+            bodySlot.replaceChildren(
+                h('div', { class: 'cc-commit-ok' }, icon(curAction === 'deleted' ? 'delete' : 'check_circle'), h('span', { text: `${label}: ${curFile.name}` })),
+                curFile.webViewLink && curAction !== 'deleted' ? h('div', { class: 'cc-actions' },
+                    h('a', { class: 'cc-btn primary sm', href: curFile.webViewLink, target: '_blank', rel: 'noopener noreferrer' }, icon('open_in_new'), h('span', { text: 'In Google Drive öffnen' }))
+                ) : null
+            );
+            return;
+        }
+        if (mode === 'file' && curFile) {
+            const backBtn = prevList ? h('button', {
+                type: 'button',
+                class: 'cc-btn ghost sm',
+                onclick: () => { mode = 'list'; curItems = prevList.items; curQuery = prevList.query; curFile = null; draw(); }
+            }, icon('arrow_back'), h('span', { text: 'Zurück' })) : null;
+            const copyBtn = curFile.content ? h('button', {
+                type: 'button',
+                class: 'cc-btn ghost sm',
+                onclick: async () => { try { await navigator.clipboard.writeText(curFile.content); toast('Text kopiert', { type: 'ok' }); } catch (_) {} }
+            }, icon('content_copy'), h('span', { text: 'Kopieren' })) : null;
+            const openBtn = curFile.webViewLink ? h('a', {
+                class: 'cc-btn ghost sm',
+                href: curFile.webViewLink,
+                target: '_blank',
+                rel: 'noopener noreferrer'
+            }, icon('open_in_new'), h('span', { text: 'In Drive' })) : null;
+
+            bodySlot.replaceChildren(
+                h('div', { class: 'cc-gh-filebar' },
+                    backBtn,
+                    h('span', { class: 'cc-row-title', text: curFile.name }),
+                    h('div', { class: 'cc-spacer' }),
+                    copyBtn,
+                    openBtn
+                ),
+                curFile.isBinary
+                    ? h('p', { class: 'cc-empty', text: curFile.note || 'Diese Datei ist eine Binärdatei. Öffne sie direkt in Google Drive.' })
+                    : h('pre', { class: 'cc-code' }, h('code', { text: curFile.content || '(Leere Datei)' }))
+            );
+            return;
+        }
+        if (!curItems.length) {
+            bodySlot.replaceChildren(h('p', { class: 'cc-empty', text: curQuery ? `Keine Google-Drive-Dateien für „${curQuery}“ gefunden.` : 'Keine Dateien in dieser Ansicht.' }));
+            return;
+        }
+
+        const list = h('div', { class: 'cc-list' }, ...curItems.map(it => {
+            const info = gdriveFileMeta(it.mimeType);
+            const isFolder = it.mimeType === 'application/vnd.google-apps.folder';
+            const meta = [info.label, it.size ? fmtBytes(it.size) : '', fmtShortDate(it.modifiedTime), it.owner].filter(Boolean).join(' · ');
+            return h('div', { class: 'cc-row cc-gd-row' },
+                h('button', {
+                    type: 'button',
+                    class: 'cc-gd-item-btn',
+                    onclick: () => isFolder
+                        ? runDrive('drive_list_files', { folderId: it.id, pageSize: 25 }, true)
+                        : runDrive('drive_read_file', { fileId: it.id }, true)
+                },
+                    icon(info.icon, `cc-gd-ic ${info.cls}`),
+                    h('div', { class: 'cc-row-main' },
+                        h('span', { class: 'cc-row-title', text: it.name }),
+                        h('small', { class: 'cc-row-meta', text: meta })
+                    )
+                ),
+                it.webViewLink ? h('a', {
+                    class: 'cc-ext-ic',
+                    href: it.webViewLink,
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                    title: 'In Google Drive öffnen',
+                    'aria-label': `${it.name} in Google Drive öffnen`
+                }, icon('arrow_outward')) : null
+            );
+        }));
+        bodySlot.replaceChildren(list);
+    };
+
+    const head = h('div', { class: 'cc-head' },
+        serviceLogo('drive.google.com', 'add_to_drive'),
+        h('div', { class: 'cc-head-meta' },
+            h('strong', { text: d.mode === 'file' && d.file?.name ? d.file.name : (d.source || 'Google Drive') }),
+            headSub
+        ),
+        h('a', { class: 'cc-btn ghost sm', href: 'https://drive.google.com', target: '_blank', rel: 'noopener noreferrer' }, icon('open_in_new'), h('span', { text: 'Drive' }))
+    );
+
+    card.append(head, mode === 'list' ? searchForm : null, bodySlot);
+    draw();
+    return card;
+}
+
 // ---------- 8. Widget-Dispatcher (<connectorcard>) ----------
 export function buildConnectorCard(w) {
     const d = CC()?.parseCard?.(w.body);
@@ -751,6 +966,7 @@ export function buildConnectorCard(w) {
         case 'github-files': return buildGithubFilesCard(d);
         case 'github-issues': return buildGithubIssuesCard(d);
         case 'github-commit': return buildGithubCommitCard(d);
+        case 'gdrive-files': return buildGdriveCardEl(d);
         case 'tasks-list': return buildTasksCardEl(d);
         case 'calendar-events': return buildCalendarCardEl(d);
         case 'design-showcase': return buildDesignCardEl(d);

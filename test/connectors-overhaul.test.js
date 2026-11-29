@@ -232,8 +232,57 @@ async function run() {
 
   const connCss = read('css/connectors.css');
   assert.ok(connCss.includes('details.tool-group') && connCss.includes('.cc-logo.has-svg'), 'css/connectors.css muss rahmenlose .tool-group und .has-svg Logo-Styles enthalten');
+  assert.ok(connCss.includes('.gsi-material-button') && connCss.includes('.cn-tile-foot') && connCss.includes('.cc-gd-search'), 'css/connectors.css muss Google-Sign-In-Button, neues Karten-Layout und Drive-Styles enthalten');
 
-  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, alle Spezial-Karten, Logos & Tool-Group geprüft)`);
+  // 8. Google Drive Integration & Ohne-Anmeldung-Konnektoren
+  const gdriveItem = catalog.byId('google-drive');
+  assert.ok(gdriveItem, 'google-drive muss im Katalog existieren');
+  assert.strictEqual(gdriveItem.native, 'gdrive', 'google-drive muss nativer Connector sein');
+  assert.strictEqual(catalog.specialKindOf(gdriveItem), 'gdrive', 'google-drive braucht specialKind gdrive');
+  assert.ok(cards.brandSvg('drive.google.com')?.includes('#00AC47'), 'Google Drive braucht 4-farbiges Drive-SVG');
+
+  const noLoginCount = catalog.LIBRARY.filter(x => x.auth === 'none').length;
+  assert.ok(noLoginCount >= 20, `Erwartet >= 20 Konnektoren ohne Anmeldung, gefunden: ${noLoginCount}`);
+
+  const gdriveListCard = cards.buildCardFromToolResult({
+    server: { name: 'Google Drive', catalogId: 'google-drive' },
+    catalogItem: gdriveItem,
+    specialKind: 'gdrive',
+    tool: 'drive_list_files',
+    args: {},
+    resultText: JSON.stringify({
+      files: [
+        { id: 'f1', name: 'Biologie Referat', mimeType: 'application/vnd.google-apps.document', modifiedTime: '2026-11-28T12:00:00Z', webViewLink: 'https://docs.google.com/document/d/f1' },
+        { id: 'f2', name: 'Schule', mimeType: 'application/vnd.google-apps.folder' }
+      ]
+    })
+  });
+  assert.strictEqual(gdriveListCard?.k, 'gdrive-files');
+  assert.strictEqual(gdriveListCard.mode, 'list');
+  assert.strictEqual(gdriveListCard.items.length, 2);
+
+  const gdriveReadCard = cards.buildCardFromToolResult({
+    server: { name: 'Google Drive', catalogId: 'google-drive' },
+    catalogItem: gdriveItem,
+    specialKind: 'gdrive',
+    tool: 'drive_read_file',
+    args: { fileId: 'f1' },
+    resultText: JSON.stringify({
+      file: { id: 'f1', name: 'Biologie Referat', mimeType: 'application/vnd.google-apps.document', content: 'Photosynthese Erklärung' }
+    })
+  });
+  assert.strictEqual(gdriveReadCard?.k, 'gdrive-files');
+  assert.strictEqual(gdriveReadCard.mode, 'file');
+  assert.strictEqual(gdriveReadCard.file.name, 'Biologie Referat');
+
+  const gdriveJs = read('js/gdrive.js');
+  const authJs = read('js/auth.js');
+  assert.ok(authJs.includes('https://www.googleapis.com/auth/drive.readonly') && authJs.includes('https://www.googleapis.com/auth/drive.file'), 'js/auth.js muss Drive-Scopes anfordern');
+  assert.ok(!/localStorage\.setItem\([^)]*AccessToken|sessionStorage\.setItem\([^)]*AccessToken/i.test(gdriveJs), 'Access-Token darf niemals in localStorage/sessionStorage gespeichert werden');
+  assert.ok(gdriveJs.includes('confirmDriveMutation(') && gdriveJs.includes('gsi-material-button'), 'js/gdrive.js muss Bestätigungsdialog vor Mutationen und offiziellen Google-Button enthalten');
+  assert.ok(mcpJs.includes('tryConnectWithoutLogin') && mcpJs.includes('Ohne Anmeldung testen'), 'js/mcp.js muss Verbinden ohne Anmeldung unterstützen');
+
+  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, ${noLoginCount} ohne Anmeldung, Google Drive, Spezial-Karten & Tool-Group geprüft)`);
 }
 
 run().catch((e) => {

@@ -16,14 +16,18 @@ const useNeon = () => !memoryMode && neon.isConfigured();
 const mem = new Map(); // path -> { data: Object, updateTime: string }
 let seqCounter = 0;
 
+const DEFAULT_PROJECT_ID = 'coden-4561f';
+const DEFAULT_DATABASE_ID = 'ai-studio-codenai-d5a99dca-ece7-4952-8ea8-5b8fbe3f45e1';
+
 function getConfig() {
   if (cachedConfig) return cachedConfig;
   let fileCfg = {};
   try {
     fileCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'firebase-applet-config.json'), 'utf8'));
   } catch (_) { /* Fallback über Umgebungsvariablen */ }
-  const projectId = process.env.FIREBASE_PROJECT_ID || fileCfg.projectId || 'coden-4561f';
-  const databaseId = process.env.FIREBASE_DATABASE_ID || fileCfg.firestoreDatabaseId || '(default)';
+  const hasFirestoreCfg = Boolean(fileCfg && (fileCfg.firestoreDatabaseId || fileCfg.projectId === DEFAULT_PROJECT_ID));
+  const projectId = process.env.FIREBASE_PROJECT_ID || (hasFirestoreCfg && fileCfg.projectId) || DEFAULT_PROJECT_ID;
+  const databaseId = process.env.FIREBASE_DATABASE_ID || (hasFirestoreCfg && fileCfg.firestoreDatabaseId) || DEFAULT_DATABASE_ID;
   cachedConfig = { projectId, databaseId };
   return cachedConfig;
 }

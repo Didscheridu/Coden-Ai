@@ -12,7 +12,7 @@ import {
   deleteUser,
   onAuthStateChanged as fbOnAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { fbAuth } from "./firebase.js";
+import { fbAuth, getDriveAuth } from "./firebase.js";
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -102,7 +102,13 @@ export const registerWithEmail = async (email, password) => {
   } catch (e) { throw friendly(e); }
 };
 
-export const logoutUser = async () => { await signOut(fbAuth); };
+export const logoutUser = async () => {
+  const driveAuth = getDriveAuth();
+  await signOut(fbAuth);
+  if (driveAuth && driveAuth !== fbAuth) {
+    try { await signOut(driveAuth); } catch (_) {}
+  }
+};
 
 export async function initGoogleLogin(onError) {
   const btn = document.getElementById('btn-google-login');
@@ -135,6 +141,72 @@ export async function connectGithub() {
   const cred = GithubAuthProvider.credentialFromResult(result);
   if (!cred?.accessToken) throw new Error('GitHub hat keinen Zugriff geliefert.');
   return { token: cred.accessToken };
+}
+
+export const GDRIVE_SCOPES = [
+  'https://www.googleapis.com/auth/drive.readonly',
+  'https://www.googleapis.com/auth/drive.file'
+];
+
+export async function requestGoogleDriveAccess() {
+  const provider = new GoogleAuthProvider();
+  for (const scope of GDRIVE_SCOPES) provider.addScope(scope);
+  provider.setCustomParameters({
+    prompt: 'consent',
+    include_granted_scopes: 'true'
+  });
+
+  const driveAuth = getDriveAuth();
+  let result = null;
+  try {
+    if (driveAuth !== fbAuth) {
+      result = await signInWithPopup(driveAuth, provider);
+    } else {
+      const user = fbAuth.currentUser;
+      if (!user) {
+        result = await signInWithPopup(fbAuth, provider);
+      } else {
+        const hasGoogle = Array.isArray(user.providerData) && user.providerData.some(p => p.providerId === 'google.com');
+        if (hasGoogle) {
+          result = await reauthenticateWithPopup(user, provider);
+        } else {
+          try {
+            result = await linkWithPopup(user, provider);
+          } catch (linkErr) {
+            if (linkErr.code === 'auth/provider-already-linked') {
+              result = await reauthenticateWithPopup(user, provider);
+            } else if (linkErr.code === 'auth/credential-already-in-use' || linkErr.code === 'auth/email-already-in-use') {
+              const errCred = GoogleAuthProvider.credentialFromError(linkErr);
+              if (errCred?.accessToken) {
+                return {
+                  accessToken: errCred.accessToken,
+                  email: linkErr.customData?.email || user.email || '',
+                  displayName: user.displayName || ''
+                };
+              }
+              result = await signInWithPopup(fbAuth, provider);
+            } else {
+              throw linkErr;
+            }
+          }
+        }
+      }
+    }
+  } catch (e) {
+    throw friendly(e);
+  }
+
+  const cred = GoogleAuthProvider.credentialFromResult(result);
+  const accessToken = cred?.accessToken || '';
+  if (!accessToken) {
+    throw new Error('Google hat kein Zugriffstoken für Google Drive zurückgegeben. Bitte erlaube den Drive-Zugriff im Google-Fenster.');
+  }
+  const activeUser = result?.user || driveAuth.currentUser || fbAuth.currentUser;
+  return {
+    accessToken,
+    email: activeUser?.email || '',
+    displayName: activeUser?.displayName || ''
+  };
 }
 
 export async function deleteAccount() {

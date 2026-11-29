@@ -79,6 +79,7 @@ function cardsToText(text) {
         if (d.k === 'calendar-events') return `[${d.source || 'Kalender'}: ${(d.items || []).length} Termine]`;
         if (d.k === 'design-showcase') return `[${d.source || 'Design'}: ${d.title || (d.items || []).length + ' Elemente'}]`;
         if (d.k === 'payments-ledger') return `[${d.source || 'Zahlungen'}: ${(d.items || []).length} Einträge]`;
+        if (d.k === 'gdrive-files') return `[Google Drive: ${d.file?.name || ((d.items || []).length + ' Dateien')}]`;
         return `[Konnektor-Karte: ${d.title || d.source || ''}]`;
     });
 }
@@ -98,7 +99,7 @@ const VERB_MAP = [
 function humanToolLabel(toolName) {
     const raw = String(toolName || '').trim();
     if (!raw) return 'Werkzeug';
-    const clean = raw.replace(/^(github|gitlab|linear|jira|atlassian|todoist|asana|clickup|cal|calendly|figma|canva|stripe|paypal|square|mcp)[_.:-]+/i, '');
+    const clean = raw.replace(/^(github|gitlab|linear|jira|atlassian|todoist|asana|clickup|cal|calendly|figma|canva|stripe|paypal|square|drive|gdrive|mcp)[_.:-]+/i, '');
     const nice = clean.replace(/[_.-]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (!nice) return raw;
     return nice.charAt(0).toUpperCase() + nice.slice(1);
@@ -587,6 +588,77 @@ function buildPaymentsCard(rawData, server, catalogItem) {
     };
 }
 
+function buildGdriveCard(tool, args, rawData, server) {
+    if (!rawData || typeof rawData !== 'object') return null;
+    const a = args || {};
+    const tLow = String(tool || '').toLowerCase();
+
+    if (rawData.action && rawData.file) {
+        const f = rawData.file;
+        return {
+            k: 'gdrive-files',
+            source: server?.name || 'Google Drive',
+            mode: 'action',
+            action: String(rawData.action),
+            file: {
+                id: String(f.id || ''),
+                name: String(f.name || 'Datei'),
+                mimeType: String(f.mimeType || ''),
+                size: Number(f.size) || 0,
+                modifiedTime: String(f.modifiedTime || ''),
+                webViewLink: safeHttps(f.webViewLink)
+            },
+            items: []
+        };
+    }
+
+    const singleFile = rawData.file && typeof rawData.file === 'object'
+        ? rawData.file
+        : ((!Array.isArray(rawData) && rawData.id && (typeof rawData.content === 'string' || rawData.isBinary || /read_file/i.test(tLow))) ? rawData : null);
+    if (singleFile) {
+        return {
+            k: 'gdrive-files',
+            source: server?.name || 'Google Drive',
+            mode: 'file',
+            file: {
+                id: String(singleFile.id || ''),
+                name: String(singleFile.name || 'Datei'),
+                mimeType: String(singleFile.mimeType || ''),
+                size: Number(singleFile.size) || 0,
+                modifiedTime: String(singleFile.modifiedTime || ''),
+                webViewLink: safeHttps(singleFile.webViewLink),
+                content: typeof singleFile.content === 'string' ? singleFile.content.slice(0, 12000) : '',
+                truncated: Boolean(singleFile.truncated),
+                isBinary: Boolean(singleFile.isBinary),
+                note: String(singleFile.note || '')
+            },
+            items: []
+        };
+    }
+
+    const arr = Array.isArray(rawData) ? rawData : (Array.isArray(rawData.files) ? rawData.files : (Array.isArray(rawData.items) ? rawData.items : null));
+    if (Array.isArray(arr)) {
+        const mapped = arr.slice(0, 50).map(f => ({
+            id: String(f.id || ''),
+            name: String(f.name || 'Unbenannt'),
+            mimeType: String(f.mimeType || ''),
+            size: Number(f.size) || 0,
+            modifiedTime: String(f.modifiedTime || ''),
+            webViewLink: safeHttps(f.webViewLink),
+            owner: String(f.owner || '')
+        }));
+        return {
+            k: 'gdrive-files',
+            source: server?.name || 'Google Drive',
+            mode: 'list',
+            query: String(rawData.query || a.query || ''),
+            folderId: String(rawData.folderId || a.folderId || ''),
+            items: mapped
+        };
+    }
+    return null;
+}
+
 function buildCardFromToolResult({ server, catalogItem, specialKind, tool, args, result, resultText }) {
     if (result?.isError) return null;
     const kind = specialKind || catalogItem?.special || null;
@@ -594,6 +666,7 @@ function buildCardFromToolResult({ server, catalogItem, specialKind, tool, args,
     const rawData = result?.structured || safeJsonExtract(resultText);
     if (!rawData) return null;
     if (kind === 'github') return buildGithubCard(tool, args, rawData, server);
+    if (kind === 'gdrive') return buildGdriveCard(tool, args, rawData, server);
     if (kind === 'tasks') return buildTasksCard(rawData, server, catalogItem);
     if (kind === 'calendar') return buildCalendarCard(rawData, server, catalogItem);
     if (kind === 'design') return buildDesignCard(rawData, server, catalogItem);
@@ -633,6 +706,7 @@ const BRAND_SVGS = {
     discord: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#5865F2" d="M19.3 5.4A16.4 16.4 0 0 0 15.2 4l-.5 1a15.2 15.2 0 0 0-5.4 0L8.8 4a16.4 16.4 0 0 0-4.1 1.4C2.1 9.3 1.4 13.1 1.7 16.8a16.5 16.5 0 0 0 5 2.5l1.1-1.8c-.6-.2-1.2-.5-1.7-.9l.4-.3c3.3 1.5 6.9 1.5 10.2 0l.4.3c-.5.4-1.1.7-1.7.9l1.1 1.8a16.5 16.5 0 0 0 5-2.5c.4-4.3-.7-8.1-2.2-11.4ZM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>',
     spotify: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1DB954"/><path fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" d="M7.3 9.7c3.3-.9 6.9-.6 9.6.8M8 12.8c2.6-.7 5.5-.5 7.7.7M8.8 15.7c2-.5 4.2-.3 6 .5"/></svg>',
     gitlab: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FC6D26" d="m21.6 13.4-1-3.1-2-6.1a.5.5 0 0 0-.9 0l-2 6.1H8.3l-2-6.1a.5.5 0 0 0-.9 0l-2 6.1-1 3.1a1 1 0 0 0 .4 1.1L12 21l9.2-6.5a1 1 0 0 0 .4-1.1Z"/></svg>',
+    gdrive: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#0066DA" d="M4.6 19.3 7.8 14h13.4l-3.2 5.3H4.6Z"/><path fill="#00AC47" d="M8.8 4.7 2 16.5l2.6 2.8 6.8-11.8-2.6-2.8Z"/><path fill="#EA4335" d="M18 19.3 21.2 14h-6.4l3.2 5.3Z"/><path fill="#00832D" d="M4.6 19.3 7.8 14 5.2 11.2 2 16.5l2.6 2.8Z"/><path fill="#2684FC" d="M14.8 14H7.8l-3.2 5.3h13.4L14.8 14Z"/><path fill="#FFBA00" d="M15.2 4.7H8.8l6 10.4 3.2-5.3-2.8-5.1Z"/></svg>',
     google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.9-1.8-5.7-4.2H3v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.3 13.9A6 6 0 0 1 6 12c0-.7.1-1.3.3-1.9V7.5H3A10 10 0 0 0 2 12c0 1.6.4 3.1 1 4.5l3.3-2.6Z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.9 9.9 0 0 0 12 2 10 10 0 0 0 3 7.5l3.3 2.6C7.1 7.7 9.4 5.9 12 5.9Z"/></svg>'
 };
 
@@ -652,7 +726,8 @@ const BRAND_RULES = [
     [/discord\.(com|gg)|^discord$/i, 'discord'],
     [/spotify\.com|^spotify$/i, 'spotify'],
     [/gitlab\.com|^gitlab$/i, 'gitlab'],
-    [/(calendar|docs|drive|mail|sheets)\.google\.com|^google$/i, 'google']
+    [/drive\.google\.com|^google-?drive$|^gdrive$/i, 'gdrive'],
+    [/(calendar|docs|mail|sheets)\.google\.com|^google$/i, 'google']
 ];
 
 function brandSvg(domainOrId) {

@@ -13,20 +13,52 @@ const FALLBACK_CONFIG = {
   messagingSenderId: "291880469153"
 };
 
-async function loadFirebaseConfig() {
+async function loadAppletConfig() {
   try {
     const res = await fetch('/firebase-applet-config.json', { cache: 'no-store' });
     if (res.ok) {
       const cfg = await res.json();
-      if (cfg && cfg.projectId && cfg.apiKey) return { ...FALLBACK_CONFIG, ...cfg };
+      if (cfg && cfg.projectId && cfg.apiKey) return cfg;
     }
   } catch (_) {}
-  return FALLBACK_CONFIG;
+  return null;
 }
 
-export const firebaseConfig = await loadFirebaseConfig();
-export const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+const appletConfig = await loadAppletConfig();
+
+// Primäre Coden-App (Auth + Firestore): nur aus firebase-applet-config.json übernehmen,
+// wenn dort auch wirklich eine Firestore-Datenbank konfiguriert ist (oder es dasselbe Projekt ist).
+// Andernfalls (z. B. reines Workspace/Drive-OAuth-Projekt ohne Firestore) bleibt das
+// konfigurierte Coden-Firestore-Projekt aktiv, während Google Drive eine separate OAuth-App nutzt.
+const useAppletForPrimary = Boolean(
+  appletConfig &&
+  (appletConfig.firestoreDatabaseId || appletConfig.projectId === FALLBACK_CONFIG.projectId)
+);
+
+export const firebaseConfig = useAppletForPrimary
+  ? { ...FALLBACK_CONFIG, ...appletConfig }
+  : FALLBACK_CONFIG;
+
+export const oauthFirebaseConfig = (appletConfig && appletConfig.oAuthClientId)
+  ? appletConfig
+  : firebaseConfig;
+
+export const app = getApps().find(a => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
 export const fbAuth = getAuth(app);
+
+let cachedDriveAuth = null;
+export function getDriveAuth() {
+  if (oauthFirebaseConfig.projectId === firebaseConfig.projectId) {
+    return fbAuth;
+  }
+  if (!cachedDriveAuth) {
+    const driveApp = getApps().find(a => a.name === 'coden-gdrive-oauth')
+      || initializeApp(oauthFirebaseConfig, 'coden-gdrive-oauth');
+    cachedDriveAuth = getAuth(driveApp);
+  }
+  return cachedDriveAuth;
+}
+
 function initDb() {
   try {
     return initializeFirestore(
