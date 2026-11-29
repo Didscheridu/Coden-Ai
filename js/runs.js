@@ -8,7 +8,7 @@ import { enablePush } from './push.js';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-// Liest einen SSE-Strom und ruft für jedes Ereignis onEvent auf
+// Liest einen SSE-Strom und ruft für jedes Ereignis onEvent auf. Gibt onEvent true zurück, ist der Strom zu Ende.
 async function readSse(res, onEvent) {
     const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
     for (;;) {
@@ -19,7 +19,7 @@ async function readSse(res, onEvent) {
             const line = buf.slice(0, i); buf = buf.slice(i + 2);
             if (!line.startsWith('data: ')) continue;
             let ev; try { ev = JSON.parse(line.slice(6)); } catch (_) { continue; }
-            onEvent(ev);
+            if (onEvent(ev) === true) { reader.cancel().catch(() => {}); return; }
         }
     }
 }
@@ -66,6 +66,7 @@ export async function runAiResponse(messages, tier, { ref, meta, onDelta, onMode
             else if (ev.t === 'k') onThink?.({ h: ev.h, v: ev.v });
             else if (ev.t === 'm') onModel?.(ev.model);
             else if (ev.t === 'x') onExtra?.(ev.x);
+            else if (ev.t === 'fin') { end = 'done'; return true; } // Text komplett – nicht auf das Speichern warten
             else if (ev.t === 'done') end = ev.status || 'done';
             else if (ev.t === 'e') fail = ev;
         });

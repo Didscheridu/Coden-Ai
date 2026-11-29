@@ -56,6 +56,7 @@ async function chatJob(run, state) {
   const meter = new Meter(user, tier);
   const legAc = new AbortController(); let legEnd = false;
   const timer = setTimeout(() => { if (run.text.trim() && leg < MAX_LEGS && !run.ephemeral) { legEnd = true; legAc.abort(); } }, LEG_MS());
+  let closing = null;
   const msgs = leg > 1 && run.text.trim()
     ? [...messages, { role: 'assistant', content: run.text.replace(/<think>[\s\S]*?<\/think>\s*/gi, '') }, { role: 'user', content: CONTINUE }]
     : messages;
@@ -72,10 +73,15 @@ async function chatJob(run, state) {
     } else if (e.limit) {
       run.delta(`${run.text.trim() ? '\n\n' : ''}⚠️ ${e.message}`);
     } else throw e;
-  } finally { clearTimeout(timer); await meter.close(); }
-  if (run.signal.aborted) return;
+  } finally { clearTimeout(timer); closing = meter.close(); closing.catch(() => {}); }
+  if (run.signal.aborted) { await closing; return; }
   await images(run, user, state.base);
-  if (run.subs.size === 0) await Push.notify(user.uid, { title: state.title ? `Coden ist fertig: ${state.title}` : 'Coden ist fertig', body: Push.preview(run.text), url: '/#/chat', tag: 'chat-' + run.ref });
+  // Text ist komplett: Zuschauer sofort „fertig“ melden. Verbrauch zählen und den Endstand speichern läuft danach
+  // weiter, ohne dass der Chat darauf wartet (vorher lagen da noch Datenbank-Schreibvorgänge dazwischen).
+  run.watched = run.subs.size > 0;
+  run.emit({ t: 'fin' });
+  await closing;
+  if (!run.watched) await Push.notify(user.uid, { title: state.title ? `Coden ist fertig: ${state.title}` : 'Coden ist fertig', body: Push.preview(run.text), url: '/#/chat', tag: 'chat-' + run.ref });
 }
 
 // Bilder aus der Antwort gleich auf dem Server erstellen.

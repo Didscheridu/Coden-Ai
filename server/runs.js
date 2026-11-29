@@ -139,11 +139,12 @@ function drive(run, job) {
     try {
       const r = await job(run);
       if (r && r.continued) { run.continued = true; if (run.status === 'running') await run.pause(); return; }
-      await run.finish(run.signal.aborted ? 'stopped' : 'done', null, { claimed: run.subs.size > 0 });
+      // watched: ein Gerät hat die Antwort live bis zum Ende gesehen (nach „fin“ darf es die Verbindung schon schließen)
+      await run.finish(run.signal.aborted ? 'stopped' : 'done', null, { claimed: !!run.watched || run.subs.size > 0 });
     } catch (e) {
       const stopped = run.signal.aborted;
       if (!stopped) console.warn(`[run ${run.id}]`, e.message);
-      await run.finish(stopped ? 'stopped' : 'error', stopped ? null : e.message, { claimed: run.subs.size > 0 }).catch(() => {});
+      await run.finish(stopped ? 'stopped' : 'error', stopped ? null : e.message, { claimed: !!run.watched || run.subs.size > 0 }).catch(() => {});
     }
   });
   waitUntil(done);
