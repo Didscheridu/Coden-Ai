@@ -488,9 +488,9 @@ api.get('/cron/tasks', needsDb, cronHandler); api.post('/cron/tasks', needsDb, c
 // Zweiter täglicher Vercel-Cron (Morgenbrief im Sommer und Winter vor 7 Uhr) – gleicher Ablauf
 api.get('/cron/morning', needsDb, cronHandler); api.post('/cron/morning', needsDb, cronHandler);
 api.use('/tasks', tasksRouter(requireAuth));
-// Aurelius' Morgenbrief und Coden ↔ Aurelius (eine KI fragt die andere)
+// Morgenbrief und „Apps nachsehen“ (Chat-Werkzeug <apps_info>)
 api.use('/brief', require('../server/brief').briefRouter(requireAuth));
-api.use('/sisters', require('../server/sisters').sistersRouter(requireAuth));
+api.use('/appinfo', require('../server/apps-info').appsInfoRouter(requireAuth));
 api.use('/apps', appsRouter(requireAuth));
 api.use('/artifacts', artifactsRouter(requireAuth));
 api.use('/public/artifacts', needsDb, publicArtifactsRouter());

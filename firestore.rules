@@ -278,7 +278,7 @@ service cloud.firestore {
         && (!('created_at' in data) || isIsoOrTs(data.created_at));
     }
 
-    // Aurelius' Morgenbrief: Einstellungen + letzter Lern-Studio-Schnappschuss (Dokument-Id = uid)
+    // Morgenbrief: Einstellungen + letzter Lern-Studio-Schnappschuss (Dokument-Id = uid)
     function isValidBriefSettings(data, uid) {
       return data.keys().hasAll(['uid', 'enabled', 'time', 'tz'])
         && data.keys().hasOnly(['uid', 'email', 'is_owner', 'enabled', 'time', 'tz', 'last_date', 'manual_day', 'manual_count', 'snapshot', 'snapshot_at', 'created_at', 'updated_at'])

@@ -1,5 +1,5 @@
 /* Spotify-Miniplayer (js/spotify-player.js) */
-.sp-mini { --sp-green: #1ED760; position: fixed; right: 20px; bottom: 132px; z-index: 2400; /* bleibt über allen Ansichten (Lernheft, Buddy, Arbeitsbereich), auch beim Wechsel Coden ↔ Aurelius */ font-family: var(--font-main); color: var(--text-primary); user-select: none; -webkit-user-select: none; touch-action: none; }
+.sp-mini { --sp-green: #1ED760; position: fixed; right: 20px; bottom: 132px; z-index: 2400; /* bleibt über allen Ansichten (Lernheft, Buddy, Arbeitsbereich), auch beim Wechsel zwischen Chats und Bereichen */ font-family: var(--font-main); color: var(--text-primary); user-select: none; -webkit-user-select: none; touch-action: none; }
 .sp-mini[hidden] { display: none !important; }
 .sp-mini.busy .sp-controls, .sp-mini.busy .sp-head .sp-btn { opacity: .7; }
 .sp-card { width: 320px; box-sizing: border-box; padding: 12px; border-radius: 18px; background: var(--bg-surface, #262629); border: 1px solid var(--border-color, rgba(255,255,255,.08)); box-shadow: var(--shadow-float, 0 12px 40px rgba(0,0,0,.35)); display: flex; flex-direction: column; gap: 8px; position: relative; touch-action: auto; }

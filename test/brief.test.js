@@ -1,11 +1,11 @@
-// Aurelius' Morgenbrief (shared/brief-core.js, server/brief.js) und Coden ↔ Aurelius (shared/sisters-core.js, server/sisters.js)
+// Morgenbrief (shared/brief-core.js, server/brief.js) und Apps nachsehen (shared/apps-info-core.js, server/apps-info.js)
 const { setup } = require('./helpers');
 (async () => {
   process.env.GROQ_API_KEY = 'test'; process.env.OPENROUTER_API_KEY = 'test'; delete process.env.GOOGLE_API_KEY;
   const B = require('../shared/brief-core');
-  const S = require('../shared/sisters-core');
+  const A = require('../shared/apps-info-core');
   const realFetch = global.fetch;
-  const seen = { planner: 0, workers: [], editor: [], coden: [], aurelius: [] };
+  const seen = { planner: 0, workers: [], editor: [], apps: [] };
   let plannerBroken = false;
   const json = (text) => new Response(JSON.stringify({ choices: [{ message: { content: text }, finish_reason: 'stop' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   global.fetch = async (url, o = {}) => {
@@ -14,8 +14,7 @@ const { setup } = require('./helpers');
     if (/Du bist der Planer/.test(sys)) { seen.planner++; await new Promise(r => setTimeout(r, 400)); return json(plannerBroken ? 'kein json' : '{"jobs":[{"kind":"hausaufgabe","title":"Deutsch: Sachtext M4","task":"Fasse den Sachtext M4 zusammen."},{"kind":"arbeit","title":"Mathe: Parabeln","task":"Lernzettel Parabeln."}]}'); }
     if (/Nacht-Team und arbeitest/.test(sys)) { seen.workers.push(usr); return json(/hausaufgabe/.test(sys) ? 'Hier ist deine Zusammenfassung.\n<handwriting title="M4" paper="liniert">\n# M4\nDiessira erzählt …\n</handwriting>' : 'Lernzettel …\n<quiz title="Parabeln">\n? Was ist ein Scheitel?\n+ Tiefster Punkt\n- Nullstelle\n</quiz>'); }
     if (/Du schreibst den Morgenbrief/.test(sys)) { seen.editor.push(usr); return json('# Guten Morgen, Anna\n\nEin ruhiger Start.\n\n## Heute Nacht erledigt\n- Deutsch\n\n## Dein Tag\n- Abgabe Deutsch\n\n{{ARBEITEN}}\n\n## Zum Schluss\nEins nach dem anderen.'); }
-    if (/Du bist Coden – KI für Code/.test(sys)) { seen.coden.push(usr); return json('Wetter-App: zuletzt geändert, index.html enthält den Titel „Wetter“.'); }
-    if (/Du bist Aurelius – Kaydens persönlicher Lern-Assistent/.test(sys)) { seen.aurelius.push(usr); return json('Die nächste Mathe-Arbeit ist am Freitag.'); }
+    if (/Du schaust für Coden in den Apps/.test(sys)) { seen.apps.push(usr); return json('Wetter-App: zuletzt geändert, index.html enthält den Titel „Wetter“.'); }
     return json('?');
   };
   const { call, chk, finish, token, db } = await setup();
@@ -46,25 +45,23 @@ const { setup } = require('./helpers');
   const fb = B.fallbackPlan(snap, '2026-11-29');
   chk('Rückfall-Plan: Hausaufgabe, Arbeit, Lerneinheit', fb.map(j => j.kind), ['hausaufgabe', 'arbeit', 'lernen']);
   chk('parsePlan: kaputt → null, unbekannte Art → lernen, max. 4', [B.parsePlan('nix'), B.parsePlan('{"jobs":[{"kind":"x","title":"A","task":"B"}]}')[0].kind, B.parsePlan(JSON.stringify({ jobs: Array(9).fill({ kind: 'lernen', title: 'a', task: 'b' }) })).length], [null, 'lernen', 4]);
-  const doc = B.assemble({ frame: '# Hallo\n\n{{ARBEITEN}}\n\n## Zum Schluss\nx', sections: [{ kind: 'hausaufgabe', title: 'Deutsch', text: 'Lösung' }, { kind: 'lernen', title: 'Leer', text: '' }], coden: 'Apps ok', today: '2026-11-29' });
-  chk('assemble: Arbeiten an der Stelle, leere weg, Coden-Abschnitt', [/## ✍️ Deutsch\n\nLösung/.test(doc), doc.includes('Leer'), doc.includes('## 💬 Aus Coden'), doc.indexOf('Aus Coden') < doc.indexOf('Zum Schluss')], [true, false, true, true]);
+  const doc = B.assemble({ frame: '# Hallo\n\n{{ARBEITEN}}\n\n## Zum Schluss\nx', sections: [{ kind: 'hausaufgabe', title: 'Deutsch', text: 'Lösung' }, { kind: 'lernen', title: 'Leer', text: '' }], apps: 'Apps ok', today: '2026-11-29' });
+  chk('assemble: Arbeiten an der Stelle, leere weg, Apps-Abschnitt', [/## ✍️ Deutsch\n\nLösung/.test(doc), doc.includes('Leer'), doc.includes('## 🧩 Deine Apps'), doc.indexOf('Deine Apps') < doc.indexOf('Zum Schluss')], [true, false, true, true]);
   chk('assemble: ohne Platzhalter vor „Zum Schluss“', B.assemble({ frame: '# Hi\n\n## Zum Schluss\nx', sections: [{ kind: 'arbeit', title: 'T', text: 'A' }] }).replace(/\s+/g, ' ').includes('## 🎯 T A --- ## Zum Schluss'), true);
 
   const SP = B.splitSections('# Guten Morgen\n\nHallo.\n\n## Heute Nacht erledigt\n- a\n\n## Dein Tag\n- b\n\n---\n\n## ✍️ Deutsch: M4\n\nText.\n<handwriting title="x">\n## bleibt drin\n</handwriting>\n\n## 🎯 Mathe\n\nLernzettel\n<quiz title="q">\n? a\n+ b\n</quiz>\n\n## 💬 Aus Coden\nok\n\n## Zum Schluss\nRuhe.');
-  chk('splitSections: Kopf, Arten, offen nur Überblick, Tags, ## im Block bleibt, Schlusswort', [SP.head, SP.sections.map(x => x.kind), SP.sections.map(x => x.open), SP.sections[2].tags, /## bleibt drin/.test(SP.sections[2].body), SP.sections[2].title, SP.sections[3].tags, SP.closing], ['# Guten Morgen\n\nHallo.', ['nacht', 'tag', 'hausaufgabe', 'arbeit', 'coden'], [true, true, false, false, false], ['Handschrift'], true, 'Deutsch: M4', ['Quiz'], 'Ruhe.']);
-  chk('Schwester: Frage lesen, sich selbst nicht fragen, halbe Tags verstecken', [S.requested('ok <ask_coden>Was steht in meiner Wetter-App?</ask_coden>', 'aurelius'), S.requested('<ask_aurelius>x y z</ask_aurelius>', 'aurelius'), S.strip('Moment <ask_coden>Was'), S.strip('Text <ask_cod')], [{ to: 'coden', question: 'Was steht in meiner Wetter-App?' }, null, 'Moment ', 'Text ']);
-  chk('Schwester: Prompt je Marke', [/<ask_coden>/.test(S.prompt('aurelius')), /<ask_aurelius>/.test(S.prompt('coden'))], [true, true]);
+  chk('splitSections: Kopf, Arten, offen nur Überblick, Tags, ## im Block bleibt, Schlusswort', [SP.head, SP.sections.map(x => x.kind), SP.sections.map(x => x.open), SP.sections[2].tags, /## bleibt drin/.test(SP.sections[2].body), SP.sections[2].title, SP.sections[3].tags, SP.closing], ['# Guten Morgen\n\nHallo.', ['nacht', 'tag', 'hausaufgabe', 'arbeit', 'apps'], [true, true, false, false, false], ['Handschrift'], true, 'Deutsch: M4', ['Quiz'], 'Ruhe.']);
+  chk('Apps nachsehen: Frage lesen, zu kurz → null, halbe Tags verstecken', [A.requested('ok <apps_info>Was steht in meiner Wetter-App?</apps_info>'), A.requested('<apps_info>ab</apps_info>'), A.strip('Moment <apps_info>Was'), A.strip('Text <apps_in')], [{ question: 'Was steht in meiner Wetter-App?' }, null, 'Moment ', 'Text ']);
+  chk('Apps nachsehen: Prompt nennt das Werkzeug', /<apps_info>/.test(A.prompt()), true);
 
-  // ---------- Coden ↔ Aurelius über die API ----------
+  // ---------- Apps nachsehen über die API ----------
   await db.setDoc('apps/501', { id: 501, name: 'Wetter-App', kind: 'web', owner: 'uid-anna', memberUids: ['uid-anna'], version: 3, updated_at: new Date().toISOString(), files: { 'index.html': '<title>Wetter</title>', 'app.js': 'fetch(api)' } });
-  chk('Schwester: ohne Login 401', (await P('/sisters/ask', { to: 'coden', question: 'Hallo du' })).s, 401);
-  const a1 = await P('/sisters/ask', { to: 'coden', question: 'Was steht in meiner Wetter-App?' }, anna);
-  chk('Coden fragen: Antwort + Coden sieht App-Liste und Code der genannten App (nur ein Modellaufruf)', [a1.s, a1.j.answer.startsWith('Wetter-App'), /Wetter-App \(web, Version 3/.test(seen.coden[0]), /### index\.html\n<title>Wetter<\/title>/.test(seen.coden[0]), seen.coden.length], [200, true, true, true, 1]);
-  const bq = await P('/sisters/ask', { to: 'coden', question: 'Was steht in meiner Wetter-App?' }, ben);
-  chk('Coden fragen: Ben sieht Annas Apps nie', [bq.s, /keine Apps/.test(seen.coden[1] || ''), /Version 3|<title>/.test(seen.coden[1] || '')], [200, true, false]);
-  const a2 = await P('/sisters/ask', { to: 'aurelius', question: 'Wann ist die Mathe-Arbeit?', context: lage }, anna);
-  chk('Aurelius fragen: bekommt den Lern-Studio-Stand', [a2.j.answer, /Parabeln/.test(seen.aurelius[0])], ['Die nächste Mathe-Arbeit ist am Freitag.', true]);
-  chk('Schwester: falsches Ziel / zu kurze Frage → 400', [(await P('/sisters/ask', { to: 'x', question: 'Hallo du' }, anna)).s, (await P('/sisters/ask', { to: 'coden', question: 'a' }, anna)).s], [400, 400]);
+  chk('Apps nachsehen: ohne Login 401', (await P('/appinfo/ask', { question: 'Hallo du' })).s, 401);
+  const a1 = await P('/appinfo/ask', { question: 'Was steht in meiner Wetter-App?' }, anna);
+  chk('Apps nachsehen: Antwort + Helfer sieht App-Liste und Code der genannten App (nur ein Modellaufruf)', [a1.s, a1.j.answer.startsWith('Wetter-App'), /Wetter-App \(web, Version 3/.test(seen.apps[0]), /### index\.html\n<title>Wetter<\/title>/.test(seen.apps[0]), seen.apps.length], [200, true, true, true, 1]);
+  const bq = await P('/appinfo/ask', { question: 'Was steht in meiner Wetter-App?' }, ben);
+  chk('Apps nachsehen: Ben sieht Annas Apps nie', [bq.s, /keine Apps/.test(seen.apps[1] || ''), /Version 3|<title>/.test(seen.apps[1] || '')], [200, true, false]);
+  chk('Apps nachsehen: zu kurze Frage → 400', (await P('/appinfo/ask', { question: 'a' }, anna)).s, 400);
 
   // ---------- Morgenbrief über die API ----------
   chk('Brief: ohne Login 401', (await G('/brief')).s, 401);
@@ -76,8 +73,8 @@ const { setup } = require('./helpers');
   chk('Jetzt anfordern: 202 und läuft', [now1.s, now1.j.brief.status], [202, 'running']);
   chk('Jetzt anfordern: zweiter parallel → 409', (await P('/brief/now', { snapshot: snap }, anna)).s, 409);
   const done1 = await waitFor(async () => { const x = (await G('/brief/' + now1.j.id, anna)).j; return x.status !== 'running' ? x : null; });
-  chk('Brief fertig: Rahmen + Handschrift-Hausaufgabe + Quiz + Coden-Abschnitt', [done1?.status, /^# Guten Morgen, Anna/.test(done1?.text || ''), /<handwriting title="M4"/.test(done1?.text || ''), /<quiz title="Parabeln">/.test(done1?.text || ''), /## 💬 Aus Coden/.test(done1?.text || '')], ['done', true, true, true, true]);
-  chk('Brief: Schritte alle erledigt (Planer, 2 Agenten, Coden, Aurelius)', (done1?.steps || []).map(s => s.state), ['done', 'done', 'done', 'done', 'done']);
+  chk('Brief fertig: Rahmen + Handschrift-Hausaufgabe + Quiz + Apps-Abschnitt', [done1?.status, /^# Guten Morgen, Anna/.test(done1?.text || ''), /<handwriting title="M4"/.test(done1?.text || ''), /<quiz title="Parabeln">/.test(done1?.text || ''), /## 🧩 Deine Apps/.test(done1?.text || '')], ['done', true, true, true, true]);
+  chk('Brief: Schritte alle erledigt (Planer, 2 Agenten, Apps, Redakteur)', (done1?.steps || []).map(s => s.state), ['done', 'done', 'done', 'done', 'done']);
   chk('Brief: Agenten bekamen die Lage, der Redakteur die Liste', [/ÜBERFÄLLIG/.test(seen.workers[0]), /Deutsch: Sachtext M4 \(hausaufgabe\)/.test(seen.editor[0])], [true, true]);
   chk('Brief: Push „Dein Morgenbrief ist da“', pushes.length === 0 || /Morgenbrief ist da/.test(pushes[pushes.length - 1].title), true);
   const list1 = (await G('/brief', anna)).j;

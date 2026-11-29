@@ -300,12 +300,6 @@ function mergeOffline(localSessions, remote, st) {
   return out;
 }
 
-// Coden × Aurelius: Jede Marke hat eigene Chats. Aurelius-Chats erkennt man an der Id „au_…“
-// (so braucht es kein neues Feld in Firestore/Neon und die Zuordnung übersteht jede Synchronisierung).
-export const currentBrand = () => (globalThis.document?.documentElement?.dataset?.brand === 'aurelius' ? 'aurelius' : 'coden');
-export const brandOfSession = (s) => (/^au_/.test(String(s?.id || '')) ? 'aurelius' : 'coden');
-export const isMine = (s) => brandOfSession(s) === currentBrand();
-
 export const Storage = {
   getSessions: () => {
     const cachedUid = localStorage.getItem(LOCAL_UID_KEY);
@@ -336,7 +330,7 @@ export const Storage = {
   createNewSession: () => {
     const now = new Date().toISOString();
     return {
-      id: (currentBrand() === 'aurelius' ? 'au_' : '') + String(Date.now()),
+      id: String(Date.now()), // ältere Chats können noch „au_…“-Ids haben (aus der Aurelius-Zeit) – die bleiben ganz normal sichtbar
       title: 'Neuer Projekt-Chat',
       messages: [],
       createdAt: now,

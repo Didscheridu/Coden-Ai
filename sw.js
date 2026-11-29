@@ -1,10 +1,10 @@
-// Service Worker von Coden & Aurelius:
+// Service Worker von Coden:
 // 1) Offline-Cache für die App-Oberfläche (Schule / instabiles WLAN)
 // 2) Nutzer-getrennter Offline-Speicher für den Verlauf der letzten 5 Chats & alle Morgenbriefe
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v2';
+const SHELL_CACHE = 'coden-shell-v3'; // v3: Aurelius entfernt (alte Oberfläche aus dem Cache werfen)
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [
@@ -14,9 +14,7 @@ const SHELL_PRECACHE = [
   '/firebase-applet-config.json',
   '/shared/offline-core.js',
   '/shared/brief-core.js',
-  '/images/coden_logo.jpg',
-  '/images/aurelius-logo.svg',
-  '/images/aurelius-icon.svg'
+  '/images/coden_logo.jpg'
 ];
 
 const OC = self.CodenOffline;

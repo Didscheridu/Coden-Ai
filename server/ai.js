@@ -512,7 +512,7 @@ async function run(tier, messages, { isOwner = false, stream = false, onDelta = 
         const stripThink = (s) => String(s || '').replace(/<think>[\s\S]*?<\/think>\s*/gi, '').replace(/<think>[\s\S]*$/i, '');
         const lastUser = String([...messages].reverse().find(x => x.role === 'user')?.content || '');
         const isContTurn = /^(Deine letzte (Antwort|Ausgabe) wurde|Du hast bisher nur eine kurze Einleitung|Deine bisherigen Überlegungen wurden beendet)/i.test(lastUser.trim());
-        // noTeaser: kurze Antworten sind hier gewollt (z. B. Coden ↔ Aurelius), also nie „weiterschreiben“ erzwingen
+        // noTeaser: kurze Antworten sind hier gewollt (z. B. Apps nachsehen, Morgenbrief), also nie „weiterschreiben“ erzwingen
         const wantsBuild = !noTeaser && !isContTurn && /\b(bau|baue|erstell|programmier|spiel|app|webseite|html|code|skript|rechner|tool|diagramm|präsentation)\b/i.test(lastUser);
         const cutReason = (s, allowTeaser = false) => {
           const t = stripThink(s).trim();
