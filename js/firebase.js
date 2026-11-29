@@ -143,10 +143,11 @@ export async function ensureDbConnection({ onAttempt, maxFreshMs = 5 * 60_000, m
     const startedAt = Date.now();
     for (;;) {
       attempt += 1;
-      onAttempt?.({ attempt, elapsedMs: Date.now() - startedAt, online: navigator.onLine !== false });
-      const ok = await testConnection();
+      const isOnline = navigator.onLine !== false;
+      onAttempt?.({ attempt, elapsedMs: Date.now() - startedAt, online: isOnline });
+      const ok = await testConnection({ timeoutMs: isOnline ? 8000 : 1500 });
       if (ok) return true;
-      if (dbState.reason === 'quota' || dbState.reason === 'denied') return false;
+      if (!isOnline || dbState.reason === 'quota' || dbState.reason === 'denied') return false;
       if (attempt >= maxAttempts || Date.now() - startedAt >= maxWaitMs) return false;
       const delay = Math.min(4000, 600 + attempt * 500);
       await new Promise((resolve) => {

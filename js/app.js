@@ -66,6 +66,9 @@ import {
     extractPdfTextPages, chunkDocumentPages, chunkLongText,
     retrieveDocumentChunks, parseDocReadRequests, fulfillDocReads
 } from './pdf-chunker.js';
+import { registerOfflineSw, mountOfflineIndicator, updateOfflineIndicator } from './offline-sw.js';
+
+registerOfflineSw();
 
 // ==========================================
 // 🏗️ 1. ALLE DOM-ELEMENTE
@@ -298,6 +301,11 @@ function noteDbResult(ok) {
 
 let reconnectInFlight = null;
 async function handleOfflineReconnect() {
+    updateOfflineIndicator();
+    if (appInitialized) {
+        noteDbResult(false);
+        return;
+    }
     if (reconnectInFlight) return reconnectInFlight;
     reconnectInFlight = (async () => {
         showDbLoader('Verbindung unterbrochen', 'Verbinde erneut mit der Datenbank …', true);
@@ -310,7 +318,7 @@ async function handleOfflineReconnect() {
                 showDbLoader('Verbindung unterbrochen', sub, true);
             }
         });
-        hideDbLoader(); noteDbResult(ok);
+        hideDbLoader(); noteDbResult(ok); updateOfflineIndicator();
     })();
     try {
         await reconnectInFlight;
@@ -325,6 +333,14 @@ window.addEventListener('offline', () => {
 
 window.addEventListener('online', () => {
     retryDbNow();
+    updateOfflineIndicator();
+    ensureDbConnection({ maxFreshMs: 0, maxAttempts: 1 }).then((ok) => {
+        if (ok) {
+            noteDbResult(true);
+            Storage.syncNow?.().catch?.(() => {});
+        }
+        updateOfflineIndicator();
+    }).catch(() => {});
 });
 
 if (auth) {
@@ -342,13 +358,16 @@ if (auth) {
 
                 if (loginScreen) loginScreen.classList.add('hidden');
                 if (userEmailDisplay) userEmailDisplay.textContent = user.email;
-                showDbLoader('Daten werden geladen …', 'Chats und Einstellungen werden aus Firebase geladen');
+                showDbLoader('Daten werden geladen …', dbOk ? 'Chats und Einstellungen werden aus Firebase geladen' : 'Zwischengespeicherte Chats werden geladen');
 
                 try {
-                    if (dbOk && Storage.loadFromCloud) await Storage.loadFromCloud();
+                    if (Storage.loadFromCloud && (dbOk || dbState.reason === 'offline' || navigator.onLine === false)) {
+                        await Storage.loadFromCloud();
+                    }
                 } catch (e) {
                     console.error('Cloud Load Error:', e);
                 }
+                updateOfflineIndicator();
                 // Kaydens Handschrift gibt der Server nur der Admin-Mail; alle anderen trainieren ihre eigene
                 import('./hand-master.js').then(m => m.loadMaster(isOwner)).catch(() => {});
 
@@ -530,6 +549,7 @@ function initApp() {
     Layout.init({ sessionsGetter: () => sessions.filter(isMine) });
     try {
         appInitialized = true; 
+        mountOfflineIndicator();
         refreshPush(); Tasks.start(); setTimeout(() => refreshUsageBanner(true), 1500);
         // Aurelius' Morgenbrief: Lern-Studio-Stand schicken, heutigen Brief anstoßen (falls der nächtliche Lauf fehlte)
         Brief.start({ chats: () => sessions.filter(x => /^au_/.test(String(x.id)) && !x.temp && x.messages?.length).slice(0, 8).map(x => x.title) });

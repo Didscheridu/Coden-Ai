@@ -14,6 +14,7 @@ import { auth } from './auth.js';
 import { db, fbAuth, OperationType, handleFirestoreError, dbState } from './firebase.js';
 import { apiJson } from './backend.js';
 import { mergeHandwriting, trainedCount } from './handwriting-core.js';
+import { mirrorTopChatsToSw, clearOfflineUserData } from './offline-sw.js';
 
 const LOCAL_SESSIONS_KEY = 'coden_sessions';
 const LOCAL_SETTINGS_KEY = 'coden_settings';
@@ -328,6 +329,7 @@ export const Storage = {
       try { localStorage.setItem(LOCAL_SESSIONS_KEY, JSON.stringify(stripped)); } catch (_) {}
     }
     markDirty(auth.currentUser?.uid);
+    mirrorTopChatsToSw(auth.currentUser?.uid, clean, Storage.getSettings());
     Storage.syncToCloud();
   },
 
@@ -351,6 +353,7 @@ export const Storage = {
     if (auth.currentUser?.uid) localStorage.setItem(LOCAL_UID_KEY, auth.currentUser.uid);
     localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(settings));
     markDirty(auth.currentUser?.uid, { settings: true });
+    mirrorTopChatsToSw(auth.currentUser?.uid, Storage.getSessions(), settings);
     Storage.syncToCloud();
   },
 
@@ -372,6 +375,7 @@ export const Storage = {
     localStorage.removeItem(LOCAL_SESSIONS_KEY);
     localStorage.removeItem(LOCAL_UID_KEY);
     localStorage.removeItem(LOCAL_SYNC_KEY);
+    clearOfflineUserData();
   },
 
   syncToCloud: () => {
@@ -398,20 +402,22 @@ export const Storage = {
     let remoteSessions = [];
     let remoteSettings = null;
     let remoteFound = false;
+    let apiOfflineCached = false;
     let loadFailed = false;
 
-    // Primär über /api/data laden (einheitliche Quelle für alle Geräte/Apps)
+    // Primär über /api/data laden (einheitliche Quelle für alle Geräte/Apps + SW-Offline-Fallback)
     try {
       const apiData = await apiJson('/data');
       if (apiData?.exists) {
         remoteFound = true;
+        if (apiData.offlineCached) apiOfflineCached = true;
         if (Array.isArray(apiData.sessions)) remoteSessions = apiData.sessions;
         if (apiData.settings && typeof apiData.settings === 'object') remoteSettings = apiData.settings;
       }
     } catch (_) {}
 
-    // Fallback über Client-Firestore, falls /api/data noch nichts hat
-    if ((!remoteFound || !hasRealContent(remoteSessions)) && dbState.reason !== 'quota') {
+    // Fallback über Client-Firestore, falls /api/data noch nichts hat und Netz da ist
+    if ((!remoteFound || (!hasRealContent(remoteSessions) && !apiOfflineCached)) && dbState.reason !== 'quota' && dbState.reason !== 'offline') {
       try {
         const userSnap = await getDoc(doc(db, 'user_data', uid));
         const userDoc = userSnap.exists() ? userSnap.data() : null;
@@ -488,13 +494,22 @@ export const Storage = {
 
     if (remoteFound && remoteSessions.length > 0) {
       let normalized = remoteSessions.map((s, idx) => sanitizeSession(s, idx)).filter(Boolean);
-      const remoteSigs = {}; normalized.forEach((x, i) => { remoteSigs[x.id] = sigOf(x, i); });
-      const merged = syncStBefore?.dirty ? mergeOffline(localSessions, normalized, syncStBefore) : null;
-      // Basis für spätere Abgleiche: das, was jetzt wirklich in der Cloud liegt
-      setSyncState({ uid, sigs: remoteSigs, user: syncStBefore?.user || null, dirty: !!(merged || syncStBefore?.settingsDirty), settingsDirty: !!syncStBefore?.settingsDirty });
-      if (merged) normalized = merged;
-      localStorage.setItem(LOCAL_SESSIONS_KEY, JSON.stringify(normalized));
-      if (merged) setTimeout(() => { flushCloudSync(); }, 500);
+      if (apiOfflineCached) {
+        // Offline-Cache liefert nur die letzten 5 Chats: vorhandene ältere lokale Chats behalten
+        const merged = window.CodenOffline?.mergeOfflineChatsWithLocal
+          ? window.CodenOffline.mergeOfflineChatsWithLocal(localSessions, normalized)
+          : (localSessions.length ? localSessions : normalized);
+        localStorage.setItem(LOCAL_SESSIONS_KEY, JSON.stringify(merged));
+      } else {
+        const remoteSigs = {}; normalized.forEach((x, i) => { remoteSigs[x.id] = sigOf(x, i); });
+        const merged = syncStBefore?.dirty ? mergeOffline(localSessions, normalized, syncStBefore) : null;
+        // Basis für spätere Abgleiche: das, was jetzt wirklich in der Cloud liegt
+        setSyncState({ uid, sigs: remoteSigs, user: syncStBefore?.user || null, dirty: !!(merged || syncStBefore?.settingsDirty), settingsDirty: !!syncStBefore?.settingsDirty });
+        if (merged) normalized = merged;
+        localStorage.setItem(LOCAL_SESSIONS_KEY, JSON.stringify(normalized));
+        mirrorTopChatsToSw(uid, normalized, remoteSettings || localSettings);
+        if (merged) setTimeout(() => { flushCloudSync(); }, 500);
+      }
     } else if (cachedUid && cachedUid !== uid) {
       localStorage.setItem(LOCAL_SESSIONS_KEY, JSON.stringify([]));
     }

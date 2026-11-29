@@ -1,11 +1,11 @@
 // js/push.js – Push-Benachrichtigungen: Coden meldet sich, wenn eine Aufgabe fertig ist, auch bei geschlossener Seite.
 // (Auf dem iPhone geht das nur, wenn Coden über „Zum Home-Bildschirm“ installiert ist.)
 import { apiJson } from './backend.js';
+import { ensureSwReady } from './offline-sw.js';
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); };
-let regP = null;
-const reg = () => (regP ||= navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready));
+const reg = () => ensureSwReady();
 
 // 'on' | 'off' | 'blocked' | 'unsupported'
 export async function pushState() {

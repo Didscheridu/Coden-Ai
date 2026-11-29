@@ -595,6 +595,46 @@
       },
       "required": ["id", "uid", "title", "text", "ok", "seen"]
     },
+    "BriefSettings": {
+      "title": "BriefSettings",
+      "description": "Morning brief schedule, manual quota tracking and study snapshot per user",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "is_owner": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "time": { "type": "string", "maxLength": 5 },
+        "tz": { "type": "string", "maxLength": 80 },
+        "last_date": { "type": "string", "maxLength": 10 },
+        "manual_day": { "type": "string", "maxLength": 10 },
+        "manual_count": { "type": "number" },
+        "snapshot": { "type": "string", "maxLength": 30000 },
+        "snapshot_at": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "created_at": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updated_at": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["uid", "enabled", "time", "tz"]
+    },
+    "MorningBrief": {
+      "title": "MorningBrief",
+      "description": "Generated daily morning brief document with agent progress and markdown report",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 10 },
+        "origin": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["running", "done", "error"], "maxLength": 16 },
+        "title": { "type": "string", "maxLength": 120 },
+        "text": { "type": "string", "maxLength": 60000 },
+        "seen": { "type": "boolean" },
+        "steps": { "type": "array" },
+        "created_at": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "done_at": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "uid", "date", "status"]
+    },
     "SharedArtifact": {
       "title": "SharedArtifact",
       "description": "Published interactive HTML/code artifact hosted at /s/{id}",
@@ -818,6 +858,14 @@
     "/task_results/{resId}": {
       "schema": { "$ref": "#/entities/TaskResult" },
       "description": "Execution results for scheduled tasks"
+    },
+    "/brief_settings/{uid}": {
+      "schema": { "$ref": "#/entities/BriefSettings" },
+      "description": "Per-user morning brief schedule settings and study snapshot"
+    },
+    "/morning_briefs/{briefId}": {
+      "schema": { "$ref": "#/entities/MorningBrief" },
+      "description": "Generated daily morning briefs per user"
     },
     "/shared_artifacts/{artId}": {
       "schema": { "$ref": "#/entities/SharedArtifact" },

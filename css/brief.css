@@ -171,4 +171,12 @@
   .bf-tags { display: none; }
   .bf-sec-body > .answer { padding: 2px 14px 16px; }
 }
+.bf-offline-bar {
+  display: flex; align-items: center; gap: 10px;
+  max-width: 1160px; margin: 0 auto 18px; padding: 10px 16px;
+  border: 1px solid rgba(227, 188, 92, .32); border-radius: 14px;
+  background: var(--g-soft); color: var(--t1);
+  font-size: 13px; line-height: 1.4;
+}
+.bf-offline-bar .material-symbols-outlined { font-size: 18px; color: var(--g); flex: none; }
 @media (prefers-reduced-motion: reduce) { .bf-view *, .bf-view *::before, .bf-view *::after { animation: none !important; } }

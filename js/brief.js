@@ -9,14 +9,16 @@ import { UI } from './ui.js';
 import { StudyStore } from './study-store.js';
 import { Storage } from './storage.js';
 import { confirmBox } from './apps/dialogs.js';
+import { auth } from './auth.js';
+import { isBriefCachedOffline, updateOfflineIndicator } from './offline-sw.js';
 
 const B = () => window.CodenBrief;
 const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin'; } catch (_) { return 'Europe/Berlin'; } };
 const STATE_ICON = { wait: 'schedule', run: 'progress_activity', done: 'check_circle', error: 'error' };
 
 let getChats = () => [];
-let tickTimer = null, pollTimer = null, clockTimer = null;
-let state = { settings: null, briefs: [], unseen: 0, left: 4, cron: true, today: '' };
+let tickTimer = null, pollTimer = null, clockTimer = null, prefetchRunning = false;
+let state = { settings: null, briefs: [], unseen: 0, left: 4, cron: true, today: '', offlineCached: false };
 let view = { host: null, openId: null, text: '' };
 
 function snapshot() {
@@ -33,10 +35,29 @@ function badge(n) {
     if (el) { el.textContent = n > 9 ? '9+' : String(n); el.style.display = n ? 'flex' : 'none'; }
 }
 
+async function prefetchOfflineBriefs(briefs) {
+    if (prefetchRunning || navigator.onLine === false) return;
+    const uid = auth.currentUser?.uid;
+    const list = (Array.isArray(briefs) ? briefs : []).filter(b => b && b.status === 'done').slice(0, 5);
+    if (!uid || !list.length) return;
+    prefetchRunning = true;
+    try {
+        for (const b of list) {
+            if (navigator.onLine === false) break;
+            if (await isBriefCachedOffline(uid, b.id)) continue;
+            await apiJson('/brief/' + b.id).catch(() => null);
+        }
+        updateOfflineIndicator();
+    } finally {
+        prefetchRunning = false;
+    }
+}
+
 async function load() {
     const r = await apiJson('/brief');
-    state = { ...state, ...r };
+    state = { ...state, ...r, offlineCached: !!r.offlineCached };
     badge(r.unseen || 0);
+    if (!r.offlineCached) setTimeout(() => { prefetchOfflineBriefs(r.briefs); }, 400);
     return r;
 }
 
@@ -78,8 +99,10 @@ function headerEl() {
         catch (e) { toast(e.message, { type: 'error' }); }
     };
     sw.addEventListener('change', saveSet); time.addEventListener('change', saveSet);
+    const isOffline = !!(state.offlineCached || navigator.onLine === false);
+    if (isOffline) { sw.disabled = true; time.disabled = true; }
     const now = h('button', { type: 'button', class: 'bf-now', onclick: requestNow }, icon('auto_awesome'), h('span', { text: 'Jetzt einen anfordern' }));
-    if (state.left <= 0) { now.disabled = true; now.title = 'Für heute sind alle Morgenbriefe auf Anfrage verbraucht.'; }
+    if (state.left <= 0 || isOffline) { now.disabled = true; now.title = isOffline ? 'Nur mit Internetverbindung verfügbar.' : 'Für heute sind alle Morgenbriefe auf Anfrage verbraucht.'; }
     return h('header', { class: 'bf-head' },
         h('div', { class: 'bf-crest' }, h('img', { src: 'images/aurelius-logo.svg', alt: '' })),
         h('div', { class: 'bf-intro' },
@@ -106,15 +129,19 @@ function dayLabel(b) {
 
 function render() {
     if (!view.host) return;
+    const isOffline = !!(state.offlineCached || navigator.onLine === false);
+    const offlineBar = isOffline
+        ? h('div', { class: 'bf-offline-bar' }, icon('cloud_off'), h('span', { text: 'Offline-Ansicht · Lokal zwischengespeicherte Morgenbriefe werden angezeigt' }))
+        : null;
     const paper = h('article', { class: 'bf-paper', id: 'bf-paper' });
-    view.host.replaceChildren(h('div', { class: 'bf-view' }, headerEl(), h('div', { class: 'bf-body' }, listEl(), paper)));
+    view.host.replaceChildren(h('div', { class: 'bf-view' }, headerEl(), offlineBar, h('div', { class: 'bf-body' }, listEl(), paper)));
     const cur = (state.briefs || []).find(b => b.id === view.openId);
     if (!cur) return paper.append(emptyEl());
     if (cur.status === 'running') return paper.append(progressEl(cur));
     paper.append(letterEl(cur));
     paper.append(h('div', { class: 'bf-foot' },
         h('span', { text: cur.origin === 'manual' ? 'Auf Anfrage geschrieben' : 'Heute Nacht geschrieben' }),
-        h('button', { type: 'button', class: 'bf-del', onclick: () => remove(cur.id) }, icon('delete'), h('span', { text: 'Löschen' }))));
+        !isOffline ? h('button', { type: 'button', class: 'bf-del', onclick: () => remove(cur.id) }, icon('delete'), h('span', { text: 'Löschen' })) : null));
 }
 
 // ---------- Der Brief, gegliedert: Kopf, Überblick, ausklappbare Abschnitte, Schlusswort ----------
@@ -221,11 +248,19 @@ async function open(id) {
     view.openId = id; clearTimeout(pollTimer);
     const meta = (state.briefs || []).find(b => b.id === id);
     if (meta && meta.status !== 'running') {
-        try { const full = await apiJson('/brief/' + id); view.text = full.text; if (!meta.seen && meta.status === 'done') { apiJson(`/brief/${id}/seen`, { method: 'POST', body: '{}' }).catch(() => {}); meta.seen = true; badge(Math.max(0, state.unseen - 1)); } }
-        catch (e) { view.text = 'Konnte nicht geladen werden: ' + e.message; }
+        try {
+            const full = await apiJson('/brief/' + id);
+            view.text = full.text;
+            if (full.offlineCached) state.offlineCached = true;
+            if (!full.offlineCached && !meta.seen && meta.status === 'done') {
+                apiJson(`/brief/${id}/seen`, { method: 'POST', body: '{}' }).catch(() => {});
+                meta.seen = true;
+                badge(Math.max(0, state.unseen - 1));
+            }
+        } catch (e) { view.text = 'Konnte nicht geladen werden: ' + e.message; }
     }
     render();
-    if (meta && meta.status === 'running') poll(id);
+    if (meta && meta.status === 'running' && navigator.onLine !== false) poll(id);
 }
 
 function poll(id) {
