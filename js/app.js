@@ -2405,7 +2405,7 @@ async function handleSend() {
       // Wissen über den Nutzer (Schule, Notizbücher, frühere Chats, Gedächtnis …) nur noch auf Abruf: <context_read topic="…"/>
       const ctxEnv = { session: sessionAtSend, settings: settingsNow, aiPrefs, projectId: sessionAtSend.projectId || null, projName, text };
       const ctxExtra = contextCatalog(ctxEnv);
-      const prevTurn = previousTurnText(context);
+      const prevTurn = previousTurnText(context, currentSession.messages);
       const activeSessDocs = sessionDocs.get(sessionAtSend.id) || [];
       const followDocExtra = activeSessDocs.length && !pendingAttachments.some(a => a.type === 'doc')
           ? (() => {
@@ -2442,7 +2442,7 @@ async function handleSend() {
       // Eine Antwort = eine Nachricht (wie bei Claude): Werkzeug-Aufrufe und nachgeladene Skills erscheinen als Schritte
       // mitten in derselben Nachricht, der Text läuft danach weiter. shownPrefix = schon fertige Teile.
       const live = initialLive;
-      let shownPrefix = '', ended = false, verifiedOnce = false, retriedConnector = false, usedBrowserOpen = false, usedConnector = false;
+      let shownPrefix = '', ended = false, verifiedOnce = false, retriedConnector = false, usedBrowserOpen = false, usedConnector = false, fakeRetries = 0, fakeLeft = false;
       const sources = []; // Treffer aller Websuchen dieser Antwort, fortlaufend nummeriert
       const cite = (t) => (sources.length ? WebSearch.cite(t, sources) : t);
       const withPrefix = (t) => [shownPrefix, t].filter(x => String(x || '').trim()).join('\n\n');
@@ -2707,10 +2707,18 @@ async function handleSend() {
                 if (fakeBrowserInfo.hadFakeBrowser) {
                     done.text = fakeBrowserInfo.text;
                 }
-                if (!usedConnector && !retriedConnector && round < 4 && activeNow.length && CC.detectMissedConnectorCall) {
+                // Nur behauptete Werkzeug-Aufrufe („[Werkzeug bereits ausgeführt: …]“, erfundene tool-step-Kästen):
+                // nie so stehen lassen – das Modell muss das Werkzeug wirklich aufrufen (bis zu 2 Versuche, auch wenn vorher
+                // in dieser Antwort schon ein echtes Werkzeug lief).
+                const faked = fakeStepInfo.hadFakeToolStep;
+                fakeLeft = faked;
+                if (faked) done.text = CC.stripFakeToolMarkup(done.text).text;
+                const mayRetry = faked ? fakeRetries < 2 : (!usedConnector && !retriedConnector);
+                if (mayRetry && round < 6 && activeNow.length && CC.detectMissedConnectorCall) {
                     const missed = CC.detectMissedConnectorCall({
                         userText: text,
                         aiText: aiResponse,
+                        claimed: fakeStepInfo.claimed || [],
                         hadFakeToolStep: fakeStepInfo.hadFakeToolStep,
                         hadFakeBrowser: fakeBrowserInfo.hadFakeBrowser,
                         fakeBrowserServer: fakeBrowserInfo.matchedServer,
@@ -2720,6 +2728,7 @@ async function handleSend() {
                     });
                     if (missed?.shouldForce && missed.server) {
                         retriedConnector = true;
+                        if (faked) fakeRetries++;
                         if (missed.directCall && !MCP.isToolBlocked(missed.server, missed.directCall.tool)) {
                             // Sicherer, eindeutiger Lese-Direktaufruf (z. B. eigene GitHub-Repos / Google-Drive-Dateien)
                             call = missed.directCall;
@@ -2730,7 +2739,7 @@ async function handleSend() {
                             live.update(shownPrefix);
                             context.push({
                                 role: 'user',
-                                content: `STOPP: Du hast gerade keinen echten Konnektor aufgerufen (bzw. Daten oder HTML erfunden). Der Konnektor „${missed.server.name}“ ist AKTIV VERBUNDEN! Erfinde KEINE Daten, KEIN <details class="tool-step"> und KEINE <browser>-Karte. Antworte jetzt AUSSCHLIESSLICH mit dem passenden <mcp_call server="${missed.server.name}" tool="...">{...}</mcp_call> (oder <mcp_inspect server="${missed.server.name}"/>, falls du zuerst den genauen Werkzeugnamen prüfen musst).`
+                                content: `STOPP: Du hast gerade keinen echten Konnektor aufgerufen (bzw. Daten oder HTML erfunden).${faked ? ' Zeilen wie „[Werkzeug bereits ausgeführt: …]“ sind KEIN Aufruf – es ist NICHTS passiert, nichts wurde gelesen, gepusht oder gespeichert. Behaupte keinen Erfolg.' : ''} Der Konnektor „${missed.server.name}“ ist AKTIV VERBUNDEN! Erfinde KEINE Daten, KEIN <details class="tool-step">, KEINE [Werkzeug …]-Zeilen und KEINE <browser>-Karte. Antworte jetzt AUSSCHLIESSLICH mit dem passenden <mcp_call server="${missed.server.name}" tool="...">{...}</mcp_call> (oder <mcp_inspect server="${missed.server.name}"/>, falls du zuerst den genauen Werkzeugnamen prüfen musst).`
                             });
                             aiResponse = '';
                             continue;
@@ -2820,6 +2829,10 @@ async function handleSend() {
                         });
                     } catch (_) { /* Fallback: ursprüngliche Antwort behalten */ }
                 }
+                if (fakeLeft) {
+                    // Das Modell hat trotz Nachfrage nur behauptet, Werkzeuge benutzt zu haben → deutlich warnen statt Erfolg vorzutäuschen
+                    done.text = `> [!WARNING]\n> Hier wurde **kein Werkzeug wirklich ausgeführt** – das Modell hat die Aufrufe nur behauptet. Es wurde also nichts gelesen, gepusht oder gespeichert, auch wenn unten etwas anderes steht. Versuch es bitte noch einmal oder wähle ein stärkeres Modell (z. B. Coden Pro).\n\n${done.text}`;
+                }
                 aiResponse = withPrefix(cite(done.text)); ended = true;
                 if (!aiResponse.trim()) {
                     aiResponse = '⚠️ Coden hat eine leere Antwort zurückgegeben. Bitte versuche es noch einmal.';
@@ -2833,6 +2846,8 @@ async function handleSend() {
             }
             // MCP-Werkzeug aufrufen (mit Nachfrage, GitHub-Push-Diff-Fenster & Spezial-Karten) – als Schritt in derselben Nachricht
             usedConnector = true;
+            // Neben dem echten Aufruf behauptete Schritte („[Werkzeug bereits ausgeführt: …]“) weder zeigen noch im Verlauf lassen
+            if (CC?.stripFakeToolMarkup) { done.text = CC.stripFakeToolMarkup(done.text).text; aiResponse = CC.stripFakeToolMarkup(aiResponse).text; }
             context.push({ role: 'assistant', content: aiResponse });
             shownPrefix = withPrefix(done.text);
             const server = MCP.byName(call.server);
@@ -3208,7 +3223,17 @@ async function loadContextTopic({ topic, q }, env) {
 }
 // Letzter Wortwechsel (vorige Nutzerfrage + vorige Antwort) – damit Folgefragen wie „und hab ich auch eins namens X?“
 // beim richtigen Konnektor landen.
-function previousTurnText(ctx) {
+// Vorheriger Austausch (für Folgefragen: „versuch es nochmal“ → derselbe Konnektor).
+// Aus den ROHEN Nachrichten, weil der Verlauf für das Modell keine Werkzeug-Schritte mehr enthält (sonst ahmt es sie nur nach).
+function previousTurnText(ctx, raw) {
+    if (Array.isArray(raw) && raw.length) {
+        const ok = raw.filter(m => m && m.failed !== true);
+        return ok.slice(-3, -1).map(m => {
+            const t = String(m.text || m.displayHTML || '');
+            const srcs = [...t.matchAll(/data-src\s*=\s*["']([^"']+)["']/gi)].map(x => x[1]);
+            return (srcs.length ? [...new Set(srcs)].map(n => `data-src="${n}"`).join(' ') + '\n' : '') + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 1500);
+        }).join('\n');
+    }
     const msgs = (ctx || []).filter(m => m.role !== 'system');
     const prev = msgs.slice(-3, -1);
     return prev.map(m => String(m.content || '').slice(0, 1500)).join('\n');

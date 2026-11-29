@@ -357,7 +357,7 @@ async function run() {
   assert.ok(appJs.includes('META_INSPECT_RE') && appJs.includes('MCP.isToolBlocked('), 'js/app.js muss inspect_server abfangen und gesperrte Werkzeuge blockieren');
   assert.ok(connCss.includes('.cn-detail') && connCss.includes('.cn-pol-seg') && connCss.includes('.cn-row.is-clickable'), 'css/connectors.css muss Styles für klickbare Konnektoren und Detail-Modal enthalten');
   const swJs = read('sw.js');
-  assert.ok(swJs.includes("coden-shell-v5") && swJs.includes('isOwnCode'), 'sw.js muss auf coden-shell-v5 stehen und eigene JS/CSS-Dateien network-first laden');
+  assert.ok(Number((swJs.match(/coden-shell-v(\d+)/) || [])[1]) >= 5 && swJs.includes('isOwnCode'), 'sw.js muss mindestens auf coden-shell-v5 stehen und eigene JS/CSS-Dateien network-first laden');
 
   // 11. Anti-Halluzinations-Guard, History-Bereinigung, sameServer & robuste Logo-Auflösung
   const ghCatalog = catalog.byId('github');
@@ -377,7 +377,19 @@ async function run() {
 
   const histCleaned = cards.cleanHistoryToolMarkup('<details class="tool-step" data-src="GitHub" data-domain="github.com"><summary><b>Repositories laden</b></summary>json</details>\n\nHier sind deine Repos.\n\n<browser url="https://github.com/kayden" title="GitHub Repos">foo</browser>');
   assert.ok(!histCleaned.includes('<details') && !histCleaned.includes('<browser'), 'History darf kein rohes tool-step oder browser HTML an das Modell schicken');
-  assert.ok(histCleaned.includes('Werkzeug bereits ausgeführt: GitHub · Repositories laden'));
+  assert.ok(!/Werkzeug bereits ausgeführt/.test(histCleaned) && histCleaned.includes('Hier sind deine Repos.'), 'History darf keine nachahmbaren „[Werkzeug …]“-Zeilen mehr enthalten');
+  // Nur als Text behauptete Aufrufe (Modell ahmt alte Verlaufs-Marker nach) werden erkannt und entfernt
+  const fakeText = cards.stripFakeToolMarkup('Ich versuche den Push erneut.\n\n[Werkzeug bereits ausgeführt: GitHub · Get file contents]\n\n[Werkzeug bereits ausgeführt: GitHub · Push files]\n\nEs hat geklappt!');
+  assert.strictEqual(fakeText.hadFakeToolStep, true);
+  assert.strictEqual(fakeText.text, 'Ich versuche den Push erneut.\n\nEs hat geklappt!');
+  assert.deepStrictEqual(fakeText.claimed, ['Werkzeug bereits ausgeführt: GitHub · Get file contents', 'Werkzeug bereits ausgeführt: GitHub · Push files']);
+  assert.strictEqual(cards.stripFakeToolMarkup('Siehe [Tools](https://x.de) und [Werkzeugkasten](a)').hadFakeToolStep, false, 'normale Links bleiben');
+  assert.strictEqual(cards.cleanHistoryToolMarkup('A\n[Werkzeug bereits ausgeführt: GitHub · Push files]\nB'), 'A\n\nB'.replace('\n\n', '\n\n'), 'alte gespeicherte Marker fliegen aus dem Verlauf');
+  // „versuch es nochmal“ ohne Konnektor-Namen: behaupteter Aufruf nennt GitHub → echter Aufruf wird erzwungen
+  const ghOnly = [{ id: 'c1', name: 'GitHub', catalogId: 'github', url: 'https://api.githubcopilot.com/mcp/', enabled: true }, { id: 'c2', name: 'Google Drive', native: 'gdrive', catalogId: 'google-drive' }];
+  const forced = cards.detectMissedConnectorCall({ userText: 'ok versuche es nochmal', aiText: fakeText.text, hadFakeToolStep: true, claimed: fakeText.claimed, activeServers: ghOnly, catalog });
+  assert.strictEqual(forced?.server?.name, 'GitHub');
+  assert.strictEqual(forced.reason, 'fake_tool_step');
 
   const activeGh = [{ id: 'c1', name: 'GitHub', catalogId: 'github', url: 'https://api.githubcopilot.com/mcp/', enabled: true }];
   const fakeBr = cards.stripFakeConnectorBrowser('Text\n<browser url="https://github.com/kayden" title="GitHub Repositories">Coden-AI-App</browser>\n<browser url="https://amazon.de/dp/123" title="Maus">Preis</browser>', activeGh, catalog);

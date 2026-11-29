@@ -867,6 +867,7 @@ export const MCP = {
         return `\nKONNEKTOREN & MCP-WERKZEUGE (Coden kennt eine Bibliothek mit ${libCount}+ App-Konnektoren):${priorityDirect}
 Erkenne SELBSTSTÄNDIG aus normaler Alltagssprache, wann eine Aufgabe einen Konnektor braucht (z. B. „schau dir mein Repo an“ → GitHub, „such meine Datei / mein Dokument in Drive“ → Google Drive, „erstell ein Ticket“ → Linear/Jira, „zeig meine Rechnungen/Umsätze“ → Stripe, „prüf mein Design“ → Figma, „mach einen Termin“ → Cal.com/Google Calendar, „leg eine Aufgabe an“ → Todoist/Notion) – der Nutzer muss NICHT „nutze den Konnektor“ sagen!
 STRENGE REGEL: Behaupte NIEMALS, Daten über einen Konnektor oder eine API abgerufen zu haben, ohne wirklich <mcp_call …> aufgerufen zu haben. Schreibe NIEMALS <details class="tool-step"> oder eine <browser>-Vorschaukarte für Konnektor-Daten selbst!
+Ein Werkzeug läuft AUSSCHLIESSLICH durch ein echtes <mcp_call>. Schreibe NIEMALS Zeilen wie „[Werkzeug bereits ausgeführt: …]“, „[Tool: …]“ oder „Push erfolgreich“, ohne den echten Aufruf – solche Zeilen führen NICHTS aus. Pro Schritt genau EIN <mcp_call> am Ende der Antwort; danach bekommst du das echte Ergebnis und rufst erst dann das nächste Werkzeug auf. Sag „hat geklappt“ erst, wenn du das echte Ergebnis gesehen hast.
 
 1. Werkzeuge eines verbundenen Konnektors nachsehen (läuft automatisch, ohne Nutzer-Nachfrage):
    <mcp_inspect server="Servername" query="optionales stichwort"/>
