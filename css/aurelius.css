@@ -1,6 +1,6 @@
 /* css/aurelius.css – Coden × Aurelius.
    1) Marken-Schalter: [data-brand-only] blendet Teile je Marke ein/aus.
-   2) Aurelius-Design: helles, luxuriöses Gold auf tiefem Schwarz. Serif-Kursive für Marke und Überschriften,
+   2) Aurelius-Design: Schwarz und Grautöne als Grundfarben, Gold nur als Akzent (wie Lila bei Coden). Serif-Kursive für Marke und Überschriften,
       Mono-Versalien für Beschriftungen. Gilt nur, wenn <html data-brand="aurelius"> gesetzt ist.
    Lädt nach responsive.css, damit es die Basis-Stile sicher überschreibt. */
 
@@ -29,71 +29,69 @@ body.bs-open { overflow: hidden; }
 /* ---------- 2) Aurelius: Farben ---------- */
 html:root[data-brand="aurelius"] {
   color-scheme: dark;
-  --au-gold: #F6D36B;
-  --au-gold-hi: #FFEBA8;
-  --au-gold-pale: #FFF4CF;
-  --au-gold-deep: #D9A23C;
-  --au-gold-grad: linear-gradient(115deg, #FFF4CF 0%, #F7D774 26%, #E5B04A 52%, #FFE9A6 74%, #D69A33 100%);
-  --au-gold-btn: linear-gradient(135deg, #FFF0B8 0%, #F6D36B 45%, #E2AC45 100%);
-  --au-line: rgba(246, 211, 107, 0.14);
-  --au-line-strong: rgba(246, 211, 107, 0.30);
+  /* Gold ist nur Akzent (wie Lila bei Coden). Flächen, Linien und Text sind Schwarz und Grau. */
+  --au-gold: #E3BC5C;
+  --au-gold-hi: #F1F1F1;          /* Überschriften: hell, nicht gold */
+  --au-gold-pale: #FFFFFF;        /* Hover-Text: weiß */
+  --au-gold-deep: #C99A35;
+  --au-gold-grad: linear-gradient(115deg, #F4DC97 0%, #E3BC5C 50%, #C99A35 100%); /* nur Marke/Logo-Schriftzug */
+  --au-ink-grad: linear-gradient(180deg, #FFFFFF 0%, #C9C9C9 100%);                  /* große Überschriften */
+  --au-gold-btn: linear-gradient(180deg, #EBC86E 0%, #DDB24E 100%);
+  --au-accent-soft: rgba(227, 188, 92, 0.12);
+  --au-line: rgba(255, 255, 255, 0.08);
+  --au-line-strong: rgba(255, 255, 255, 0.14);
   --font-serif: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-main: 'Jost', 'Avenir Next', 'Futura', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'DM Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --text-body: 1rem;
 
-  --bg-main: #080706;
-  --bg-sidebar: #040403;
-  --bg-input: #110F0B;
-  --bg-surface: #14110C;
-  --bg-surface-hover: #1F1A11;
-  --bg-code: #0B0A07;
+  --bg-main: #111111;
+  --bg-sidebar: #0B0B0B;
+  --bg-input: #1B1B1B;
+  --bg-surface: #191919;
+  --bg-surface-hover: #242424;
+  --bg-code: #0C0C0C;
 
-  --text-primary: #F7EFDD;
-  --text-secondary: #D8CBAA;
-  --text-muted: #9A8C6C;
+  --text-primary: #ECECEC;
+  --text-secondary: #B4B4B4;
+  --text-muted: #7F7F7F;
 
   --border-color: var(--au-line);
   --border-strong: var(--au-line-strong);
-  --hairline: rgba(246, 211, 107, 0.08);
+  --hairline: rgba(255, 255, 255, 0.06);
 
-  --accent-blue: #F6D36B;
-  --accent-blue-strong: #FFEBA8;
-  --accent-blue-soft: rgba(246, 211, 107, 0.10);
-  --accent-amber: #F6D36B;
-  --accent-amber-soft: rgba(246, 211, 107, 0.12);
-  --accent-brand: #F6D36B;
-  --accent-brand-soft: rgba(246, 211, 107, 0.12);
-  --accent-purple: #F6D36B;
+  --accent-blue: #ECECEC;
+  --accent-blue-strong: #FFFFFF;
+  --accent-blue-soft: rgba(255, 255, 255, 0.08);
+  --accent-amber: #A3A3A3;
+  --accent-amber-soft: rgba(255, 255, 255, 0.10);
+  --accent-brand: #E3BC5C;
+  --accent-brand-soft: rgba(227, 188, 92, 0.14);
+  --accent-purple: #E3BC5C;
 
-  --btn-primary-bg: #F6D36B;
-  --btn-primary-fg: #150F04;
-  --btn-primary-hover: #FFE39A;
-  --user-bubble-bg: #18140C;
-  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.66), 0 0 0 1px rgba(246, 211, 107, 0.10);
-  --glass: rgba(8, 7, 6, 0.86);
+  --btn-primary-bg: #ECECEC;
+  --btn-primary-fg: #111111;
+  --btn-primary-hover: #FFFFFF;
+  --user-bubble-bg: #232323;
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --glass: rgba(17, 17, 17, 0.88);
   --overlay-scrim: rgba(0, 0, 0, 0.72);
 }
 
 html[data-brand="aurelius"] body { letter-spacing: .005em; }
 html[data-brand="aurelius"] .ai-message .md,
 html[data-brand="aurelius"] .user-message .content { font-weight: 400; letter-spacing: .01em; }
-html[data-brand="aurelius"] ::selection { background: rgba(246, 211, 107, .85); color: #150F04; }
-html[data-brand="aurelius"] * { scrollbar-color: rgba(246, 211, 107, .28) transparent; }
-html[data-brand="aurelius"] ::-webkit-scrollbar-thumb { background: rgba(246, 211, 107, .25); border-radius: 8px; }
-html[data-brand="aurelius"] ::-webkit-scrollbar-thumb:hover { background: rgba(246, 211, 107, .45); }
+html[data-brand="aurelius"] ::selection { background: rgba(227, 188, 92, .35); color: #fff; }
+html[data-brand="aurelius"] * { scrollbar-color: rgba(255, 255, 255, .18) transparent; }
+html[data-brand="aurelius"] ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .25); border-radius: 8px; }
+html[data-brand="aurelius"] ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .45); }
 
-/* Hauptfläche: Schwarz mit einem warmen Goldschein oben */
-html[data-brand="aurelius"] .main-content {
-  background:
-    radial-gradient(90% 55% at 50% -12%, rgba(246, 211, 107, .10), transparent 62%),
-    radial-gradient(40% 30% at 100% 100%, rgba(217, 162, 60, .05), transparent 70%),
-    #080706 !important;
-}
+/* Hauptfläche: ruhiges Schwarzgrau */
+html[data-brand="aurelius"] .main-content { background: var(--bg-main) !important; }
 
 /* ---------- Marke (Seitenleiste, Kopfzeile, Login) ---------- */
 html[data-brand="aurelius"] .brand-mark-svg { display: none !important; }
-html[data-brand="aurelius"] .brand-mark-au { display: inline-block; width: 26px; height: 26px; flex: 0 0 auto; filter: drop-shadow(0 0 10px rgba(246, 211, 107, .35)); }
+html[data-brand="aurelius"] .brand-mark-au { display: inline-block; width: 26px; height: 26px; flex: 0 0 auto; }
 html[data-brand="aurelius"] #db-boot-overlay .brand-mark-svg { display: inline-block !important; color: var(--au-gold); }
 html[data-brand="aurelius"] .sb-brand { gap: 10px !important; align-items: center; }
 html[data-brand="aurelius"] .sb-brand > span,
@@ -117,56 +115,56 @@ html[data-brand="aurelius"] .brand-name [data-brand-full] { background: inherit;
 
 /* ---------- Seitenleiste ---------- */
 html[data-brand="aurelius"] .sidebar {
-  background: linear-gradient(180deg, #070605 0%, #040403 100%) !important;
+  background: linear-gradient(180deg, #0c0c0c 0%, #0a0a0a 100%) !important;
   border-right: 1px solid var(--au-line) !important;
 }
 html[data-brand="aurelius"] .sb-item { color: var(--text-secondary) !important; position: relative; }
-html[data-brand="aurelius"] .sb-item:hover { background: rgba(246, 211, 107, .06) !important; color: var(--au-gold-pale) !important; }
-html[data-brand="aurelius"] .sb-item:hover .material-symbols-outlined { color: var(--au-gold) !important; }
-html[data-brand="aurelius"] .sb-item.active { background: linear-gradient(90deg, rgba(246, 211, 107, .13), rgba(246, 211, 107, .03)) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .sb-item:hover { background: rgba(255, 255, 255, .06) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .sb-item:hover .material-symbols-outlined { color: var(--text-primary) !important; }
+html[data-brand="aurelius"] .sb-item.active { background: rgba(255, 255, 255, .07) !important; color: var(--text-primary) !important; }
 html[data-brand="aurelius"] .sb-item.active .material-symbols-outlined { color: var(--au-gold) !important; }
 html[data-brand="aurelius"] .sb-item.active::before {
   content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 2px;
-  background: var(--au-gold-grad); box-shadow: 0 0 10px rgba(246, 211, 107, .6);
+  background: var(--au-gold); box-shadow: 0 0 8px rgba(227, 188, 92, .45);
 }
 html[data-brand="aurelius"] .sb-item.new-chat-btn {
   background: transparent !important;
   border: 1px solid var(--au-line-strong) !important;
-  color: var(--au-gold) !important;
+  color: var(--text-primary) !important;
   font-family: var(--font-mono) !important;
   font-size: 12px !important;
   font-weight: 500 !important;
   letter-spacing: .16em !important;
   text-transform: uppercase;
 }
-html[data-brand="aurelius"] .sb-item.new-chat-btn *,
+html[data-brand="aurelius"] .sb-item.new-chat-btn * { color: var(--text-primary) !important; }
 html[data-brand="aurelius"] .sb-item.new-chat-btn .material-symbols-outlined { color: var(--au-gold) !important; }
-html[data-brand="aurelius"] .sb-item.new-chat-btn:hover { background: rgba(246, 211, 107, .08) !important; border-color: var(--au-gold) !important; box-shadow: 0 0 22px rgba(246, 211, 107, .12); }
+html[data-brand="aurelius"] .sb-item.new-chat-btn:hover { background: rgba(255, 255, 255, .06) !important; border-color: rgba(255, 255, 255, .24) !important; }
 html[data-brand="aurelius"] .sb-chat.active,
-html[data-brand="aurelius"] .sb-chat:hover { background: rgba(246, 211, 107, .07) !important; }
-html[data-brand="aurelius"] .sb-chat.active { color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .sb-chat:hover { background: rgba(255, 255, 255, .07) !important; }
+html[data-brand="aurelius"] .sb-chat.active { color: var(--text-primary) !important; box-shadow: inset 2px 0 0 var(--au-gold); }
 html[data-brand="aurelius"] .sidebar-footer { border-top: 1px solid var(--au-line) !important; }
 html[data-brand="aurelius"] .uc-avatar { background: var(--au-gold-btn) !important; color: #150F04 !important; }
 html[data-brand="aurelius"] .uc-plan {
   font-family: var(--font-mono) !important; font-size: 10px !important; letter-spacing: .14em; text-transform: uppercase;
-  color: var(--au-gold) !important; border-color: var(--au-line-strong) !important; background: transparent !important;
+  color: var(--text-muted) !important; border-color: var(--au-line-strong) !important; background: transparent !important;
 }
 html[data-brand="aurelius"] .sb-section-title,
 html[data-brand="aurelius"] .sb-group-title,
 html[data-brand="aurelius"] .sidebar-scroll-area h4 {
   font-family: var(--font-mono) !important; font-size: 10.5px !important; letter-spacing: .2em !important;
-  text-transform: uppercase; color: rgba(246, 211, 107, .55) !important;
+  text-transform: uppercase; color: var(--text-muted) !important;
 }
 
 /* ---------- Kopfzeile ---------- */
 html[data-brand="aurelius"] .top-bar {
-  background: rgba(8, 7, 6, .82) !important;
+  background: rgba(17, 17, 17, .86) !important;
   border-bottom: 1px solid var(--au-line) !important;
 }
 html[data-brand="aurelius"] .icon-btn { color: var(--text-secondary) !important; }
-html[data-brand="aurelius"] .icon-btn:hover { background: rgba(246, 211, 107, .08) !important; color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .icon-btn:hover { background: rgba(255, 255, 255, .08) !important; color: var(--text-primary) !important; }
 html[data-brand="aurelius"] #owner-badge {
-  border-color: var(--au-line-strong) !important; color: var(--au-gold) !important; background: transparent !important;
+  border-color: var(--au-line-strong) !important; color: var(--text-secondary) !important; background: transparent !important;
   font-family: var(--font-mono) !important; letter-spacing: .14em; text-transform: uppercase; font-size: 10px !important;
 }
 
@@ -177,7 +175,7 @@ html[data-brand="aurelius"] .welcome-screen::before {
   width: 84px; height: 84px;
   margin: 0 auto 18px;
   background: url(../images/aurelius-logo.svg) center / contain no-repeat;
-  filter: drop-shadow(0 0 26px rgba(246, 211, 107, .35));
+  filter: drop-shadow(0 0 18px rgba(227, 188, 92, .18));
   animation: au-float 6s ease-in-out infinite;
 }
 @keyframes au-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
@@ -191,12 +189,10 @@ html[data-brand="aurelius"] .greeting {
 }
 html[data-brand="aurelius"] .greeting,
 html[data-brand="aurelius"] .greeting span {
-  background: var(--au-gold-grad);
-  background-size: 180% 100%;
+  background: var(--au-ink-grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent !important;
-  animation: au-gold-flow 8s ease-in-out infinite;
 }
 @keyframes au-gold-flow { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 html[data-brand="aurelius"] .au-welcome-sub {
@@ -207,40 +203,40 @@ html[data-brand="aurelius"] .au-welcome-sub {
   font-size: 11px !important;
   letter-spacing: .24em;
   text-transform: uppercase;
-  color: rgba(246, 211, 107, .6) !important;
+  color: var(--text-muted) !important;
 }
 html[data-brand="aurelius"] .x-starter-grid .chip {
   border: 1px solid var(--au-line) !important;
-  background: rgba(20, 17, 12, .55) !important;
+  background: #181818 !important;
   color: var(--text-secondary) !important;
 }
 html[data-brand="aurelius"] .x-starter-grid .chip .material-symbols-outlined { color: var(--au-gold) !important; }
 html[data-brand="aurelius"] .x-starter-grid .chip:hover {
-  border-color: var(--au-gold) !important;
-  color: var(--au-gold-pale) !important;
-  background: rgba(246, 211, 107, .07) !important;
-  box-shadow: 0 0 24px rgba(246, 211, 107, .10) !important;
+  border-color: rgba(255, 255, 255, .2) !important;
+  color: var(--text-primary) !important;
+  background: #1F1F1F !important;
+  box-shadow: none !important;
 }
 
 /* ---------- Eingabefeld ---------- */
 html[data-brand="aurelius"] .input-box {
-  background: linear-gradient(180deg, #13100B, #0E0C08) !important;
+  background: linear-gradient(180deg, #1A1A1A, #151515) !important;
   border: 1px solid var(--au-line-strong) !important;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 235, 168, .04) !important;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .04) !important;
 }
 html[data-brand="aurelius"] .input-box:focus-within {
-  border-color: rgba(246, 211, 107, .55) !important;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, .5), 0 0 0 3px rgba(246, 211, 107, .08), 0 0 40px rgba(246, 211, 107, .08) !important;
+  border-color: rgba(255, 255, 255, .24) !important;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .5) !important;
 }
 html[data-brand="aurelius"] .input-box textarea { caret-color: var(--au-gold); }
 html[data-brand="aurelius"] #send-btn {
   background: var(--au-gold-btn) !important;
   border: 0 !important;
-  box-shadow: 0 4px 16px rgba(246, 211, 107, .30), inset 0 1px 0 rgba(255, 255, 255, .5) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .35) !important;
 }
-html[data-brand="aurelius"] #send-btn:hover { filter: brightness(1.07); box-shadow: 0 6px 22px rgba(246, 211, 107, .45), inset 0 1px 0 rgba(255, 255, 255, .5) !important; }
+html[data-brand="aurelius"] #send-btn:hover { filter: brightness(1.06); }
 html[data-brand="aurelius"] #send-btn:disabled { filter: grayscale(.5) brightness(.6); }
-html[data-brand="aurelius"] #stop-btn { border-color: var(--au-line-strong) !important; color: var(--au-gold) !important; }
+html[data-brand="aurelius"] #stop-btn { border-color: var(--au-line-strong) !important; color: var(--text-primary) !important; }
 html[data-brand="aurelius"] .live-pill-btn,
 html[data-brand="aurelius"] .tutor-toggle-btn,
 html[data-brand="aurelius"] #model-selector-btn {
@@ -253,36 +249,36 @@ html[data-brand="aurelius"] #model-selector-btn {
 }
 html[data-brand="aurelius"] .live-pill-btn:hover,
 html[data-brand="aurelius"] .tutor-toggle-btn:hover,
-html[data-brand="aurelius"] #model-selector-btn:hover { color: var(--au-gold) !important; border-color: var(--au-line-strong) !important; }
+html[data-brand="aurelius"] #model-selector-btn:hover { color: var(--text-primary) !important; border-color: var(--au-line-strong) !important; }
 html[data-brand="aurelius"] .tutor-toggle-btn[aria-pressed="true"] { color: #150F04 !important; background: var(--au-gold-btn) !important; border-color: transparent !important; }
-html[data-brand="aurelius"] .smart-mic-btn.on { color: var(--au-gold) !important; background: rgba(246, 211, 107, .12) !important; }
-html[data-brand="aurelius"] .ai-disclosure-note { color: rgba(154, 140, 108, .8) !important; }
-html[data-brand="aurelius"] .ai-disclosure-note a { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .smart-mic-btn.on { color: var(--au-gold) !important; background: var(--au-accent-soft) !important; }
+html[data-brand="aurelius"] .ai-disclosure-note { color: var(--text-muted) !important; }
+html[data-brand="aurelius"] .ai-disclosure-note a { color: var(--text-secondary) !important; }
 
 /* Menüs, Modell-Auswahl, Popups */
 html[data-brand="aurelius"] .cm-panel,
 html[data-brand="aurelius"] .model-dropdown-menu,
 html[data-brand="aurelius"] .command-popup,
 html[data-brand="aurelius"] .ap-menu {
-  background: linear-gradient(180deg, #120F0A, #0B0907) !important;
+  background: linear-gradient(180deg, #1A1A1A, #141414) !important;
   border: 1px solid var(--au-line-strong) !important;
   box-shadow: var(--shadow-float) !important;
 }
 html[data-brand="aurelius"] .cm-item:hover,
-html[data-brand="aurelius"] .model-option:hover { background: rgba(246, 211, 107, .08) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .model-option:hover { background: rgba(255, 255, 255, .08) !important; color: var(--au-gold-pale) !important; }
 html[data-brand="aurelius"] .cm-item:hover .cm-ic,
-html[data-brand="aurelius"] .model-option:hover .material-symbols-outlined { color: var(--au-gold) !important; }
-html[data-brand="aurelius"] .model-option.active { background: rgba(246, 211, 107, .11) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .model-option:hover .material-symbols-outlined { color: var(--text-primary) !important; }
+html[data-brand="aurelius"] .model-option.active { background: rgba(255, 255, 255, .11) !important; color: var(--au-gold-pale) !important; }
 html[data-brand="aurelius"] .model-option.active .material-symbols-outlined,
 html[data-brand="aurelius"] .cm-check:not(.off) { color: var(--au-gold) !important; }
-html[data-brand="aurelius"] .cm-head { color: var(--au-gold) !important; font-family: var(--font-mono) !important; font-size: 11px !important; letter-spacing: .06em; }
+html[data-brand="aurelius"] .cm-head { color: var(--text-muted) !important; font-family: var(--font-mono) !important; font-size: 11px !important; letter-spacing: .06em; }
 html[data-brand="aurelius"] .cm-sep { background: var(--au-line) !important; }
 html[data-brand="aurelius"] .effort-seg button.active,
 html[data-brand="aurelius"] .effort-seg button[aria-pressed="true"] { background: var(--au-gold-btn) !important; color: #150F04 !important; }
 
 /* ---------- Nachrichten ---------- */
 html[data-brand="aurelius"] .message-row.user-message > .content {
-  background: linear-gradient(180deg, #1B160D, #15110A) !important;
+  background: linear-gradient(180deg, #262626, #222222) !important;
   border: 1px solid var(--au-line) !important;
   border-radius: 18px 18px 6px 18px !important;
 }
@@ -290,9 +286,8 @@ html[data-brand="aurelius"] .message-row.ai-message > .avatar {
   width: 34px !important;
   height: 34px !important;
   border-radius: 50% !important;
-  background: radial-gradient(circle at 50% 40%, #1a150c, #070605) !important;
+  background: #1C1C1C !important;
   border: 1px solid var(--au-line-strong) !important;
-  box-shadow: 0 0 16px rgba(246, 211, 107, .12);
   display: grid !important;
   place-items: center;
   padding: 5px;
@@ -305,7 +300,7 @@ html[data-brand="aurelius"] .message-row.ai-message > .avatar img {
   display: block !important;
 }
 html[data-brand="aurelius"] .message-row.ai-message > .content {
-  background: linear-gradient(180deg, rgba(22, 18, 12, .92), rgba(12, 10, 7, .92)) !important;
+  background: #181818 !important;
   border: 1px solid var(--au-line) !important;
   border-radius: 6px 20px 20px 20px !important;
   padding: 16px 22px 18px !important;
@@ -319,12 +314,11 @@ html[data-brand="aurelius"] .message-row.ai-message > .content::before {
   font-size: 10.5px;
   letter-spacing: .26em;
   text-transform: uppercase;
-  color: var(--au-gold);
-  opacity: .85;
+  color: var(--text-muted);
 }
 html[data-brand="aurelius"] .message-row.ai-message .ma-bar { padding-left: 46px; }
 html[data-brand="aurelius"] .ma-bar button:hover,
-html[data-brand="aurelius"] .ma-bar .on { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .ma-bar .on { color: var(--text-primary) !important; }
 
 /* Text in Antworten */
 html[data-brand="aurelius"] .ai-message .md h1,
@@ -339,25 +333,25 @@ html[data-brand="aurelius"] .ai-message .md h3 {
 html[data-brand="aurelius"] .ai-message .md h1 { font-size: 1.75em !important; }
 html[data-brand="aurelius"] .ai-message .md h2 { font-size: 1.5em !important; }
 html[data-brand="aurelius"] .ai-message .md h3 { font-size: 1.28em !important; }
-html[data-brand="aurelius"] .ai-message .md h4 { color: var(--au-gold) !important; font-family: var(--font-mono) !important; font-size: .78em !important; letter-spacing: .18em; text-transform: uppercase; }
-html[data-brand="aurelius"] .ai-message .md strong { color: #FFF7E3 !important; }
+html[data-brand="aurelius"] .ai-message .md h4 { color: var(--text-muted) !important; font-family: var(--font-mono) !important; font-size: .78em !important; letter-spacing: .18em; text-transform: uppercase; }
+html[data-brand="aurelius"] .ai-message .md strong { color: #FFFFFF !important; }
 html[data-brand="aurelius"] .ai-message .md a,
-html[data-brand="aurelius"] .ai-message .md a.cite { color: var(--au-gold) !important; text-decoration-color: rgba(246, 211, 107, .4) !important; }
+html[data-brand="aurelius"] .ai-message .md a.cite { color: var(--au-gold) !important; text-decoration-color: rgba(227, 188, 92, .4) !important; }
 html[data-brand="aurelius"] .ai-message .md hr {
   border: 0 !important; height: 1px !important;
-  background: linear-gradient(90deg, transparent, rgba(246, 211, 107, .55), transparent) !important;
+  background: var(--au-line-strong) !important;
   margin: 1.4em 0 !important;
 }
-html[data-brand="aurelius"] .ai-message .md blockquote { border-left: 2px solid var(--au-gold) !important; background: rgba(246, 211, 107, .05) !important; }
+html[data-brand="aurelius"] .ai-message .md blockquote { border-left: 2px solid var(--au-gold) !important; background: rgba(255, 255, 255, .05) !important; }
 html[data-brand="aurelius"] .ai-message .md ul > li::marker,
-html[data-brand="aurelius"] .ai-message .md ol > li::marker { color: var(--au-gold) !important; }
-html[data-brand="aurelius"] .ai-message .md :not(pre) > code { background: rgba(246, 211, 107, .09) !important; color: var(--au-gold-hi) !important; border-color: var(--au-line) !important; }
-html[data-brand="aurelius"] .ai-message .md table th { color: var(--au-gold) !important; font-family: var(--font-mono); font-size: .78em; letter-spacing: .1em; text-transform: uppercase; }
+html[data-brand="aurelius"] .ai-message .md ol > li::marker { color: var(--text-muted) !important; }
+html[data-brand="aurelius"] .ai-message .md :not(pre) > code { background: rgba(255, 255, 255, .09) !important; color: #F0F0F0 !important; border-color: var(--au-line) !important; }
+html[data-brand="aurelius"] .ai-message .md table th { color: var(--text-secondary) !important; font-family: var(--font-mono); font-size: .78em; letter-spacing: .1em; text-transform: uppercase; }
 html[data-brand="aurelius"] .ai-message .md table,
 html[data-brand="aurelius"] .ai-message .md th,
 html[data-brand="aurelius"] .ai-message .md td { border-color: var(--au-line) !important; }
 html[data-brand="aurelius"] .followup { border-color: var(--au-line) !important; color: var(--text-secondary) !important; }
-html[data-brand="aurelius"] .followup:hover { border-color: var(--au-gold) !important; color: var(--au-gold-pale) !important; background: rgba(246, 211, 107, .06) !important; }
+html[data-brand="aurelius"] .followup:hover { border-color: rgba(255, 255, 255, .2) !important; color: var(--text-primary) !important; background: rgba(255, 255, 255, .05) !important; }
 html[data-brand="aurelius"] .followup .material-symbols-outlined { color: var(--au-gold) !important; }
 
 /* ---------- Schaltflächen, Fokus, Dialoge ---------- */
@@ -365,31 +359,32 @@ html[data-brand="aurelius"] .btn-save,
 html[data-brand="aurelius"] .btn-primary,
 html[data-brand="aurelius"] .cc-btn-primary {
   background: var(--au-gold-btn) !important;
+  color: #141008 !important;
   border-color: transparent !important;
-  box-shadow: 0 4px 16px rgba(246, 211, 107, .22), inset 0 1px 0 rgba(255, 255, 255, .45) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35) !important;
 }
 html[data-brand="aurelius"] .btn-cancel { border-color: var(--au-line-strong) !important; }
-html[data-brand="aurelius"] .btn-cancel:hover { color: var(--au-gold) !important; border-color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .btn-cancel:hover { color: var(--text-primary) !important; border-color: rgba(255, 255, 255, .24) !important; }
 html[data-brand="aurelius"] :focus-visible { outline-color: var(--au-gold) !important; }
 html[data-brand="aurelius"] .modal-content,
 html[data-brand="aurelius"] .settings-modal .modal-content {
   border: 1px solid var(--au-line-strong) !important;
-  background: linear-gradient(180deg, #110E0A, #0A0907) !important;
+  background: linear-gradient(180deg, #181818, #101010) !important;
 }
 
 /* ---------- Login & Lade-Anzeige ---------- */
 html[data-brand="aurelius"] .login-screen {
   background:
-    radial-gradient(70% 50% at 30% 20%, rgba(246, 211, 107, .10), transparent 65%),
-    #070605 !important;
+    radial-gradient(70% 50% at 30% 20%, rgba(227, 188, 92, .05), transparent 65%),
+    #0e0e0e !important;
 }
-html[data-brand="aurelius"] .x-login-card { border-color: var(--au-line-strong) !important; background: rgba(14, 12, 8, .9) !important; }
+html[data-brand="aurelius"] .x-login-card { border-color: var(--au-line-strong) !important; background: rgba(24, 24, 24, .92) !important; }
 html[data-brand="aurelius"] .x-login-title {
   font-family: var(--font-serif) !important;
   font-style: italic;
   font-weight: 600 !important;
   font-size: clamp(30px, 3.4vw, 42px) !important;
-  background: var(--au-gold-grad);
+  background: var(--au-ink-grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent !important;
@@ -407,29 +402,29 @@ html[data-brand="aurelius"] .ap-mi[data-act="app"] { display: none !important; }
 /* Artefakt-Fenster */
 html[data-brand="aurelius"] .artifact-panel,
 html[data-brand="aurelius"] .ap-head { border-color: var(--au-line) !important; }
-html[data-brand="aurelius"] .ap-tabs button.active { color: var(--au-gold) !important; box-shadow: inset 0 -2px 0 var(--au-gold) !important; }
+html[data-brand="aurelius"] .ap-tabs button.active { color: var(--text-primary) !important; box-shadow: inset 0 -2px 0 var(--au-gold) !important; }
 
 
 /* ---------- Popups & Dialoge im Aurelius-Stil ---------- */
 html[data-brand="aurelius"] .modal-overlay,
 html[data-brand="aurelius"] .cd-overlay {
-  background: radial-gradient(70% 60% at 50% 40%, rgba(40, 30, 10, .55), rgba(0, 0, 0, .82)) !important;
+  background: rgba(0, 0, 0, .7) !important;
   backdrop-filter: blur(10px) saturate(1.1) !important;
   -webkit-backdrop-filter: blur(10px) saturate(1.1) !important;
 }
 html[data-brand="aurelius"] .modal-content,
 html[data-brand="aurelius"] .cd-modal,
 html[data-brand="aurelius"] .claude-confirm-box {
-  background: linear-gradient(180deg, #14110B 0%, #0A0907 100%) !important;
+  background: linear-gradient(180deg, #181818 0%, #101010 100%) !important;
   border: 1px solid var(--au-line-strong) !important;
   border-radius: 22px !important;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, .7), 0 0 0 1px rgba(246, 211, 107, .06), inset 0 1px 0 rgba(255, 235, 168, .06) !important;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .05) !important;
   position: relative;
 }
 html[data-brand="aurelius"] .modal-content::before,
 html[data-brand="aurelius"] .cd-modal::before {
   content: ''; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(246, 211, 107, .7), transparent);
+  background: linear-gradient(90deg, transparent, rgba(227, 188, 92, .45), transparent);
 }
 html[data-brand="aurelius"] .modal-content h2,
 html[data-brand="aurelius"] .modal-content h3,
@@ -447,7 +442,7 @@ html[data-brand="aurelius"] .cc-titles h3 {
 html[data-brand="aurelius"] .cc-icon,
 html[data-brand="aurelius"] .cd-head .material-symbols-outlined {
   color: var(--au-gold) !important;
-  background: rgba(246, 211, 107, .08) !important;
+  background: var(--au-accent-soft) !important;
   border: 1px solid var(--au-line) !important;
 }
 html[data-brand="aurelius"] .cc-sub,
@@ -456,62 +451,62 @@ html[data-brand="aurelius"] .settings-hint { color: var(--text-muted) !important
 html[data-brand="aurelius"] .cd-label,
 html[data-brand="aurelius"] .settings-section h4,
 html[data-brand="aurelius"] .settings-label {
-  font-family: var(--font-mono) !important; font-size: 10.5px !important; letter-spacing: .18em; text-transform: uppercase; color: rgba(246, 211, 107, .7) !important;
+  font-family: var(--font-mono) !important; font-size: 10.5px !important; letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted) !important;
 }
 html[data-brand="aurelius"] .cd-primary,
 html[data-brand="aurelius"] .cc-btn-primary {
-  background: var(--au-gold-btn) !important; color: #150F04 !important; border: 0 !important;
-  box-shadow: 0 6px 20px rgba(246, 211, 107, .25), inset 0 1px 0 rgba(255, 255, 255, .45) !important;
+  background: var(--au-gold-btn) !important; color: #141008 !important; border: 0 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35) !important;
 }
 html[data-brand="aurelius"] .cd-btn,
 html[data-brand="aurelius"] .cc-btn-outline,
 html[data-brand="aurelius"] .cc-btn-ghost { border-color: var(--au-line-strong) !important; color: var(--text-secondary) !important; }
 html[data-brand="aurelius"] .cd-btn:hover,
 html[data-brand="aurelius"] .cc-btn-outline:hover,
-html[data-brand="aurelius"] .cc-btn-ghost:hover { color: var(--au-gold) !important; border-color: var(--au-gold) !important; background: rgba(246, 211, 107, .06) !important; }
+html[data-brand="aurelius"] .cc-btn-ghost:hover { color: var(--text-primary) !important; border-color: rgba(255, 255, 255, .24) !important; background: rgba(255, 255, 255, .05) !important; }
 html[data-brand="aurelius"] .cd-input,
 html[data-brand="aurelius"] .settings-input,
 html[data-brand="aurelius"] .modal-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 html[data-brand="aurelius"] .modal-content select,
 html[data-brand="aurelius"] .modal-content textarea {
-  background: #0D0B08 !important; border: 1px solid var(--au-line-strong) !important; color: var(--text-primary) !important;
+  background: #121212 !important; border: 1px solid var(--au-line-strong) !important; color: var(--text-primary) !important;
   transition: border-color .25s ease, box-shadow .25s ease !important;
 }
 html[data-brand="aurelius"] .cd-input:focus,
 html[data-brand="aurelius"] .settings-input:focus,
 html[data-brand="aurelius"] .modal-content input:focus,
-html[data-brand="aurelius"] .modal-content textarea:focus { border-color: var(--au-gold) !important; box-shadow: 0 0 0 3px rgba(246, 211, 107, .12) !important; outline: none !important; }
+html[data-brand="aurelius"] .modal-content textarea:focus { border-color: rgba(227, 188, 92, .6) !important; box-shadow: 0 0 0 3px var(--au-accent-soft) !important; outline: none !important; }
 html[data-brand="aurelius"] input[type="checkbox"],
 html[data-brand="aurelius"] input[type="radio"],
 html[data-brand="aurelius"] input[type="range"],
 html[data-brand="aurelius"] progress { accent-color: var(--au-gold); }
 html[data-brand="aurelius"] .settings-tab.active,
 html[data-brand="aurelius"] .st-tab.active,
-html[data-brand="aurelius"] .settings-nav .active { color: var(--au-gold) !important; background: rgba(246, 211, 107, .08) !important; }
+html[data-brand="aurelius"] .settings-nav .active { color: var(--text-primary) !important; background: rgba(255, 255, 255, .08) !important; box-shadow: inset 2px 0 0 var(--au-gold); }
 
 /* Hinweise (Toasts) */
 html[data-brand="aurelius"] .toast {
-  background: linear-gradient(180deg, #17130C, #0D0B08) !important;
+  background: linear-gradient(180deg, #1C1C1C, #121212) !important;
   border: 1px solid var(--au-line-strong) !important;
   color: var(--text-primary) !important;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, .6), 0 0 30px rgba(246, 211, 107, .06) !important;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .6) !important;
   border-radius: 14px !important;
 }
 html[data-brand="aurelius"] .toast .material-symbols-outlined { color: var(--au-gold) !important; }
 html[data-brand="aurelius"] .toast.error .material-symbols-outlined { color: #F3A07A !important; }
-html[data-brand="aurelius"] .toast button { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .toast button { color: var(--text-primary) !important; }
 
 /* Denk-Anzeige, Werkzeug-Schritte, Ladezeile */
-html[data-brand="aurelius"] .think-panel { border-color: var(--au-line) !important; background: rgba(246, 211, 107, .03) !important; border-radius: 14px !important; }
+html[data-brand="aurelius"] .think-panel { border-color: var(--au-line) !important; background: rgba(255, 255, 255, .03) !important; border-radius: 14px !important; }
 html[data-brand="aurelius"] .think-head {
-  font-family: var(--font-serif) !important; font-style: italic; font-size: 1.08em !important; color: var(--au-gold-hi) !important;
+  font-family: var(--font-serif) !important; font-style: italic; font-size: 1.08em !important; color: var(--text-primary) !important;
 }
 html[data-brand="aurelius"] .think-time,
 html[data-brand="aurelius"] .think-model { font-family: var(--font-mono) !important; color: var(--text-muted) !important; letter-spacing: .06em; }
 html[data-brand="aurelius"] .think-chev,
-html[data-brand="aurelius"] .tool-step .ts-ic,
-html[data-brand="aurelius"] .tool-step b { color: var(--au-gold) !important; }
-html[data-brand="aurelius"] .tool-step { border-color: var(--au-line) !important; background: rgba(246, 211, 107, .03) !important; }
+html[data-brand="aurelius"] .tool-step b { color: var(--text-secondary) !important; }
+html[data-brand="aurelius"] .tool-step .ts-ic { color: var(--au-gold) !important; }
+html[data-brand="aurelius"] .tool-step { border-color: var(--au-line) !important; background: rgba(255, 255, 255, .03) !important; }
 html[data-brand="aurelius"] .cd-spin,
 html[data-brand="aurelius"] .cn-spin,
 html[data-brand="aurelius"] .sb-spin { --c: var(--au-gold) !important; border-top-color: var(--au-gold) !important; }
@@ -530,10 +525,10 @@ html[data-brand="aurelius"] .cw-pie,
 html[data-brand="aurelius"] .cw-lernplan,
 html[data-brand="aurelius"] .cw-browser-card,
 html[data-brand="aurelius"] .cw-pending {
-  background: linear-gradient(180deg, rgba(28, 23, 14, .9), rgba(14, 12, 8, .9)) !important;
-  border: 1px solid var(--au-line-strong) !important;
+  background: #1C1C1C !important;
+  border: 1px solid var(--au-line) !important;
   border-radius: 16px !important;
-  box-shadow: inset 0 1px 0 rgba(255, 235, 168, .05), 0 8px 24px rgba(0, 0, 0, .3) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .25) !important;
 }
 html[data-brand="aurelius"] .cw-card h3, html[data-brand="aurelius"] .cw-card h4,
 html[data-brand="aurelius"] .cw-quiz h3, html[data-brand="aurelius"] .cw-quiz h4,
@@ -542,9 +537,9 @@ html[data-brand="aurelius"] .cw-steps h3, html[data-brand="aurelius"] .cw-steps 
 html[data-brand="aurelius"] .cw-proscons h3, html[data-brand="aurelius"] .cw-proscons h4,
 html[data-brand="aurelius"] .cw-lernplan h3, html[data-brand="aurelius"] .cw-lernplan h4,
 html[data-brand="aurelius"] [class^="cw-"] [class$="-title"] {
-  font-family: var(--font-serif) !important; font-style: italic; font-weight: 600 !important; color: var(--au-gold-hi) !important; letter-spacing: 0 !important;
+  font-family: var(--font-serif) !important; font-style: italic; font-weight: 600 !important; color: var(--text-primary) !important; letter-spacing: 0 !important;
 }
-html[data-brand="aurelius"] .cw-stats .stat b { color: var(--au-gold-hi) !important; font-family: var(--font-serif) !important; font-size: 1.6em !important; }
+html[data-brand="aurelius"] .cw-stats .stat b { color: var(--text-primary) !important; font-family: var(--font-serif) !important; font-size: 1.6em !important; }
 html[data-brand="aurelius"] .cw-stats .stat span { font-family: var(--font-mono) !important; letter-spacing: .1em; text-transform: uppercase; font-size: .72em !important; color: var(--text-muted) !important; }
 html[data-brand="aurelius"] .cw-steps li::before,
 html[data-brand="aurelius"] .cw-steps li::marker { color: var(--au-gold) !important; border-color: var(--au-line-strong) !important; }
@@ -558,39 +553,39 @@ html[data-brand="aurelius"] .choice {
 html[data-brand="aurelius"] .cw-quiz button:hover:not(:disabled),
 html[data-brand="aurelius"] .cw-cards button:hover:not(:disabled),
 html[data-brand="aurelius"] .cw-tabs button:hover,
-html[data-brand="aurelius"] .choice:hover:not(:disabled) { border-color: var(--au-gold) !important; background: rgba(246, 211, 107, .07) !important; color: var(--au-gold-pale) !important; }
+html[data-brand="aurelius"] .choice:hover:not(:disabled) { border-color: rgba(255, 255, 255, .24) !important; background: rgba(255, 255, 255, .05) !important; color: var(--text-primary) !important; }
 html[data-brand="aurelius"] .cw-tabs button.on,
 html[data-brand="aurelius"] .cw-tabs button.active,
 html[data-brand="aurelius"] .cw-tabs [aria-selected="true"],
-html[data-brand="aurelius"] .choice.picked { background: var(--au-gold-btn) !important; color: #150F04 !important; border-color: transparent !important; }
+html[data-brand="aurelius"] .choice.picked { background: var(--au-accent-soft) !important; color: var(--text-primary) !important; border-color: rgba(227, 188, 92, .55) !important; }
 html[data-brand="aurelius"] .cw-quiz .correct,
 html[data-brand="aurelius"] .cw-quiz .right { border-color: #9BD3A0 !important; background: rgba(155, 211, 160, .10) !important; }
 html[data-brand="aurelius"] .cw-quiz .wrong { border-color: #E9967A !important; background: rgba(233, 150, 122, .10) !important; }
-html[data-brand="aurelius"] .cw-skel { background: linear-gradient(90deg, rgba(246, 211, 107, .04), rgba(246, 211, 107, .12), rgba(246, 211, 107, .04)) !important; background-size: 200% 100% !important; }
+html[data-brand="aurelius"] .cw-skel { background: linear-gradient(90deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, .12), rgba(255, 255, 255, .04)) !important; background-size: 200% 100% !important; }
 
 /* Artefakt-Karten & Galerie */
 html[data-brand="aurelius"] .art-card,
 html[data-brand="aurelius"] .artifact-card,
-html[data-brand="aurelius"] .we-card { border-color: var(--au-line) !important; background: linear-gradient(180deg, #15120C, #0D0B08) !important; }
+html[data-brand="aurelius"] .we-card { border-color: var(--au-line) !important; background: linear-gradient(180deg, #1A1A1A, #121212) !important; }
 html[data-brand="aurelius"] .art-card:hover,
 html[data-brand="aurelius"] .artifact-card:hover,
-html[data-brand="aurelius"] .we-card:hover { border-color: var(--au-gold) !important; box-shadow: 0 0 30px rgba(246, 211, 107, .10) !important; }
+html[data-brand="aurelius"] .we-card:hover { border-color: rgba(255, 255, 255, .2) !important; box-shadow: none !important; }
 
-/* Spotify-Miniplayer im Gold-Look */
-html[data-brand="aurelius"] .sp-mini { --sp-green: #F6D36B; }
+/* Spotify-Miniplayer: Grau mit Gold-Akzent */
+html[data-brand="aurelius"] .sp-mini { --sp-green: #E3BC5C; }
 html[data-brand="aurelius"] .sp-card,
 html[data-brand="aurelius"] .sp-pill {
-  background: linear-gradient(180deg, #17130C, #0C0A07) !important;
+  background: linear-gradient(180deg, #1C1C1C, #121212) !important;
   border-color: var(--au-line-strong) !important;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, .6), 0 0 30px rgba(246, 211, 107, .06) !important;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .6) !important;
 }
-html[data-brand="aurelius"] .sp-title { font-family: var(--font-serif); font-style: italic; font-size: 16px; color: var(--au-gold-hi); }
-html[data-brand="aurelius"] .sp-btn.sp-main { background: var(--au-gold-btn) !important; color: #150F04 !important; }
+html[data-brand="aurelius"] .sp-title { font-family: var(--font-serif); font-style: italic; font-size: 16px; color: var(--text-primary); }
+html[data-brand="aurelius"] .sp-btn.sp-main { background: var(--au-gold-btn) !important; color: #141008 !important; }
 
 /* Kontextmenüs der Seitenleiste */
-html[data-brand="aurelius"] .sb-ctx-menu { background: linear-gradient(180deg, #120F0A, #0B0907) !important; border: 1px solid var(--au-line-strong) !important; }
-html[data-brand="aurelius"] .sb-ctx-item:hover { background: rgba(246, 211, 107, .08) !important; color: var(--au-gold-pale) !important; }
-html[data-brand="aurelius"] .sb-head { font-family: var(--font-mono) !important; font-size: 10.5px !important; letter-spacing: .2em !important; text-transform: uppercase; color: rgba(246, 211, 107, .55) !important; }
+html[data-brand="aurelius"] .sb-ctx-menu { background: linear-gradient(180deg, #1A1A1A, #141414) !important; border: 1px solid var(--au-line-strong) !important; }
+html[data-brand="aurelius"] .sb-ctx-item:hover { background: rgba(255, 255, 255, .08) !important; color: var(--text-primary) !important; }
+html[data-brand="aurelius"] .sb-head { font-family: var(--font-mono) !important; font-size: 10.5px !important; letter-spacing: .2em !important; text-transform: uppercase; color: var(--text-muted) !important; }
 
 /* Weicher Wechsel zwischen Coden und Aurelius */
 ::view-transition-old(root),

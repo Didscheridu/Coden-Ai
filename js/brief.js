@@ -111,12 +111,89 @@ function render() {
     const cur = (state.briefs || []).find(b => b.id === view.openId);
     if (!cur) return paper.append(emptyEl());
     if (cur.status === 'running') return paper.append(progressEl(cur));
-    const ans = h('div', { class: 'answer bf-letter' });
-    paper.append(ans);
-    try { UI.renderRich(ans, view.text || '', 'bf' + cur.id); } catch (_) { ans.textContent = view.text; }
+    paper.append(letterEl(cur));
     paper.append(h('div', { class: 'bf-foot' },
         h('span', { text: cur.origin === 'manual' ? 'Auf Anfrage geschrieben' : 'Heute Nacht geschrieben' }),
         h('button', { type: 'button', class: 'bf-del', onclick: () => remove(cur.id) }, icon('delete'), h('span', { text: 'Löschen' }))));
+}
+
+// ---------- Der Brief, gegliedert: Kopf, Überblick, ausklappbare Abschnitte, Schlusswort ----------
+const openState = new Map(); // `${briefId}:${index}` → offen?
+const rich = (el, text, key) => { try { UI.renderRich(el, text || '', key); } catch (_) { el.textContent = text || ''; } return el; };
+
+// Ein- und Ausklappen mit weicher Höhen-Animation (statt hartem Springen)
+function smoothToggle(det, body, force) {
+    const willOpen = typeof force === 'boolean' ? force : !det.open;
+    if (willOpen === det.open) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !body.animate) { det.open = willOpen; return; }
+    det._anim?.cancel();
+    if (willOpen) {
+        det.open = true;
+        const end = body.scrollHeight;
+        det._anim = body.animate([{ height: '0px', opacity: 0 }, { height: end + 'px', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+    } else {
+        const start = body.scrollHeight;
+        det._anim = body.animate([{ height: start + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.65, 0, .35, 1)' });
+        det._anim.onfinish = () => { det.open = false; };
+    }
+}
+
+function sectionEl(sec, i, briefId) {
+    const key = `${briefId}:${i}`;
+    const isOpen = openState.has(key) ? openState.get(key) : sec.open;
+    const body = h('div', { class: 'bf-sec-body' });
+    body.append(rich(h('div', { class: 'answer bf-letter-md' }), sec.body, `bf${briefId}s${i}`));
+    const summary = h('summary', { class: 'bf-sec-sum' },
+        h('span', { class: 'bf-sec-ic' }, icon(sec.icon)),
+        h('span', { class: 'bf-sec-t' },
+            sec.label ? h('small', { text: sec.label }) : null,
+            h('b', { text: sec.title }),
+            sec.preview ? h('em', { text: sec.preview }) : null),
+        sec.tags.length ? h('span', { class: 'bf-tags' }, ...sec.tags.map(t => h('span', { text: t }))) : null,
+        h('span', { class: 'bf-chev' }, icon('expand_more')));
+    const det = h('details', { class: `bf-sec k-${sec.kind}` }, summary, body);
+    det.open = isOpen;
+    summary.addEventListener('click', (e) => { e.preventDefault(); const next = !det.open; openState.set(key, next); smoothToggle(det, body, next); syncAllBtn(); });
+    return det;
+}
+
+let allBtn = null;
+function syncAllBtn() {
+    if (!allBtn) return;
+    const secs = [...document.querySelectorAll('.bf-sec')];
+    const anyClosed = secs.some(d => !d.open);
+    allBtn.querySelector('span:last-child').textContent = anyClosed ? 'Alle aufklappen' : 'Alle zuklappen';
+    allBtn.querySelector('.material-symbols-outlined').textContent = anyClosed ? 'unfold_more' : 'unfold_less';
+}
+
+function letterEl(cur) {
+    const P = B().splitSections ? B().splitSections(view.text || '') : { head: view.text || '', sections: [], closing: '' };
+    const overview = P.sections.filter(x => x.kind === 'nacht' || x.kind === 'tag');
+    const work = P.sections.filter(x => !(x.kind === 'nacht' || x.kind === 'tag'));
+    const idx = (x) => P.sections.indexOf(x);
+    const count = work.filter(x => x.kind !== 'coden').length;
+    const tagCount = (t) => work.filter(x => x.tags.includes(t)).length;
+    allBtn = h('button', { type: 'button', class: 'bf-all', onclick: () => {
+        const secs = [...document.querySelectorAll('.bf-sec')]; const open = secs.some(d => !d.open);
+        secs.forEach((d, i) => { smoothToggle(d, d.querySelector('.bf-sec-body'), open); }); P.sections.forEach((_, i) => openState.set(`${cur.id}:${i}`, open));
+        setTimeout(syncAllBtn, 340);
+    } }, icon('unfold_more'), h('span', { text: 'Alle aufklappen' }));
+    const pills = [
+        count ? h('span', { class: 'bf-pill' }, icon('task_alt'), h('span', { text: `${count} ${count === 1 ? 'Arbeit' : 'Arbeiten'} erledigt` })) : null,
+        tagCount('Handschrift') ? h('span', { class: 'bf-pill' }, icon('stylus_note'), h('span', { text: `${tagCount('Handschrift')}× Handschrift` })) : null,
+        tagCount('Quiz') ? h('span', { class: 'bf-pill' }, icon('quiz'), h('span', { text: `${tagCount('Quiz')}× Quiz` })) : null,
+        tagCount('Karteikarten') ? h('span', { class: 'bf-pill' }, icon('style'), h('span', { text: 'Karteikarten' })) : null,
+        work.some(x => x.kind === 'coden') ? h('span', { class: 'bf-pill' }, icon('forum'), h('span', { text: 'Bericht von Coden' })) : null
+    ].filter(Boolean);
+    const el = h('div', { class: 'bf-letter' },
+        rich(h('div', { class: 'answer bf-lhead' }), P.head, `bf${cur.id}h`),
+        h('div', { class: 'bf-glance' }, h('div', { class: 'bf-pills' }, ...pills), P.sections.length ? allBtn : null),
+        overview.length ? h('div', { class: 'bf-group' }, ...overview.map(x => sectionEl(x, idx(x), cur.id))) : null,
+        work.length ? h('div', { class: 'bf-group-label', text: `Arbeiten der Nacht · ${work.length}` }) : null,
+        work.length ? h('div', { class: 'bf-group bf-work' }, ...work.map(x => sectionEl(x, idx(x), cur.id))) : null,
+        P.closing ? h('blockquote', { class: 'bf-closing' }, h('span', { class: 'bf-closing-mark', text: '„' }), rich(h('div', { class: 'answer' }), P.closing, `bf${cur.id}c`)) : null);
+    requestAnimationFrame(syncAllBtn);
+    return el;
 }
 
 function emptyEl() {

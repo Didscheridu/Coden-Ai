@@ -90,7 +90,7 @@
     // Ersetzt in der Oberfläche (Menüs, Popups, Hinweise, Modellnamen, Platzhalter, Tooltips) „Coden“ durch „Aurelius“.
     // Nicht angefasst werden Chat-Inhalte, Code, Eingaben, die Auswahl selbst und Chat-Titel. Beim Wechsel zurück wird alles
     // wiederhergestellt.
-    var SKIP = '#brand-splash, [data-brand-only], [data-no-brand], .answer, .user-message .content, .md, pre, code, textarea, [contenteditable="true"], script, style, .sb-chat, iframe, svg';
+    var SKIP = '#brand-splash, [data-brand-only], [data-no-brand], .answer, .user-message .content, .md, pre, code, textarea, [contenteditable="true"], script, style, .sb-chat, iframe, svg, .bf-view, .tool-step';  // Morgenbrief & Werkzeug-Schritte nennen Coden absichtlich (Schwester-KI)
     var ATTRS = ['placeholder', 'title', 'aria-label'];
     var touchedText = new Map(); // Textknoten -> Original
     var touchedAttr = new Map(); // Element -> { attr: Original }
