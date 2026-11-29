@@ -39,7 +39,7 @@ import { parseBrowserPreview } from './browser-core.js';
 export { parseHandwriting };
 
 // ---------- Blöcke finden ----------
-export const WIDGETS = ['quiz', 'flashcards', 'steps', 'stats', 'proscons', 'bars', 'tabs', 'plot', 'pie', 'lernplan', 'handwriting', 'browser', 'spotifycard'];
+export const WIDGETS = ['quiz', 'flashcards', 'steps', 'stats', 'proscons', 'bars', 'tabs', 'plot', 'pie', 'lernplan', 'handwriting', 'browser', 'spotifycard', 'connectorcard'];
 const NAMES = WIDGETS.join('|');
 const OPEN = new RegExp(`<(${NAMES})(\\s[^>]*)?>`, 'i');
 const attrsOf = (s) => { const a = {}; String(s || '').replace(/([a-zA-Z_-]+)\s*=\s*["“„]([^"“”]*)["”“]/g, (m, k, v) => { a[k.toLowerCase()] = v; }); return a; };

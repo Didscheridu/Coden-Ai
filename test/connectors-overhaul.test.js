@@ -1,0 +1,229 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const catalog = require('../shared/mcp-catalog');
+const cards = require('../shared/connector-cards-core');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+
+async function run() {
+  // 1. Katalog >= 200 eindeutige Konnektoren, saubere Kategorien, gültige HTTPS-URLs
+  assert.ok(catalog.LIBRARY.length >= 200, `Erwartet >= 200 Konnektoren, gefunden: ${catalog.LIBRARY.length}`);
+  const catIds = new Set(catalog.CATEGORIES.map(c => c.id));
+  const seenIds = new Set();
+  for (const item of catalog.LIBRARY) {
+    assert.ok(item.id && typeof item.id === 'string', 'Jeder Konnektor braucht eine ID');
+    assert.ok(!seenIds.has(item.id), `Doppelte Konnektor-ID: ${item.id}`);
+    seenIds.add(item.id);
+    assert.ok(item.name && item.desc, `Fehlender Name/Beschreibung bei ${item.id}`);
+    assert.ok(catIds.has(item.cat) && item.cat !== 'all', `Ungültige Kategorie ${item.cat} bei ${item.id}`);
+    assert.ok(/^https:\/\/[^/]+/i.test(item.url), `Ungültige HTTPS-URL bei ${item.id}: ${item.url}`);
+    assert.ok(['oauth', 'key', 'none', 'custom'].includes(item.auth), `Ungültiger Auth-Typ ${item.auth} bei ${item.id}`);
+  }
+
+  // Kern-Konnektoren müssen exakt erhalten sein
+  for (const coreId of ['github', 'notion', 'linear', 'figma', 'stripe', 'supabase', 'vercel', 'atlassian', 'todoist', 'calcom', 'canva']) {
+    assert.ok(catalog.byId(coreId), `Kern-Konnektor ${coreId} fehlt`);
+  }
+
+  // 2. Automatische Intent-Erkennung aus normaler Alltagssprache
+  const ghMatches = catalog.matchPrompt('Guck dir mal mein GitHub Repo an und schau nach offenen Pull Requests');
+  assert.ok(ghMatches.some(m => m.id === 'github'), 'GitHub muss bei Repo/PR-Anfrage erkannt werden');
+
+  const taskMatches = catalog.matchPrompt('Erstell mir ein neues Ticket im Sprint auf Linear');
+  assert.ok(taskMatches.some(m => m.id === 'linear'), 'Linear muss bei Sprint/Ticket-Anfrage erkannt werden');
+
+  const payMatches = catalog.matchPrompt('Zeig mir meine letzten Stripe Rechnungen und Umsätze');
+  assert.ok(payMatches.some(m => m.id === 'stripe'), 'Stripe muss bei Rechnungen/Umsätzen erkannt werden');
+
+  const designMatches = catalog.matchPrompt('Prüf mein Figma Design und die Komponenten');
+  assert.ok(designMatches.some(m => m.id === 'figma'), 'Figma muss bei Design/Komponenten erkannt werden');
+
+  const calMatches = catalog.matchPrompt('Mach einen Termin über Cal.com für morgen frei');
+  assert.ok(calMatches.some(m => m.id === 'calcom'), 'Cal.com muss bei Termin-Anfrage erkannt werden');
+
+  // ExcludeIds respektiert bereits verbundene Konnektoren
+  const filteredMatches = catalog.matchPrompt('Guck dir mein GitHub Repo an', { excludeIds: ['github'] });
+  assert.ok(!filteredMatches.some(m => m.id === 'github'), 'Verbundene Konnektoren dürfen nicht erneut vorgeschlagen werden');
+
+  // Alias-Auflösung via findByQuery
+  assert.strictEqual(catalog.findByQuery('gh')?.id, 'github');
+  assert.strictEqual(catalog.findByQuery('jira')?.id, 'atlassian');
+  assert.strictEqual(catalog.findByQuery('cal')?.id, 'calcom');
+  assert.strictEqual(catalog.findByQuery('Stripe')?.id, 'stripe');
+
+  // specialKindOf für Spezial-Karten-Kategorien
+  assert.strictEqual(catalog.specialKindOf(catalog.byId('github')), 'github');
+  assert.strictEqual(catalog.specialKindOf(catalog.byId('linear')), 'tasks');
+  assert.strictEqual(catalog.specialKindOf(catalog.byId('atlassian')), 'tasks');
+  assert.strictEqual(catalog.specialKindOf(catalog.byId('todoist')), 'tasks');
+  assert.strictEqual(catalog.specialKindOf(catalog.byId('calcom')), 'calendar');
+  assert.strictEqual(catalog.specialKindOf(catalog.byId('figma')), 'design');
+  assert.strictEqual(catalog.specialKindOf(catalog.byId('canva')), 'design');
+  assert.strictEqual(catalog.specialKindOf(catalog.byId('stripe')), 'payments');
+
+  // 3. Tag-Parser (<mcp_inspect/>, <mcp_suggest/>, hideConnectorTags)
+  const ins = cards.parseInspect('Ich prüfe kurz die Werkzeuge. <mcp_inspect server="GitHub" query="push"/>');
+  assert.deepStrictEqual(ins, { server: 'GitHub', query: 'push' });
+
+  const sugs = cards.parseSuggests('Dafür brauchst du GitHub und Figma.\n<mcp_suggest id="github" reason="Repo ansehen"/>\n<mcp_suggest id="figma" reason="Design prüfen"/>');
+  assert.strictEqual(sugs.length, 2);
+  assert.strictEqual(sugs[0].id, 'github');
+  assert.strictEqual(sugs[1].id, 'figma');
+
+  const hidden = cards.hideConnectorTags('Hallo <mcp_inspect server="GitHub"/> Welt <mcp_suggest id="stripe" reason="x"/>');
+  assert.strictEqual(hidden.replace(/\s+/g, ' ').trim(), 'Hallo Welt');
+
+  // 4. Diff & GitHub Push Preview
+  const diff = cards.computeLineDiff('const a = 1;\nconst b = 2;', 'const a = 1;\nconst b = 3;\nconst c = 4;');
+  assert.strictEqual(diff.added, 2);
+  assert.strictEqual(diff.removed, 1);
+
+  const ghPush = cards.buildGithubWritePreview({
+    server: { name: 'GitHub', catalogId: 'github' },
+    catalogItem: catalog.byId('github'),
+    tool: 'push_files',
+    args: {
+      owner: 'kayden',
+      repo: 'coden-ai',
+      branch: 'main',
+      message: 'feat: konnektoren verbessert',
+      files: [{ path: 'README.md', content: '# Coden AI\nNeu' }]
+    }
+  });
+  assert.ok(ghPush, 'GitHub push_files muss Push-Vorschau erzeugen');
+  assert.strictEqual(ghPush.repo, 'kayden/coden-ai');
+  assert.strictEqual(ghPush.branch, 'main');
+  assert.strictEqual(ghPush.files.length, 1);
+  assert.strictEqual(ghPush.files[0].path, 'README.md');
+
+  // 5. Spezial-Karten aus Tool-Ergebnissen
+  const ghRepoCard = cards.buildCardFromToolResult({
+    server: { name: 'GitHub', catalogId: 'github' },
+    catalogItem: catalog.byId('github'),
+    specialKind: 'github',
+    tool: 'get_repository',
+    args: { owner: 'kayden', repo: 'coden-ai' },
+    resultText: JSON.stringify({
+      full_name: 'kayden/coden-ai',
+      description: 'KI-Assistent für Schule & Code',
+      stargazers_count: 42,
+      forks_count: 5,
+      open_issues_count: 3,
+      default_branch: 'main',
+      language: 'JavaScript',
+      html_url: 'https://github.com/kayden/coden-ai'
+    })
+  });
+  assert.strictEqual(ghRepoCard?.k, 'github-repo');
+  assert.strictEqual(ghRepoCard.fullName, 'kayden/coden-ai');
+
+  const ghFilesCard = cards.buildCardFromToolResult({
+    server: { name: 'GitHub', catalogId: 'github' },
+    catalogItem: catalog.byId('github'),
+    specialKind: 'github',
+    tool: 'get_file_contents',
+    args: { owner: 'kayden', repo: 'coden-ai', path: 'js' },
+    resultText: JSON.stringify([
+      { name: 'app.js', path: 'js/app.js', type: 'file', size: 12000 },
+      { name: 'apps', path: 'js/apps', type: 'dir' }
+    ])
+  });
+  assert.strictEqual(ghFilesCard?.k, 'github-files');
+  assert.strictEqual(ghFilesCard.items[0].type, 'dir', 'Ordner sollen vor Dateien sortiert sein');
+
+  const tasksCard = cards.buildCardFromToolResult({
+    server: { name: 'Linear', catalogId: 'linear' },
+    catalogItem: catalog.byId('linear'),
+    specialKind: 'tasks',
+    tool: 'list_issues',
+    args: {},
+    resultText: JSON.stringify([
+      { identifier: 'COD-12', title: 'Konnektoren bauen', state: { name: 'In Progress' }, priority: 'High' },
+      { identifier: 'COD-13', title: 'Tests schreiben', state: { name: 'Done' }, priority: 'Medium' }
+    ])
+  });
+  assert.strictEqual(tasksCard?.k, 'tasks-list');
+  assert.strictEqual(tasksCard.items.length, 2);
+
+  const calCard = cards.buildCardFromToolResult({
+    server: { name: 'Cal.com', catalogId: 'calcom' },
+    catalogItem: catalog.byId('calcom'),
+    specialKind: 'calendar',
+    tool: 'list_bookings',
+    args: {},
+    resultText: JSON.stringify([
+      { title: 'Mathe-Nachhilfe', startTime: '2026-12-01T15:00:00Z', endTime: '2026-12-01T16:00:00Z', meetingUrl: 'https://cal.com/meet/1' }
+    ])
+  });
+  assert.strictEqual(calCard?.k, 'calendar-events');
+  assert.strictEqual(calCard.items.length, 1);
+
+  const figmaCard = cards.buildCardFromToolResult({
+    server: { name: 'Figma', catalogId: 'figma' },
+    catalogItem: catalog.byId('figma'),
+    specialKind: 'design',
+    tool: 'get_figma_file',
+    args: {},
+    resultText: JSON.stringify({
+      name: 'Coden UI Kit',
+      thumbnailUrl: 'https://figma.com/thumb.png',
+      palette: ['#8B7CF6', '#1C1C1F'],
+      frames: [{ name: 'Chat View', type: 'FRAME' }]
+    })
+  });
+  assert.strictEqual(figmaCard?.k, 'design-showcase');
+  assert.ok(figmaCard.colors.includes('#8B7CF6'), 'Hex-Farben sollen aus Figma-Daten extrahiert werden');
+
+  const stripeCard = cards.buildCardFromToolResult({
+    server: { name: 'Stripe', catalogId: 'stripe' },
+    catalogItem: catalog.byId('stripe'),
+    specialKind: 'payments',
+    tool: 'list_charges',
+    args: {},
+    resultText: JSON.stringify({
+      data: [
+        { id: 'ch_1', amount: 1999, currency: 'eur', status: 'succeeded', description: 'Pro Abo' },
+        { id: 'ch_2', amount: 4900, currency: 'eur', status: 'paid', description: 'Team Lizenz' }
+      ]
+    })
+  });
+  assert.strictEqual(stripeCard?.k, 'payments-ledger');
+  assert.strictEqual(stripeCard.items.length, 2);
+  assert.ok(stripeCard.totalFormatted.includes('68'), 'Summe muss korrekt berechnet sein');
+
+  // Round-trip cardBlock -> parseCard -> cardsToText
+  const sugCard = cards.buildSuggestCard(catalog.byId('github'), 'Für dein Repo', 'Schau dir mein Repo an');
+  const block = cards.cardBlock(sugCard);
+  const body = block.match(/<connectorcard>([\s\S]*?)<\/connectorcard>/)?.[1];
+  assert.strictEqual(cards.parseCard(body).id, 'github');
+  assert.ok(cards.cardsToText(block).includes('GitHub'));
+
+  // 6. Verdrahtungs-Verträge (static checks)
+  const indexHtml = read('index.html');
+  assert.ok(indexHtml.includes('shared/connector-cards-core.js'), 'index.html muss shared/connector-cards-core.js laden');
+
+  const richJs = read('js/rich-elements.js');
+  assert.ok(richJs.includes("'connectorcard'"), 'js/rich-elements.js muss connectorcard in WIDGETS enthalten');
+
+  const mcpJs = read('js/mcp.js');
+  assert.ok(mcpJs.includes('async inspectTools(') && mcpJs.includes('resolveTool(') && mcpJs.includes('askCustomInstance('), 'js/mcp.js muss inspectTools, resolveTool & askCustomInstance enthalten');
+
+  const appJs = read('js/app.js');
+  assert.ok(appJs.includes('registerConnectorCards()'), 'js/app.js muss registerConnectorCards() aufrufen');
+  assert.ok(appJs.includes('requestGithubPushPermission'), 'js/app.js muss requestGithubPushPermission nutzen');
+  assert.ok(appJs.includes('MCP.prompt(text)'), 'js/app.js muss userText an MCP.prompt(text) übergeben');
+
+  const serverMcp = read('server/mcp.js');
+  assert.ok(/MAX_CONNS\s*=\s*100/.test(serverMcp), 'server/mcp.js muss MAX_CONNS = 100 setzen');
+
+  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, alle Spezial-Karten & Verträge geprüft)`);
+}
+
+run().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

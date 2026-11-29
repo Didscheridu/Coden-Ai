@@ -15,7 +15,7 @@ const CATALOG = require('../shared/mcp-catalog');
 
 const ALLOW_PRIVATE = () => process.env.MCP_ALLOW_PRIVATE === '1'; // nur für Tests
 const MAX_BODY = 4 * 1024 * 1024, TIMEOUT = 30_000;
-const MAX_CONNS = 40;
+const MAX_CONNS = 100;
 const STATE_TTL_MS = 10 * 60_000;
 const consumedNonces = new Map(); // nonce -> expMs (Replay-Schutz)
 
