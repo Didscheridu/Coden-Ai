@@ -28,6 +28,7 @@ import { renderMemory } from './memory-ui.js';
 import { Skills } from './skills.js';
 import { Research } from './research.js';
 import { Tasks, resultAsMessages } from './tasks.js';
+import { Brief } from './brief.js';
 import { WebSearch } from './websearch.js';
 import * as Spotify from './spotify.js';
 import { mount as mountSpotifyPlayer, show as showSpotifyPlayer } from './spotify-player.js';
@@ -530,6 +531,8 @@ function initApp() {
     try {
         appInitialized = true; 
         refreshPush(); Tasks.start(); setTimeout(() => refreshUsageBanner(true), 1500);
+        // Aurelius' Morgenbrief: Lern-Studio-Stand schicken, heutigen Brief anstoßen (falls der nächtliche Lauf fehlte)
+        Brief.start({ chats: () => sessions.filter(x => /^au_/.test(String(x.id)) && !x.temp && x.messages?.length).slice(0, 8).map(x => x.title) });
         setModelLabel(document.getElementById('current-model-text')?.textContent);
         sessions = Storage.getSessions();
         
@@ -2407,7 +2410,7 @@ async function handleSend() {
       if (pastHits.length) {
           initialLive.think({ h: `Frühere Chats durchsucht (${pastHits.length} Treffer)`, v: pastHits.map(h => h.title).join(', ') });
       }
-      const systemPrompt = buildChatPrompt({ userName, extras: `${lpExtra}${weakExtra}${tutorExtra}${factExtra}${pastExtra}${followDocExtra}${(sessionAtSend.temp || !school) ? '' : StudyStore.context()}${nbExtra ? '\n' + nbExtra : ''}${hwExtra ? '\n' + hwExtra : ''}${hzExtra ? '\n' + hzExtra : ''}\n${MCP.prompt()}${ChatApps.prompt()}${personal}${Assistants.prompt(sessionAtSend.assistantId)}${skillInfo.text}${researchOn ? '' : WebSearch.prompt()}${spotifyPrompt()}${researchExtra}${proj.text}` });
+      const systemPrompt = buildChatPrompt({ userName, extras: `${lpExtra}${weakExtra}${tutorExtra}${factExtra}${pastExtra}${followDocExtra}${(sessionAtSend.temp || !school) ? '' : StudyStore.context()}${nbExtra ? '\n' + nbExtra : ''}${hwExtra ? '\n' + hwExtra : ''}${hzExtra ? '\n' + hzExtra : ''}\n${MCP.prompt()}${ChatApps.prompt()}${personal}${Assistants.prompt(sessionAtSend.assistantId)}${skillInfo.text}${researchOn ? '' : WebSearch.prompt()}${sessionAtSend.temp ? '' : Sisters()?.prompt(currentBrand()) || ''}${spotifyPrompt()}${researchExtra}${proj.text}` });
       context.unshift({ role: 'system', content: systemPrompt });
 
       Storage.syncNow(); // Frage sofort sichern, damit andere Geräte sie sehen
@@ -2422,7 +2425,7 @@ async function handleSend() {
         aiResponse = '';
         let extra = {};
         try {
-            aiResponse = await runAiResponse(context, effectiveTier, { research: researchOn && round === 0, depth: Research.depth(), ref: sessionAtSend.id, meta: { title: sessionAtSend.title, userText: text.slice(0, 2000), temp: !!sessionAtSend.temp }, signal: ac.signal, model: pinnedModel?.key, effort: isByokTier(effectiveTier) ? byokEffort(effectiveTier) : undefined, onExtra: (x) => { extra = { ...extra, ...x }; }, onThink: (k) => live.think(k), onModel: (m) => live.model(m), onDelta: (t) => { aiResponse = t; live.update(withPrefix(cite(hideImageTags(t)))); } });
+            aiResponse = await runAiResponse(context, effectiveTier, { research: researchOn && round === 0, depth: Research.depth(), ref: sessionAtSend.id, meta: { title: sessionAtSend.title, userText: text.slice(0, 2000), temp: !!sessionAtSend.temp }, signal: ac.signal, model: pinnedModel?.key, effort: isByokTier(effectiveTier) ? byokEffort(effectiveTier) : undefined, onExtra: (x) => { extra = { ...extra, ...x }; }, onThink: (k) => live.think(k), onModel: (m) => live.model(m), onDelta: (t) => { aiResponse = t; live.update(withPrefix(cite(hideImageTags(Sisters() ? Sisters().strip(t) : t)))); } });
             if (researchOn && round === 0) ResearchLib.bust(); // Deep Research landet auch in der Research-Bibliothek
             lastRaw = aiResponse;
             // Websuche (wie bei Claude): <web_search>…</web_search> → suchen, Treffer nummeriert zurückgeben, weiter in derselben Nachricht
@@ -2440,6 +2443,25 @@ async function handleSend() {
                     : toolStep({ tool: 'Websuche', src: `„${webQ}“`, note: `${numbered.length} Ergebnis${numbered.length === 1 ? '' : 'se'}`, list: WebSearch.lines(numbered), icon: 'language' }));
                 live.update(shownPrefix);
                 context.push({ role: 'user', content: why ? `Die Websuche ist gerade nicht erreichbar (${why}). Beantworte die Frage mit deinem Wissen und sag dazu, dass du nicht nachsehen konntest.` : WebSearch.block(webQ, numbered) });
+                aiResponse = '';
+                continue;
+            }
+            // Coden ↔ Aurelius: <ask_coden>…</ask_coden> bzw. <ask_aurelius>…</ask_aurelius> → die andere KI fragen, weiter in derselben Nachricht
+            const sisterQ = round < 5 && Sisters() && !parseCall(aiResponse) ? Sisters().requested(aiResponse, currentBrand()) : null;
+            if (sisterQ) {
+                const SIS = Sisters(); const who = SIS.NAMES[sisterQ.to];
+                const pre = hideImageTags(SIS.strip(aiResponse)).trim();
+                context.push({ role: 'assistant', content: aiResponse.trim() });
+                shownPrefix = withPrefix(cite(pre));
+                live.update(withPrefix(toolStep({ tool: `${who} gefragt`, src: `„${sisterQ.question.slice(0, 120)}“`, running: true, icon: 'forum' })));
+                let answer = '', why = '';
+                try {
+                    const r = await apiJson('/sisters/ask', { method: 'POST', body: JSON.stringify({ to: sisterQ.to, question: sisterQ.question, name: userName, context: sisterQ.to === 'aurelius' ? StudyStore.context() : '' }) });
+                    answer = r.answer || '';
+                } catch (e) { why = e.message; }
+                shownPrefix = withPrefix(toolStep({ tool: `${who} gefragt`, src: `„${sisterQ.question.slice(0, 120)}“`, note: why ? 'nicht erreichbar' : 'hat geantwortet', err: !!why, result: answer.slice(0, 1500), icon: 'forum' }));
+                live.update(shownPrefix);
+                context.push({ role: 'user', content: SIS.block(sisterQ.to, sisterQ.question, answer, why) });
                 aiResponse = '';
                 continue;
             }
@@ -2820,6 +2842,7 @@ function mountSpotify() {
         try { await Spotify.connect(); } catch (e) { toast(e.message || String(e), { type: 'error', ms: 6000 }); }
     });
 }
+const Sisters = () => window.CodenSisters || null; // shared/sisters-core.js
 const spotifyPrompt = () => { try { return window.CodenSpotify ? window.CodenSpotify.prompt(Spotify.promptInfo()) : ''; } catch (_) { return ''; } };
 function toolStep({ tool = '', src = '', args, result, err, note, running, waiting, skill, list, icon: ic }) {
     if (skill) return `<div class="tool-step skill"><span class="material-symbols-outlined ts-ic">auto_awesome</span> Skill <b>${escHtml(skill)}</b> <span class="ts-src">geladen</span></div>`;
@@ -3039,6 +3062,7 @@ document.getElementById('welcome-chips')?.addEventListener('click', (e) => {
 // Aurelius-Chips: Text vorbereiten, der Nutzer ergänzt Thema/Aufgabe selbst
 document.querySelector('.au-starter-grid')?.addEventListener('click', (e) => {
     const c = e.target.closest('.chip'); if (!c || !chatInput) return;
+    if (c.dataset.go) { location.hash = '#/' + c.dataset.go; return; }
     chatInput.value = c.dataset.prompt; chatInput.focus();
     try { chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length); } catch (_) {}
     chatInput.dispatchEvent(new Event('input', { bubbles: true }));

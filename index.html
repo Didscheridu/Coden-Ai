@@ -58,6 +58,7 @@
     <link rel="stylesheet" href="css/design.css">
     <link rel="stylesheet" href="css/spotify.css">
     <link rel="stylesheet" href="css/responsive.css">
+    <link rel="stylesheet" href="css/brief.css">
     <link rel="stylesheet" href="css/aurelius.css">
     <link rel="stylesheet" href="css/splash.css">
     <link rel="stylesheet" href="css/motion.css">
@@ -262,6 +263,7 @@
                 <div id="search-container" class="sb-search"><input type="text" id="chat-search-input" placeholder="Chats durchsuchen…" autocomplete="off"></div>
                 <a href="#/apps" class="sb-item" id="open-apps-btn" data-route="apps" data-brand-only="coden"><span class="material-symbols-outlined">apps</span><span class="sb-label">Apps</span></a>
                 <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen" data-brand-only="aurelius"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span></a>
+                <a href="#/morgenbrief" class="sb-item" id="open-brief-btn" data-route="morgenbrief" data-brand-only="aurelius"><span class="material-symbols-outlined">wb_twilight</span><span class="sb-label">Morgenbrief</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
                 <a href="#/research" class="sb-item" id="open-research-btn" data-route="research" data-brand-only="aurelius"><span class="material-symbols-outlined">travel_explore</span><span class="sb-label">Recherche</span></a>
                 <a href="#/humanizer" class="sb-item" id="open-humanizer-btn" data-route="humanizer" data-brand-only="aurelius"><span class="material-symbols-outlined">auto_fix_high</span><span class="sb-label">Texte verbessern</span></a>
                 <a href="#/artefakte" class="sb-item" id="open-artifacts-btn" data-route="artefakte"><span class="material-symbols-outlined">deployed_code</span><span class="sb-label">Artefakte</span></a>
@@ -432,6 +434,7 @@
                         <button class="chip" data-prompt="Baue mir ein kleines Spiel als Webseite, das ich direkt spielen kann."><span class="material-symbols-outlined">sports_esports</span><span class="chip-copy"><strong>Spiel erstellen</strong><small>Sofort spielbar</small></span></button>
                     </div>
                 <div class="chips x-starter-grid au-starter-grid" data-brand-only="aurelius">
+                        <button class="chip" data-go="morgenbrief"><span class="material-symbols-outlined">wb_twilight</span><span class="chip-copy"><strong>Morgenbrief</strong><small>Was heute ansteht</small></span></button>
                         <button class="chip" data-prompt="Erstelle mir einen übersichtlichen Lernzettel zum Thema: "><span class="material-symbols-outlined">description</span><span class="chip-copy"><strong>Lernzettel</strong><small>Kompakt &amp; klar</small></span></button>
                         <button class="chip" data-prompt="Erkläre mir diese Aufgabe Schritt für Schritt, ohne mir gleich die Lösung zu verraten:"><span class="material-symbols-outlined">school</span><span class="chip-copy"><strong>Aufgabe erklären</strong><small>Schritt für Schritt</small></span></button>
                         <button class="chip" data-prompt="Verbessere meinen Text (Rechtschreibung, Ausdruck, Aufbau) und erkläre kurz die wichtigsten Änderungen:"><span class="material-symbols-outlined">edit_note</span><span class="chip-copy"><strong>Text verbessern</strong><small>Ausdruck &amp; Fehler</small></span></button>
@@ -694,6 +697,8 @@
     <script src="shared/research-core.js"></script>
     <script src="shared/spotify-core.js"></script>
     <script src="shared/tasks-core.js"></script>
+    <script src="shared/brief-core.js"></script>
+    <script src="shared/sisters-core.js"></script>
     <script src="shared/upload-check.js"></script>
     <script src="js/vendor/qrcode.js"></script>
     <script type="module" src="js/app.js"></script>

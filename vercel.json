@@ -96,5 +96,15 @@
       "maxDuration": 300,
       "includeFiles": "{kit/**,firebase-applet-config.json}"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/tasks",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/morning",
+      "schedule": "0 5 * * *"
+    }
+  ]
 }

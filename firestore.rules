@@ -278,6 +278,38 @@ service cloud.firestore {
         && (!('created_at' in data) || isIsoOrTs(data.created_at));
     }
 
+    // Aurelius' Morgenbrief: Einstellungen + letzter Lern-Studio-Schnappschuss (Dokument-Id = uid)
+    function isValidBriefSettings(data, uid) {
+      return data.keys().hasAll(['uid', 'enabled', 'time', 'tz'])
+        && data.keys().hasOnly(['uid', 'email', 'is_owner', 'enabled', 'time', 'tz', 'last_date', 'manual_day', 'manual_count', 'snapshot', 'snapshot_at', 'created_at', 'updated_at'])
+        && data.uid == uid
+        && data.enabled is bool
+        && isStr(data.time, 5, 5) && isStr(data.tz, 1, 80)
+        && isOptStr(data, 'email', 200)
+        && (!('is_owner' in data) || data.is_owner is bool)
+        && isOptStr(data, 'last_date', 10) && isOptStr(data, 'manual_day', 10)
+        && (!('manual_count' in data) || (data.manual_count is int && data.manual_count >= 0 && data.manual_count <= 100))
+        && isOptStr(data, 'snapshot', 30000)
+        && (!('snapshot_at' in data) || data.snapshot_at == null || isIsoOrTs(data.snapshot_at))
+        && (!('created_at' in data) || isIsoOrTs(data.created_at))
+        && (!('updated_at' in data) || isIsoOrTs(data.updated_at));
+    }
+    function isValidMorningBrief(data) {
+      return data.keys().hasAll(['id', 'uid', 'date', 'status'])
+        && data.keys().hasOnly(['id', 'uid', 'date', 'origin', 'status', 'title', 'text', 'seen', 'steps', 'created_at', 'done_at'])
+        && data.id is int && data.id > 0
+        && isStr(data.uid, 1, 128)
+        && isStr(data.date, 10, 10)
+        && isOptStr(data, 'origin', 10)
+        && data.status in ['running', 'done', 'error']
+        && isOptStr(data, 'title', 120)
+        && isOptStr(data, 'text', 60000)
+        && (!('seen' in data) || data.seen is bool)
+        && (!('steps' in data) || (data.steps is list && data.steps.size() <= 12))
+        && (!('created_at' in data) || isIsoOrTs(data.created_at))
+        && (!('done_at' in data) || data.done_at == null || isIsoOrTs(data.done_at));
+    }
+
     function isValidTaskResult(data) {
       return data.keys().hasAll(['id', 'uid', 'title', 'text', 'ok', 'seen'])
         && data.keys().hasOnly(['id', 'uid', 'task_id', 'title', 'text', 'ok', 'seen', 'created_at'])
@@ -1021,6 +1053,27 @@ service cloud.firestore {
         && incoming().uid == existing().uid && incoming().id == existing().id
         && incoming().diff(existing()).affectedKeys().hasOnly(['seen']);
       allow delete: if isNumId(resId) && (isOwner(existing().uid) || isAdmin());
+    }
+
+    match /brief_settings/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdminToken();
+      allow create, update: if isVerified() && isValidId(uid) && isValidBriefSettings(incoming(), uid) && (isOwner(uid) || isAdmin())
+        && (incoming().get('is_owner', false) == false || isAdminToken());
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    match /morning_briefs/{briefId} {
+      allow get: if isNumId(briefId) && (resource == null || isOwner(resource.data.uid) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdminToken());
+      allow create: if isVerified() && isNumId(briefId) && isValidMorningBrief(incoming())
+        && incoming().uid == request.auth.uid
+        && string(incoming().id) == briefId;
+      allow update: if isVerified() && isNumId(briefId) && isValidMorningBrief(incoming())
+        && (isOwner(existing().uid) || isAdmin())
+        && incoming().uid == existing().uid && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'title', 'text', 'seen', 'steps', 'done_at']);
+      allow delete: if isNumId(briefId) && (isOwner(existing().uid) || isAdmin());
     }
 
     // ---------- Design (Social-Media-Designs) ----------

@@ -20,7 +20,7 @@
         }
     };
     // Bereiche, die nur zu einer Marke gehören (beim Wechsel geht es dann zurück in den Chat)
-    var ONLY = { coden: ['apps', 'design', 'buddy'], aurelius: ['lernen', 'humanizer', 'research'] };
+    var ONLY = { coden: ['apps', 'design', 'buddy'], aurelius: ['lernen', 'humanizer', 'research', 'morgenbrief'] };
     var listeners = [];
     var root = document.documentElement;
 
