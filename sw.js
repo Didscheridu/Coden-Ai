@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v3'; // v3: Aurelius entfernt (alte Oberfläche aus dem Cache werfen)
+const SHELL_CACHE = 'coden-shell-v4'; // v4: Network-first für eigene JS/CSS-Dateien (sofort aktuelle Fixes)
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [
@@ -184,13 +184,21 @@ async function handleNavigation(req) {
 
 async function handleShellAsset(req, url) {
   const cache = await caches.open(SHELL_CACHE);
-  if (url.pathname === '/firebase-applet-config.json') {
+  const isOwnCode = url.origin === self.location.origin && (
+    url.pathname === '/firebase-applet-config.json'
+    || /\.(?:js|css)$/i.test(url.pathname)
+    || url.pathname.startsWith('/shared/')
+  );
+  if (isOwnCode) {
     try {
-      const res = await fetchWithTimeout(req, 3000);
+      const res = await fetchWithTimeout(req, 2500);
       if (res.ok) cache.put(req, res.clone()).catch(() => {});
       return res;
     } catch (_) {
-      return (await cache.match(req)) || new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } });
+      return (await cache.match(req)) || new Response(url.pathname.endsWith('.json') ? '{}' : '', {
+        status: 503,
+        headers: url.pathname.endsWith('.json') ? { 'Content-Type': 'application/json' } : {}
+      });
     }
   }
   const cached = await cache.match(req);

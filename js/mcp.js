@@ -33,10 +33,16 @@ const mirrorKeysFor = (s) => {
 };
 const readMirrorEntry = (map, k) => {
     const v = map?.[k];
-    if (!v) return { server: false, tools: {} };
-    if (typeof v === 'number' || v === true) return { server: true, tools: {} }; // altes Format abwärtskompatibel
-    if (typeof v === 'object') return { server: !!v.server, tools: (v.tools && typeof v.tools === 'object') ? v.tools : {} };
-    return { server: false, tools: {} };
+    if (!v) return { server: false, tools: {}, blocked: {} };
+    if (typeof v === 'number' || v === true) return { server: true, tools: {}, blocked: {} }; // altes Format abwärtskompatibel
+    if (typeof v === 'object') {
+        return {
+            server: !!v.server,
+            tools: (v.tools && typeof v.tools === 'object') ? v.tools : {},
+            blocked: (v.blocked && typeof v.blocked === 'object') ? v.blocked : {}
+        };
+    }
+    return { server: false, tools: {}, blocked: {} };
 };
 const connKey = (s) => String(s?.id || s?.url || s?.name || '');
 // Lokaler Spiegel = Offline-Rückfall. Nach jedem Laden aus dem Konto wird er auf den Kontostand gesetzt.
@@ -44,10 +50,15 @@ function syncMirrorFromCloud() {
     const map = loadAlways();
     for (const c of cloudConns) {
         const tools = {};
+        const blocked = {};
         (Array.isArray(c.alwaysAllowedTools) ? c.alwaysAllowedTools : []).forEach(t => { tools[t] = 1; });
+        (Array.isArray(c.blockedTools) ? c.blockedTools : []).forEach(t => { blocked[t] = 1; });
         for (const k of mirrorKeysFor(c)) {
-            if (c.alwaysAllowed || Object.keys(tools).length) map[k] = { server: !!c.alwaysAllowed, tools };
-            else delete map[k];
+            if (c.alwaysAllowed || Object.keys(tools).length || Object.keys(blocked).length) {
+                map[k] = { server: !!c.alwaysAllowed, tools, blocked };
+            } else {
+                delete map[k];
+            }
         }
     }
     saveAlways(map);
@@ -216,44 +227,175 @@ export const MCP = {
         if (live && cloudLoaded) {
             return {
                 server: Boolean(live.alwaysAllowed),
-                tools: Array.isArray(live.alwaysAllowedTools) ? live.alwaysAllowedTools.map(String) : []
+                tools: Array.isArray(live.alwaysAllowedTools) ? live.alwaysAllowedTools.map(String) : [],
+                blocked: Array.isArray(live.blockedTools) ? live.blockedTools.map(String) : []
             };
         }
         const map = loadAlways();
         let server = Boolean(s?.alwaysAllowed);
         const tools = new Set(Array.isArray(s?.alwaysAllowedTools) ? s.alwaysAllowedTools.map(String) : []);
+        const blocked = new Set(Array.isArray(s?.blockedTools) ? s.blockedTools.map(String) : []);
         for (const k of mirrorKeysFor(s)) {
             const e = readMirrorEntry(map, k);
             if (e.server) server = true;
             Object.keys(e.tools).forEach(t => { if (e.tools[t]) tools.add(t); });
+            Object.keys(e.blocked).forEach(t => { if (e.blocked[t]) blocked.add(t); });
         }
-        return { server, tools: [...tools] };
+        return { server, tools: [...tools], blocked: [...blocked] };
+    },
+    isToolBlocked: (s, toolName = '') => {
+        if (!s || !toolName) return false;
+        const st = MCP.alwaysState(s);
+        return st.blocked.includes(String(toolName));
+    },
+    toolPolicy: (s, toolName = '') => {
+        if (!s || !toolName) return 'ask';
+        const t = String(toolName);
+        const st = MCP.alwaysState(s);
+        if (st.blocked.includes(t)) return 'blocked';
+        if (st.server || st.tools.includes(t)) return 'always';
+        return 'ask';
     },
     isAlwaysAllowed: (s, toolName = '') => {
         if (!s) return false;
         const st = MCP.alwaysState(s);
+        if (toolName && st.blocked.includes(String(toolName))) return false;
         if (st.server) return true;
         if (toolName && st.tools.includes(String(toolName))) return true;
         return false;
+    },
+    setToolPolicy: (s, toolName, policy) => {
+        if (!s || !toolName) return;
+        const t = String(toolName).trim();
+        if (!t) return;
+        const nextPol = policy === 'always' || policy === 'blocked' ? policy : 'ask';
+        const curState = MCP.alwaysState(s);
+        const allToolNames = (Array.isArray(s.tools) ? s.tools : []).map(x => String(x?.name || '')).filter(Boolean);
+
+        // Falls bisher der ganze Server auf „Immer“ stand und ein einzelnes Werkzeug auf „Fragen“/„Sperren“ gestellt wird,
+        // bleiben alle anderen Werkzeuge auf „Immer“, während server-weites alwaysAllowed auf false wechselt.
+        let nextServer = curState.server;
+        const nextTools = new Set(curState.tools);
+        const nextBlocked = new Set(curState.blocked);
+
+        if (nextPol === 'always') {
+            nextBlocked.delete(t);
+            if (!nextServer) nextTools.add(t);
+        } else {
+            if (nextServer) {
+                nextServer = false;
+                for (const name of allToolNames) {
+                    if (name !== t && !nextBlocked.has(name)) nextTools.add(name);
+                }
+            }
+            nextTools.delete(t);
+            if (nextPol === 'blocked') nextBlocked.add(t);
+            else nextBlocked.delete(t);
+        }
+
+        const toolsArr = [...nextTools];
+        const blockedArr = [...nextBlocked];
+
+        // 1) Lokaler Spiegel
+        const map = loadAlways();
+        const toolsObj = {};
+        toolsArr.forEach(x => { toolsObj[x] = 1; });
+        const blockedObj = {};
+        blockedArr.forEach(x => { blockedObj[x] = 1; });
+        for (const k of mirrorKeysFor(s)) {
+            if (nextServer || toolsArr.length || blockedArr.length) {
+                map[k] = { server: nextServer, tools: toolsObj, blocked: blockedObj };
+            } else {
+                delete map[k];
+            }
+        }
+        saveAlways(map);
+
+        // 2) In-Memory sofort aktualisieren
+        const applyLocal = (c) => {
+            if (!c) return;
+            c.alwaysAllowed = nextServer;
+            c.alwaysAllowedTools = toolsArr;
+            c.blockedTools = blockedArr;
+        };
+        cloudConns.forEach(c => { if (String(c.id) === String(s.id)) applyLocal(c); });
+        applyLocal(s);
+        notifyChange();
+
+        // 3) Dauerhaft in Firestore über Server-API speichern
+        if (s.isCloud && s.id) {
+            apiJson(`/mcp/connections/${encodeURIComponent(s.id)}`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                    alwaysAllowed: nextServer,
+                    alwaysAllowedTools: toolsArr,
+                    blockedTools: blockedArr
+                })
+            }).then(r => {
+                if (r?.connection) {
+                    const idx = cloudConns.findIndex(x => String(x.id) === String(r.connection.id));
+                    if (idx >= 0) cloudConns[idx] = r.connection;
+                    notifyChange();
+                }
+            }).catch(() => {});
+        }
+    },
+    setBlockedTools: (s, blockedList = []) => {
+        if (!s) return;
+        const clean = [...new Set((Array.isArray(blockedList) ? blockedList : []).map(x => String(x || '').trim()).filter(Boolean))];
+        const curState = MCP.alwaysState(s);
+        const toolsArr = curState.tools.filter(t => !clean.includes(t));
+        const map = loadAlways();
+        const toolsObj = {};
+        toolsArr.forEach(x => { toolsObj[x] = 1; });
+        const blockedObj = {};
+        clean.forEach(x => { blockedObj[x] = 1; });
+        for (const k of mirrorKeysFor(s)) {
+            if (curState.server || toolsArr.length || clean.length) {
+                map[k] = { server: curState.server, tools: toolsObj, blocked: blockedObj };
+            } else {
+                delete map[k];
+            }
+        }
+        saveAlways(map);
+        cloudConns.forEach(c => {
+            if (String(c.id) === String(s.id)) { c.blockedTools = clean; c.alwaysAllowedTools = toolsArr; }
+        });
+        s.blockedTools = clean;
+        s.alwaysAllowedTools = toolsArr;
+        notifyChange();
+        if (s.isCloud && s.id) {
+            apiJson(`/mcp/connections/${encodeURIComponent(s.id)}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ blockedTools: clean, alwaysAllowedTools: toolsArr })
+            }).then(r => {
+                if (r?.connection) {
+                    const idx = cloudConns.findIndex(x => String(x.id) === String(r.connection.id));
+                    if (idx >= 0) cloudConns[idx] = r.connection;
+                    notifyChange();
+                }
+            }).catch(() => {});
+        }
     },
     setAlwaysAllowed: (s, opt = true) => {
         if (!s) return;
         const cfg = typeof opt === 'boolean'
             ? { scope: 'server', allow: opt }
-            : (opt && typeof opt === 'object' ? { scope: opt.scope || (opt.tool ? 'tool' : 'server'), tool: opt.tool || '', allow: opt.allow !== false } : { scope: 'server', allow: true });
+            : (opt && typeof opt === 'object' ? { scope: opt.scope || (opt.tool ? 'tool' : 'server'), tool: opt.tool || '', allow: opt.allow !== false, clearTools: !!opt.clearTools, clearBlocked: !!opt.clearBlocked } : { scope: 'server', allow: true });
 
         // 1) Lokaler Multi-Key-Spiegel (sofort aktiv, überlebt Reconnect/Reload auch offline)
         const map = loadAlways();
         for (const k of mirrorKeysFor(s)) {
             const cur = readMirrorEntry(map, k);
             if (cfg.scope === 'tool' && cfg.tool) {
-                if (cfg.allow) cur.tools[cfg.tool] = Date.now();
+                if (cfg.allow) { cur.tools[cfg.tool] = Date.now(); delete cur.blocked[cfg.tool]; }
                 else delete cur.tools[cfg.tool];
             } else {
                 cur.server = !!cfg.allow;
                 if (!cfg.allow && cfg.clearTools) cur.tools = {};
+                if (cfg.clearBlocked) cur.blocked = {};
             }
-            if (cur.server || Object.keys(cur.tools).length > 0) map[k] = cur;
+            if (cur.server || Object.keys(cur.tools).length > 0 || Object.keys(cur.blocked).length > 0) map[k] = cur;
             else delete map[k];
         }
         saveAlways(map);
@@ -265,9 +407,11 @@ export const MCP = {
                 const list = new Set(Array.isArray(c.alwaysAllowedTools) ? c.alwaysAllowedTools : []);
                 if (cfg.allow) list.add(cfg.tool); else list.delete(cfg.tool);
                 c.alwaysAllowedTools = [...list];
+                if (cfg.allow && Array.isArray(c.blockedTools)) c.blockedTools = c.blockedTools.filter(x => x !== cfg.tool);
             } else {
                 c.alwaysAllowed = !!cfg.allow;
                 if (!cfg.allow && cfg.clearTools) c.alwaysAllowedTools = [];
+                if (cfg.clearBlocked) c.blockedTools = [];
             }
         };
         cloudConns.forEach(c => {
@@ -280,7 +424,9 @@ export const MCP = {
         if (s.isCloud && s.id) {
             const body = cfg.scope === 'tool' && cfg.tool
                 ? (cfg.allow ? { addAlwaysTool: cfg.tool } : { revokeAlwaysTool: cfg.tool })
-                : (cfg.allow ? { alwaysAllowed: true } : { alwaysAllowed: false, ...(cfg.clearTools ? { alwaysAllowedTools: [] } : {}) });
+                : (cfg.allow
+                    ? { alwaysAllowed: true, ...(cfg.clearBlocked ? { blockedTools: [] } : {}) }
+                    : { alwaysAllowed: false, ...(cfg.clearTools ? { alwaysAllowedTools: [] } : {}), ...(cfg.clearBlocked ? { blockedTools: [] } : {}) });
             apiJson(`/mcp/connections/${encodeURIComponent(s.id)}`, {
                 method: 'PATCH',
                 body: JSON.stringify(body)
@@ -294,11 +440,19 @@ export const MCP = {
         }
     },
     hasAlwaysAllowed: () => {
-        if (Object.keys(loadAlways()).length > 0) return true;
+        const map = loadAlways();
+        if (Object.values(map).some(v => v === true || typeof v === 'number' || (v && (v.server || Object.keys(v.tools || {}).length > 0)))) return true;
         return mergeAll().some(c => c.alwaysAllowed || (Array.isArray(c.alwaysAllowedTools) && c.alwaysAllowedTools.length > 0));
     },
     clearAllAlwaysAllowed: async () => {
-        saveAlways({});
+        const map = loadAlways();
+        const nextMap = {};
+        for (const [k, v] of Object.entries(map)) {
+            if (v && typeof v === 'object' && v.blocked && Object.keys(v.blocked).length) {
+                nextMap[k] = { server: false, tools: {}, blocked: v.blocked };
+            }
+        }
+        saveAlways(nextMap);
         const touched = cloudConns.filter(c => c.alwaysAllowed || (Array.isArray(c.alwaysAllowedTools) && c.alwaysAllowedTools.length > 0));
         cloudConns.forEach(c => { c.alwaysAllowed = false; c.alwaysAllowedTools = []; });
         notifyChange();
@@ -580,6 +734,7 @@ export const MCP = {
                 }
             } catch (_) { /* gespeicherte Liste nutzen */ }
         }
+        const allowedTools = tools.filter(t => !MCP.isToolBlocked(live, t.name));
         const q = String(query || '').trim().toLowerCase();
         const tokens = q ? q.split(/\s+/).filter(w => w.length >= 2) : [];
         const scoreTool = (t) => {
@@ -592,11 +747,11 @@ export const MCP = {
             }
             return s;
         };
-        const scored = tools
+        const scored = allowedTools
             .map(t => ({ t, s: scoreTool(t) }))
             .filter(x => !tokens.length || x.s > 0)
             .sort((a, b) => b.s - a.s);
-        const picked = (scored.length ? scored.map(x => x.t) : tools).slice(0, 35);
+        const picked = (scored.length ? scored.map(x => x.t) : allowedTools).slice(0, 35);
         const sig = (t) => {
             const p = t.inputSchema?.properties || {};
             const req = new Set(t.inputSchema?.required || []);
@@ -605,11 +760,12 @@ export const MCP = {
             const desc = t.description ? ' – ' + t.description.replace(/\s+/g, ' ').slice(0, 160) : '';
             return `- ${t.name}(${a})${desc}`;
         };
-        const header = `Werkzeuge von „${live.name}“ (${picked.length} von ${tools.length}${q ? `, Filter: „${q}“` : ''}, * = Pflichtfeld):`;
+        const blockedCnt = tools.length - allowedTools.length;
+        const header = `Werkzeuge von „${live.name}“ (${picked.length} von ${allowedTools.length} freigegeben${blockedCnt ? `, ${blockedCnt} gesperrt` : ''}${q ? `, Filter: „${q}“` : ''}, * = Pflichtfeld):`;
         const text = picked.length
             ? `${header}\n${picked.map(sig).join('\n')}`
-            : `„${live.name}“ hat aktuell keine geladenen Werkzeuge.`;
-        return { count: picked.length, total: tools.length, text, tools: picked };
+            : `„${live.name}“ hat aktuell keine freigegebenen Werkzeuge.`;
+        return { count: picked.length, total: allowedTools.length, text, tools: picked };
     },
 
     // Intelligenter 2-Stufen-System-Prompt: Coden kennt IMMER seine verbundenen Konnektoren, kann Werkzeuge per <mcp_inspect/> nachsehen und fehlende aus der 275-App-Bibliothek per <mcp_suggest/> direkt im Chat anbieten.
@@ -649,7 +805,9 @@ export const MCP = {
             if (s.catalogId) connectedIds.add(s.catalogId);
             const catItem = (s.catalogId && cat?.byId?.(s.catalogId)) || cat?.LIBRARY?.find(x => cat.sameServer(s, x));
             if (catItem) connectedIds.add(catItem.id);
-            const tools = Array.isArray(s.tools) ? s.tools : [];
+            const allTools = Array.isArray(s.tools) ? s.tools : [];
+            const blockedSet = new Set(MCP.alwaysState(s).blocked);
+            const tools = allTools.filter(t => !blockedSet.has(String(t?.name || '')));
             const scopeNote = Array.isArray(s.allowedRepos)
                 ? ` [NUR Zugriff auf: ${s.allowedRepos.length ? s.allowedRepos.join(', ') : 'KEINE Repositories freigegeben'}]`
                 : '';
@@ -661,9 +819,12 @@ export const MCP = {
             const remainingNames = tools.filter(t => !shownNames.has(t.name)).map(t => t.name);
             const moreHint = remainingNames.length
                 ? `\n  Weitere Werkzeuge (${remainingNames.length}): ${remainingNames.slice(0, 45).join(', ')}${remainingNames.length > 45 ? ', …' : ''} (Details/Parameter per <mcp_inspect server="${s.name}" query="stichwort"/>)`
-                : (!tools.length ? `\n  (Werkzeuge noch nicht geladen → nutze <mcp_inspect server="${s.name}"/>)` : '');
+                : (!allTools.length ? `\n  (Werkzeuge noch nicht geladen → nutze <mcp_inspect server="${s.name}"/>)` : '');
+            const blockedHint = blockedSet.size
+                ? `\n  Gesperrte Werkzeuge (NICHT aufrufen): ${[...blockedSet].slice(0, 20).join(', ')}`
+                : '';
             const toolRows = shown.map(t => `- ${sig(t)}${t.description ? ' – ' + t.description.replace(/\s+/g, ' ').slice(0, 110) : ''}`).join('\n');
-            return `Server "${s.name}" (${tools.length} Werkzeuge)${scopeNote}${spHint}:\n${toolRows}${moreHint}`;
+            return `Server "${s.name}" (${tools.length} Werkzeuge)${scopeNote}${spHint}:\n${toolRows}${moreHint}${blockedHint}`;
         }).join('\n');
 
         const reauthLines = reauthList.map(s => {
@@ -753,10 +914,17 @@ export function resultText(r) {
 const CAT = () => window.CodenMcpCatalog;
 let appsConfigured = null; // Dienste mit hinterlegter Coden-App
 let ownerEnv = null;
+let builtinToolsMap = {};
 export async function loadCatalogStatus(force) {
     if (appsConfigured && !force) return appsConfigured;
-    try { const r = await apiJson('/mcp/catalog-status'); appsConfigured = new Set(r.apps || []); ownerEnv = r.envNames || null; }
-    catch (_) { appsConfigured = appsConfigured || new Set(); }
+    try {
+        const r = await apiJson('/mcp/catalog-status');
+        appsConfigured = new Set(r.apps || []);
+        ownerEnv = r.envNames || null;
+        if (r.builtinTools && typeof r.builtinTools === 'object') builtinToolsMap = r.builtinTools;
+    } catch (_) {
+        appsConfigured = appsConfigured || new Set();
+    }
     return appsConfigured;
 }
 export const logoOf = (item, size = 64) => {
@@ -1179,6 +1347,304 @@ export const McpView = {
             custom: 'Eigene URL'
         };
 
+        const SPECIAL_LABELS = {
+            github: 'Interaktive Repo-, Datei-, Issue- & Push-Diff-Karten',
+            gdrive: 'Interaktive Google-Drive-Dateikarte mit Live-Suche',
+            tasks: 'Aufgaben- & Ticket-Karte direkt im Chat',
+            calendar: 'Termin- & Kalender-Karte direkt im Chat',
+            design: 'Design-Vorschau- & Farbpaletten-Karte im Chat',
+            payments: 'Zahlungs-, Rechnungs- & Umsatz-Karte im Chat'
+        };
+
+        const openConnectorDetail = (target) => {
+            const initialItem = target?.cat ? target : (CAT().byId(target?.catalogId) || null);
+            const initialServer = target?.cat ? connectionOf(target) : target;
+            const box = h('div', { class: 'cn-detail' });
+            let toolQuery = '';
+            let autoFetched = false;
+            let fetching = false;
+            let m = null;
+            let unsubModal = null;
+
+            const resolveCurrent = () => {
+                let server = null;
+                if (initialServer?.id) {
+                    server = MCP.list().find(x => String(x.id) === String(initialServer.id)) || null;
+                }
+                if (!server && initialItem) server = connectionOf(initialItem);
+                const item = initialItem || (server?.catalogId ? CAT().byId(server.catalogId) : null) || {
+                    id: server?.catalogId || '',
+                    name: server?.name || 'Konnektor',
+                    url: server?.url || '',
+                    icon: 'hub',
+                    cat: 'dev',
+                    auth: server?.authType || 'custom',
+                    desc: 'Benutzerdefinierter MCP-Konnektor.',
+                    info: server?.url ? `Endpunkt: ${server.url}` : ''
+                };
+                return { item, server };
+            };
+
+            const drawDetail = () => {
+                const { item, server } = resolveCurrent();
+                const isConnected = Boolean(server);
+                const warn = server?.status === 'needs_reauth';
+                const isGd = item.native === 'gdrive' || server?.native === 'gdrive';
+                const gh = server ? isGithub(server) : false;
+                const spKind = CAT().specialKindOf?.(item || server);
+                const permState = server ? MCP.alwaysState(server) : { server: false, tools: [], blocked: [] };
+
+                let tools = [];
+                let isPreviewTools = false;
+                if (server && Array.isArray(server.tools) && server.tools.length) {
+                    tools = server.tools;
+                } else if (isGd) {
+                    tools = GDrive.tools?.() || [];
+                    isPreviewTools = !server;
+                } else if (item.id && Array.isArray(builtinToolsMap[item.id])) {
+                    tools = builtinToolsMap[item.id];
+                    isPreviewTools = !server;
+                }
+
+                // Wenn verbunden aber noch keine Werkzeuge geladen: einmal automatisch nachladen
+                if (server && !tools.length && !warn && !autoFetched && !isGd) {
+                    autoFetched = true;
+                    fetching = true;
+                    MCP.fetchTools(server).catch(() => {}).finally(() => { fetching = false; drawDetail(); });
+                }
+
+                const statusText = !isConnected
+                    ? (item.auth === 'none' ? 'Ohne Anmeldung verfügbar' : (isGd ? 'Über Google-Konto verbindbar' : (AUTH_CAPTION[item.auth] || 'Nicht verbunden')))
+                    : warn
+                        ? (isGd ? 'Google-Sitzung kurz freigeben' : 'Erneute Anmeldung nötig')
+                        : (server.enabled ? 'Aktiv für Coden' : 'Pausiert');
+                const statusCls = !isConnected
+                    ? (item.auth === 'none' ? 'st-ok' : 'st-off')
+                    : (warn ? 'st-warn' : (server.enabled ? 'st-ok' : 'st-off'));
+
+                const actionBtns = [];
+                if (!isConnected) {
+                    if (isGd) {
+                        actionBtns.push(createGoogleSignInButton('Mit Google verbinden', async () => {
+                            try { await GDrive.connect(); drawDetail(); } catch (e) { if (!/geschlossen|abgebrochen/i.test(e?.message || '')) toast(e.message, { type: 'error' }); }
+                        }, { compact: true }));
+                    } else {
+                        const connBtn = h('button', {
+                            type: 'button',
+                            class: 'cd-primary sm',
+                            onclick: async () => {
+                                connBtn.disabled = true; connBtn.textContent = 'Verbinde …';
+                                try { await connectItem(item); drawDetail(); }
+                                finally { if (connBtn.isConnected) connBtn.disabled = false; }
+                            }
+                        }, icon(item.auth === 'none' ? 'bolt' : 'add_link'), ' ', item.auth === 'none' ? 'Ohne Login verbinden' : 'Verbinden');
+                        actionBtns.push(connBtn);
+                    }
+                } else {
+                    if (warn) {
+                        actionBtns.push(isGd
+                            ? createGoogleSignInButton('Sitzung freigeben', async () => { await reauth(server); drawDetail(); }, { compact: true })
+                            : h('button', { type: 'button', class: 'cd-primary sm', onclick: async () => { await reauth(server); drawDetail(); } }, icon('login'), ' Erneut anmelden'));
+                    }
+                    const swDet = h('input', {
+                        type: 'checkbox',
+                        class: 'sk-switch',
+                        checked: server.enabled,
+                        'aria-label': `${server.name} ein- oder ausschalten`,
+                        onchange: async (e) => {
+                            try { await MCP.toggleEnabled(server, e.target.checked); drawDetail(); }
+                            catch (x) { toast(x.message, { type: 'error' }); e.target.checked = !e.target.checked; }
+                        }
+                    });
+                    actionBtns.push(h('label', { class: 'cn-detail-toggle' }, h('span', { text: server.enabled ? 'Aktiv' : 'Aus' }), swDet));
+                    if (gh) {
+                        actionBtns.push(h('button', {
+                            type: 'button',
+                            class: 'cd-btn sm' + (Array.isArray(server.allowedRepos) ? ' accent' : ''),
+                            onclick: () => openGithubScope(server)
+                        }, icon('verified_user'), ' ', Array.isArray(server.allowedRepos) ? `${server.allowedRepos.length} Repos` : 'Repo-Zugriff'));
+                    }
+                    if (!isGd) {
+                        actionBtns.push(h('button', {
+                            type: 'button',
+                            class: 'cd-btn sm',
+                            title: 'Werkzeugliste neu laden',
+                            onclick: async (e) => {
+                                const b = e.currentTarget; b.disabled = true;
+                                try { await MCP.fetchTools(server); toast('Werkzeuge aktualisiert', { type: 'ok' }); drawDetail(); }
+                                catch (x) { toast(x.message, { type: 'error' }); }
+                                finally { if (b.isConnected) b.disabled = false; }
+                            }
+                        }, icon('refresh'), ' Aktualisieren'));
+                    }
+                    actionBtns.push(h('button', {
+                        type: 'button',
+                        class: 'cd-btn sm danger',
+                        onclick: async () => {
+                            try { await MCP.remove(server); toast(`${server.name} getrennt`, { type: 'ok' }); drawDetail(); }
+                            catch (x) { toast(x.message, { type: 'error' }); }
+                        }
+                    }, icon('link_off'), ' Trennen'));
+                }
+
+                // Meta-Details über den Konnektor
+                const metaItems = [];
+                if (catLabelMap[item.cat]) metaItems.push(h('span', { class: 'cn-detail-meta-item' }, icon('category'), ' ', catLabelMap[item.cat]));
+                metaItems.push(h('span', { class: 'cn-detail-meta-item' }, icon(item.auth === 'none' ? 'bolt' : 'lock'), ' ', isGd ? 'Google OAuth' : (AUTH_CAPTION[item.auth] || 'MCP')));
+                if (spKind && SPECIAL_LABELS[spKind]) metaItems.push(h('span', { class: 'cn-detail-meta-item' }, icon('auto_awesome'), ' ', SPECIAL_LABELS[spKind]));
+                if (isGd && server?.accountEmail) metaItems.push(h('span', { class: 'cn-detail-meta-item' }, icon('person'), ' ', server.accountEmail));
+                if (item.link) {
+                    metaItems.push(h('a', { class: 'cn-detail-link', href: item.link, target: '_blank', rel: 'noopener noreferrer' }, 'Dokumentation ', icon('arrow_outward')));
+                }
+
+                // Werkzeuge-Bereich + Berechtigungen (Immer / Fragen / Sperren)
+                const filteredTools = toolQuery
+                    ? tools.filter(t => `${t.name || ''} ${t.description || ''}`.toLowerCase().includes(toolQuery))
+                    : tools;
+
+                let alwaysCount = 0;
+                let blockedCount = 0;
+                if (server) {
+                    for (const t of tools) {
+                        const pol = MCP.toolPolicy(server, t.name);
+                        if (pol === 'always') alwaysCount++;
+                        else if (pol === 'blocked') blockedCount++;
+                    }
+                }
+
+                const toolStatParts = [`${tools.length} Werkzeug${tools.length === 1 ? '' : 'e'}`];
+                if (server && tools.length) {
+                    if (alwaysCount) toolStatParts.push(`${alwaysCount} immer erlaubt`);
+                    if (blockedCount) toolStatParts.push(`${blockedCount} gesperrt`);
+                } else if (isPreviewTools && tools.length) {
+                    toolStatParts.push('Vorschau');
+                }
+
+                const bulkBtns = server && tools.length ? h('div', { class: 'cn-detail-bulk' },
+                    h('button', {
+                        type: 'button',
+                        class: 'cd-btn sm' + (permState.server && !permState.blocked.length ? ' accent' : ''),
+                        onclick: () => {
+                            MCP.setAlwaysAllowed(server, { scope: 'server', allow: true, clearBlocked: true });
+                            toast(`Alle Werkzeuge von „${server.name}“ immer erlaubt`, { type: 'ok' });
+                            drawDetail();
+                        }
+                    }, icon('check_circle'), ' Alle immer erlauben'),
+                    h('button', {
+                        type: 'button',
+                        class: 'cd-btn sm',
+                        onclick: () => {
+                            MCP.setAlwaysAllowed(server, { scope: 'server', allow: false, clearTools: true });
+                            toast(`Alle Werkzeuge von „${server.name}“ auf Nachfragen gesetzt`, { type: 'ok' });
+                            drawDetail();
+                        }
+                    }, icon('help_outline'), ' Alle nachfragen'),
+                    blockedCount ? h('button', {
+                        type: 'button',
+                        class: 'cd-btn sm',
+                        onclick: () => {
+                            MCP.setBlockedTools(server, []);
+                            toast('Alle Werkzeug-Sperren aufgehoben', { type: 'ok' });
+                            drawDetail();
+                        }
+                    }, icon('lock_open'), ' Sperren aufheben') : null
+                ) : null;
+
+                const searchToolsIn = tools.length > 6 ? h('input', {
+                    class: 'cd-input cn-detail-search',
+                    type: 'search',
+                    value: toolQuery,
+                    placeholder: `Werkzeuge durchsuchen (${tools.length}) …`,
+                    oninput: (e) => {
+                        toolQuery = e.target.value.trim().toLowerCase();
+                        const pos = e.target.selectionStart;
+                        drawDetail();
+                        const nextIn = box.querySelector('.cn-detail-search');
+                        if (nextIn) { nextIn.focus(); try { nextIn.setSelectionRange(pos, pos); } catch (_) {} }
+                    }
+                }) : null;
+
+                const renderToolRow = (t) => {
+                    const reqFields = Array.isArray(t?.inputSchema?.required) ? t.inputSchema.required : [];
+                    const pol = server ? MCP.toolPolicy(server, t.name) : null;
+                    const segCtrl = server ? h('div', { class: 'cn-pol-seg', role: 'group', 'aria-label': `Berechtigung für ${t.name}` },
+                        ...[
+                            ['always', 'Immer', 'Coden darf dieses Werkzeug immer ohne Nachfrage nutzen'],
+                            ['ask', 'Fragen', 'Coden fragt vor dem Aufruf kurz nach'],
+                            ['blocked', 'Sperren', 'Coden darf dieses Werkzeug nicht nutzen']
+                        ].map(([id, lbl, tip]) => h('button', {
+                            type: 'button',
+                            class: `cn-pol-btn pol-${id}` + (pol === id ? ' active' : ''),
+                            title: tip,
+                            'aria-pressed': String(pol === id),
+                            onclick: () => {
+                                MCP.setToolPolicy(server, t.name, id);
+                                drawDetail();
+                            }
+                        }, lbl))
+                    ) : null;
+
+                    return h('div', { class: 'cn-tool-row' + (pol === 'blocked' ? ' is-blocked' : (pol === 'always' ? ' is-always' : '')) },
+                        h('div', { class: 'cn-tool-info' },
+                            h('div', { class: 'cn-tool-name' },
+                                h('code', { text: t.name }),
+                                reqFields.length ? h('span', { class: 'cn-tool-req', text: `Pflicht: ${reqFields.slice(0, 4).join(', ')}${reqFields.length > 4 ? ' …' : ''}` }) : null
+                            ),
+                            t.description ? h('p', { class: 'cn-tool-desc', text: t.description }) : null
+                        ),
+                        segCtrl
+                    );
+                };
+
+                let toolsBody;
+                if (fetching) {
+                    toolsBody = h('div', { class: 'cn-detail-empty' }, icon('progress_activity', 'cn-spin'), h('span', { text: 'Lade verfügbare Werkzeuge …' }));
+                } else if (filteredTools.length) {
+                    toolsBody = h('div', { class: 'cn-detail-tools' }, ...filteredTools.map(renderToolRow));
+                } else if (tools.length && toolQuery) {
+                    toolsBody = h('p', { class: 'cd-hint', text: `Kein Werkzeug passt zu „${toolQuery}“.` });
+                } else if (server) {
+                    toolsBody = h('p', { class: 'cd-hint', text: 'Für diesen Konnektor wurden noch keine Werkzeuge gemeldet. Klicke oben auf „Aktualisieren“.' });
+                } else {
+                    toolsBody = h('p', { class: 'cd-hint', text: 'Verbinde diesen Konnektor, um alle verfügbaren Werkzeuge anzuzeigen und einzeln für Coden freizugeben oder zu sperren.' });
+                }
+
+                box.replaceChildren(
+                    h('div', { class: 'cn-detail-head' },
+                        logoOf(item),
+                        h('div', { class: 'cn-detail-title' },
+                            h('div', { class: 'cn-detail-name-row' },
+                                h('h2', { text: server?.name || item.name }),
+                                h('span', { class: 'cn-row-state ' + statusCls, text: statusText })
+                            ),
+                            h('p', { class: 'cn-detail-desc', text: item.desc || '' }),
+                            item.info ? h('small', { class: 'cn-detail-info', text: item.info }) : null
+                        )
+                    ),
+                    h('div', { class: 'cn-detail-meta' }, ...metaItems),
+                    h('div', { class: 'cn-detail-actions' }, ...actionBtns),
+                    h('div', { class: 'cn-detail-sec' },
+                        h('div', { class: 'cn-detail-sec-head' },
+                            h('div', {},
+                                h('h3', { text: 'Werkzeuge & Berechtigungen' }),
+                                h('small', { text: toolStatParts.join(' · ') })
+                            ),
+                            bulkBtns
+                        ),
+                        isPreviewTools && tools.length ? h('p', { class: 'cn-detail-hint', text: 'Verbinde diesen Konnektor oben, um für jedes Werkzeug festzulegen, ob Coden es immer nutzen darf, nachfragen soll oder gar nicht nutzen darf.' }) : null,
+                        server && tools.length ? h('p', { class: 'cn-detail-hint', text: 'Lege pro Werkzeug fest: „Immer“ (ohne Nachfrage), „Fragen“ (vorher bestätigen) oder „Sperren“ (für Coden blockiert).' }) : null,
+                        searchToolsIn,
+                        toolsBody
+                    )
+                );
+            };
+
+            drawDetail();
+            unsubModal = MCP.onChange(drawDetail);
+            const titleName = initialServer?.name || initialItem?.name || 'Konnektor';
+            m = modal(titleName, box, { wide: true, onClose: () => { if (unsubModal) unsubModal(); } });
+        };
+
         const row = (s) => {
             const item = CAT().byId(s.catalogId) || { id: '', name: s.name, url: s.url, icon: 'hub' };
             const tools = Array.isArray(s.tools) ? s.tools : [];
@@ -1198,24 +1664,38 @@ export const McpView = {
             }
             if (gh && Array.isArray(s.allowedRepos)) subParts.push(`Nur ${s.allowedRepos.length} Repo${s.allowedRepos.length === 1 ? '' : 's'}`);
             if (permState.server) subParts.push('Immer erlaubt');
-            else if (permState.tools.length) subParts.push(`${permState.tools.length} Tool${permState.tools.length === 1 ? '' : 's'} immer erlaubt`);
+            else if (permState.tools.length) subParts.push(`${permState.tools.length} immer erlaubt`);
+            if (permState.blocked.length) subParts.push(`${permState.blocked.length} gesperrt`);
 
-            const sw = h('input', { type: 'checkbox', class: 'sk-switch', checked: s.enabled, 'aria-label': `${s.name} für Coden ${s.enabled ? 'ausschalten' : 'einschalten'}`, onchange: async (e) => { try { await MCP.toggleEnabled(s, e.target.checked); } catch (x) { toast(x.message, { type: 'error' }); e.target.checked = !e.target.checked; } } });
-            const more = h('button', { class: 'cd-x', title: 'Mehr', 'aria-label': `Optionen für ${s.name}` }, icon('more_horiz'));
+            const sw = h('input', { type: 'checkbox', class: 'sk-switch', checked: s.enabled, 'aria-label': `${s.name} für Coden ${s.enabled ? 'ausschalten' : 'einschalten'}`, onclick: (e) => e.stopPropagation(), onchange: async (e) => { try { await MCP.toggleEnabled(s, e.target.checked); } catch (x) { toast(x.message, { type: 'error' }); e.target.checked = !e.target.checked; } } });
+            const more = h('button', { class: 'cd-x', title: 'Mehr', 'aria-label': `Optionen für ${s.name}`, onclick: (e) => e.stopPropagation() }, icon('more_horiz'));
             const menu = h('div', { class: 'cm-panel cn-row-menu hidden', role: 'menu' },
+                Menu.item({ icon: 'tune', label: 'Details & Werkzeuge', onClick: () => openConnectorDetail(s) }),
                 gh ? Menu.item({ icon: 'verified_user', label: 'Repo-Zugriff einschränken', onClick: () => openGithubScope(s) }) : null,
                 Menu.item({ icon: 'shield', label: 'Dauerhafte Freigaben', onClick: () => openAlwaysModal(s) }),
-                Menu.item({ icon: 'build', label: `Werkzeuge (${tools.length})`, onClick: () => modal(`${s.name} – Werkzeuge`, h('div', { class: 'cn-tools' }, tools.length ? tools.map(t => h('div', { class: 'cn-tool' }, h('b', { text: t.name }), h('small', { text: t.description || '' }))) : h('p', { class: 'cd-text', text: 'Keine Werkzeuge geladen.' }))) }),
                 !isGd ? Menu.item({ icon: 'refresh', label: 'Aktualisieren', onClick: async () => { try { await MCP.fetchTools(s); toast('Aktualisiert', { type: 'ok' }); } catch (x) { toast(x.message, { type: 'error' }); } } }) : null,
                 (s.isCloud && (s.authType === 'oauth' || warn)) || isGd ? Menu.item({ icon: 'login', label: 'Erneut anmelden', onClick: () => reauth(s) }) : null,
                 Menu.sep(),
                 Menu.item({ icon: 'link_off', label: 'Trennen', danger: true, onClick: async () => { try { await MCP.remove(s); toast(`${s.name} getrennt`, { type: 'ok' }); } catch (x) { toast(x.message, { type: 'error' }); } } }));
             const reauthCtrl = warn
                 ? (isGd
-                    ? createGoogleSignInButton('Mit Google anmelden', () => reauth(s), { compact: true })
-                    : h('button', { type: 'button', class: 'cd-btn sm accent', onclick: () => reauth(s) }, 'Erneut anmelden'))
+                    ? createGoogleSignInButton('Mit Google anmelden', (e) => { e.stopPropagation(); reauth(s); }, { compact: true })
+                    : h('button', { type: 'button', class: 'cd-btn sm accent', onclick: (e) => { e.stopPropagation(); reauth(s); } }, 'Erneut anmelden'))
                 : null;
-            const wrap = h('div', { class: 'cn-row' + (s.enabled ? '' : ' off') + (warn ? ' warn' : '') },
+            const wrap = h('div', {
+                class: 'cn-row is-clickable' + (s.enabled ? '' : ' off') + (warn ? ' warn' : ''),
+                role: 'button',
+                tabindex: 0,
+                title: `${s.name} – Beschreibung, Werkzeuge & Berechtigungen öffnen`,
+                onclick: (e) => {
+                    if (e.target.closest('button, input, a, .cn-more, .cm-panel')) return;
+                    openConnectorDetail(s);
+                },
+                onkeydown: (e) => {
+                    if (e.target !== wrap) return;
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openConnectorDetail(s); }
+                }
+            },
                 logoOf(item),
                 h('div', { class: 'cn-row-t' },
                     h('div', { class: 'cn-row-name' },
@@ -1224,10 +1704,10 @@ export const McpView = {
                     ),
                     h('small', { text: subParts.join(' · ') })
                 ),
-                gh ? h('button', { type: 'button', class: 'cd-btn sm' + (Array.isArray(s.allowedRepos) ? ' accent' : ''), onclick: () => openGithubScope(s) }, icon('verified_user'), Array.isArray(s.allowedRepos) ? `${s.allowedRepos.length} Repos` : 'Repo-Zugriff') : null,
-                (permState.server || permState.tools.length) ? h('button', { type: 'button', class: 'cd-btn sm accent', title: 'Dauerhafte Freigaben verwalten', onclick: () => openAlwaysModal(s) }, icon('shield'), permState.server ? 'Immer erlaubt' : `${permState.tools.length} Tools`) : null,
+                gh ? h('button', { type: 'button', class: 'cd-btn sm' + (Array.isArray(s.allowedRepos) ? ' accent' : ''), onclick: (e) => { e.stopPropagation(); openGithubScope(s); } }, icon('verified_user'), Array.isArray(s.allowedRepos) ? `${s.allowedRepos.length} Repos` : 'Repo-Zugriff') : null,
+                (permState.server || permState.tools.length || permState.blocked.length) ? h('button', { type: 'button', class: 'cd-btn sm accent', title: 'Werkzeug-Berechtigungen verwalten', onclick: (e) => { e.stopPropagation(); openConnectorDetail(s); } }, icon('shield'), permState.server ? 'Immer erlaubt' : `${permState.tools.length || permState.blocked.length} Tools`) : null,
                 reauthCtrl,
-                h('div', { class: 'cn-more' }, more, menu), sw);
+                h('div', { class: 'cn-more', onclick: (e) => e.stopPropagation() }, more, menu), sw);
             Menu.bindMenu(more, menu);
             return wrap;
         };
@@ -1265,7 +1745,7 @@ export const McpView = {
                 class: 'cn-tile-btn' + (activeConn ? ' is-linked' : (item.auth === 'none' || isGd ? ' is-instant' : '')),
                 onclick: async (e) => {
                     e.stopPropagation();
-                    if (activeConn) { connectedBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+                    if (activeConn) { openConnectorDetail(conn || item); return; }
                     const b = e.currentTarget; b.disabled = true; const old = [...b.childNodes];
                     b.replaceChildren(icon('progress_activity', 'cn-spin'), h('span', { text: 'Verbinde …' }));
                     try { await connectItem(item); } finally { if (b.isConnected) { b.disabled = false; b.replaceChildren(...old); } }
@@ -1275,7 +1755,20 @@ export const McpView = {
                 h('span', { text: btnLabel })
             );
 
-            return h('div', { class: 'cn-tile' + (activeConn ? ' linked' : '') + (isGd ? ' is-featured' : '') },
+            const cardEl = h('div', {
+                class: 'cn-tile is-clickable' + (activeConn ? ' linked' : '') + (isGd ? ' is-featured' : ''),
+                role: 'button',
+                tabindex: 0,
+                title: `${item.name} – Beschreibung & Werkzeuge ansehen`,
+                onclick: (e) => {
+                    if (e.target.closest('button, a, input')) return;
+                    openConnectorDetail(conn || item);
+                },
+                onkeydown: (e) => {
+                    if (e.target !== cardEl) return;
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openConnectorDetail(conn || item); }
+                }
+            },
                 h('div', { class: 'cn-tile-head' },
                     logoOf(item),
                     h('div', { class: 'cn-tile-id' },
@@ -1289,6 +1782,7 @@ export const McpView = {
                     btn
                 )
             );
+            return cardEl;
         };
 
         const drawFilters = () => {

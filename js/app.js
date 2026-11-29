@@ -2792,145 +2792,175 @@ async function handleSend() {
                 forModel = 'Der Aufruf war ungültig (JSON der Eingaben fehlerhaft).';
                 step = toolStep({ tool: call.tool || '?', src, logoDomain, err: true, note: 'ungültiger Aufruf' });
             } else {
-                const resolvedTool = MCP.resolveTool(server, call.tool);
-                const isGhSrv = MCP.isGithubServer(server);
-                const hasLoadedTools = Array.isArray(server.tools) && server.tools.length > 0;
-                const normInfo = MCP.normalizeToolArgs(server, resolvedTool, call.args || {});
-                const toolObj = normInfo.toolObj;
-                let execArgs = normInfo.args || {};
-
-                // Smart-Bridge: GitHub-Repositories zuverlässig auflisten (auch wenn das Modell z. B. list_repositories oder search_repositories ohne Query aufruft)
-                const isGenericRepoSearch = isGhSrv && resolvedTool === 'search_repositories'
-                    && (!String(execArgs.query || '').trim() || /^(\*|all|mine|my(\s+repos(itories)?)?|user:me)$/i.test(String(execArgs.query || '').trim()));
-                const isGhRepoListBridge = isGhSrv && ((CC?.isGithubListReposAlias?.(call.tool) && !toolObj) || isGenericRepoSearch);
-
-                if (hasLoadedTools && !toolObj && !isGhRepoListBridge) {
-                    // Unbekanntes Werkzeug: keinen fehlerhaften Remote-Aufruf senden, sondern verfügbare Werkzeuge automatisch nachsehen
-                    live.update(withPrefix(toolStep({ tool: 'mcp_inspect', label: `Werkzeuge von ${server.name}`, src, logoDomain, inspect: true, running: true, icon: 'manage_search' })));
-                    const inspected = await MCP.inspectTools(server, String(call.tool || '').replace(/[_-]+/g, ' '));
+                const META_INSPECT_RE = /^(mcp_inspect|inspect_?(server|tools|mcp)|list_?tools|get_?tools|show_?tools|describe_?tools|server_?info|get_?capabilities)$/i;
+                let liveServer = server;
+                if (META_INSPECT_RE.test(String(call.tool || '').trim())) {
+                    // Manche Modelle rufen fälschlich <mcp_call tool="inspect_server"> statt <mcp_inspect/> auf → sauber abfangen
+                    live.update(withPrefix(toolStep({ tool: 'mcp_inspect', label: `Werkzeuge von ${liveServer.name}`, src, logoDomain, inspect: true, running: true, icon: 'manage_search' })));
+                    const inspected = await MCP.inspectTools(liveServer, String(call.args?.query || call.args?.filter || ''));
                     step = toolStep({
                         tool: 'mcp_inspect',
-                        label: `${server.name} Werkzeuge`,
+                        label: `${liveServer.name} Werkzeuge`,
                         src,
                         logoDomain,
                         summary: `${inspected.count} von ${inspected.total} Werkzeugen geprüft`,
                         result: inspected.text,
                         icon: 'manage_search'
                     });
-                    forModel = `Das Werkzeug „${call.tool}“ existiert auf „${server.name}“ nicht. Verwende stattdessen eines der tatsächlich vorhandenen Werkzeuge:\n${inspected.text}\n\nRufe jetzt das passende Werkzeug direkt auf.`;
-                } else if (normInfo.missingRequired.length > 0 && !isGhRepoListBridge) {
-                    // Fehlende Pflichtfelder abfangen, bevor der Remote-Server mit Fehler antwortet
-                    forModel = `Für „${resolvedTool}“ auf „${server.name}“ fehlen Pflichtfelder: ${normInfo.missingRequired.join(', ')}.\nErwartete Signatur: ${normInfo.schemaSignature}\nBitte rufe <mcp_call server="${server.name}" tool="${resolvedTool}"> mit allen Pflichtfeldern auf (oder ermittle fehlende Werte wie den GitHub-Benutzernamen zuerst mit get_me).`;
-                    step = '';
+                    forModel = `${inspected.text}\n\nRufe jetzt das passende Werkzeug mit <mcp_call server="${liveServer.name}" tool="...">{...}</mcp_call> auf.`;
                 } else {
-                    const effectiveTool = isGhRepoListBridge ? 'list_repositories' : resolvedTool;
-                    const humanLabel = isGhRepoListBridge ? 'Repositories laden' : (CC ? CC.humanToolLabel(resolvedTool) : resolvedTool);
-                    let allowed = true;
-                    const ghPreview = CC ? CC.buildGithubWritePreview({ server, catalogItem: catItem, tool: resolvedTool, args: execArgs }) : null;
-                    if (MCP.shouldAskFor(server, effectiveTool) && !(isGhRepoListBridge && !MCP.shouldAskFor(server, 'search_repositories'))) {
-                        live.update(withPrefix(toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, waiting: true })));
-                        if (ghPreview) {
-                            const ghRes = await requestGithubPushPermission({
-                                hostEl: live.view?.()?.permSlot,
-                                server,
-                                toolName: resolvedTool,
-                                args: execArgs,
-                                preview: ghPreview
-                            });
-                            const decision = ghRes?.choice ?? ghRes?.decision ?? false;
-                            if (ghRes?.args && typeof ghRes.args === 'object') execArgs = ghRes.args;
-                            if (decision === 'always-tool') MCP.setAlwaysAllowed(server, { scope: 'tool', tool: resolvedTool, allow: true });
-                            else if (decision === 'always-server' || decision === 'always') MCP.setAlwaysAllowed(server, { scope: 'server', allow: true });
-                            allowed = Boolean(decision);
-                        } else {
-                            const choice = await requestInlinePermission({
-                                hostEl: live.view?.()?.permSlot,
-                                kind: 'mcp',
-                                title: `„${server.name}“ verwenden?`,
-                                subtitle: `${humanLabel} wird über deinen Konnektor ausgeführt`,
-                                catalogId: server.catalogId,
-                                serverUrl: server.url,
-                                serverName: server.name,
-                                toolName: effectiveTool,
-                                toolDesc: toolObj?.description || (isGhRepoListBridge ? 'Listet deine GitHub-Repositories auf.' : ''),
-                                args: execArgs,
-                                confirmLabel: 'Einmal erlauben',
-                                cancelLabel: 'Ablehnen'
-                            });
-                            if (choice === 'always-tool') MCP.setAlwaysAllowed(server, { scope: 'tool', tool: effectiveTool, allow: true });
-                            else if (choice === 'always-server' || choice === 'always') MCP.setAlwaysAllowed(server, { scope: 'server', allow: true });
-                            allowed = Boolean(choice);
-                        }
-                    }
-                    if (!allowed) {
-                        forModel = 'Der Nutzer hat den Aufruf nicht erlaubt.';
-                        step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, args: execArgs, err: true, note: 'abgelehnt' });
-                    } else {
-                        live.update(withPrefix(toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, running: true })));
+                    if (!(Array.isArray(liveServer.tools) && liveServer.tools.length > 0) && liveServer.status !== 'needs_reauth') {
                         try {
-                            let r;
-                            if (isGhRepoListBridge) {
-                                // 1) Direkt über GitHub REST API (/github-repos) versuchen (schnell & vollständig)
-                                let bridged = null;
-                                if (server.isCloud && server.id) {
-                                    try {
-                                        const repoRes = await MCP.fetchGithubRepos(server);
-                                        let repos = Array.isArray(repoRes?.repos) ? repoRes.repos : [];
-                                        if (Array.isArray(server.allowedRepos)) {
-                                            const allowSet = new Set(server.allowedRepos.map(x => String(x).toLowerCase()));
-                                            repos = repos.filter(x => allowSet.has(String(x.fullName || '').toLowerCase()));
-                                        }
-                                        bridged = { isError: false, content: [{ type: 'text', text: JSON.stringify({ total_count: repos.length, repos }, null, 2) }] };
-                                    } catch (_) { /* Fallback unten über MCP get_me + search_repositories */ }
-                                }
-                                if (bridged) {
-                                    r = bridged;
-                                } else {
-                                    // 2) Fallback: get_me -> login -> search_repositories("user:<login>")
-                                    const meTool = MCP.resolveTool(server, 'get_me');
-                                    const searchTool = MCP.resolveTool(server, 'search_repositories');
-                                    const meRes = await MCP.call(server, meTool, {});
-                                    const meTxt = resultText(meRes);
-                                    let login = '';
-                                    try {
-                                        const meObj = JSON.parse(meTxt);
-                                        login = meObj?.login || meObj?.username || meObj?.user?.login || '';
-                                    } catch (_) {
-                                        const m = meTxt.match(/"login"\s*:\s*"([^"]+)"/);
-                                        if (m) login = m[1];
-                                    }
-                                    if (!login) throw new Error('GitHub-Benutzername konnte nicht ermittelt werden.');
-                                    execArgs = { query: `user:${login}` };
-                                    r = await MCP.call(server, searchTool, execArgs);
-                                }
-                            } else {
-                                r = await MCP.call(server, resolvedTool, execArgs);
+                            const fetched = await MCP.fetchTools(liveServer);
+                            if (Array.isArray(fetched?.tools) && fetched.tools.length) {
+                                liveServer = fetched.connection ? { ...fetched.connection, isCloud: !!liveServer.isCloud } : { ...liveServer, tools: fetched.tools };
                             }
-                            const txt = resultText(r);
-                            const summary = CC ? CC.summarizeToolResult(effectiveTool, txt, r.isError) : '';
-                            forModel = (r.isError ? 'FEHLER des Werkzeugs: ' : '') + txt;
-                            step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, summary, args: execArgs, result: txt, err: r.isError, note: r.isError ? 'Fehler' : '' });
-                            if (!r.isError && CC) {
-                                const specialCard = CC.buildCardFromToolResult({
-                                    server,
-                                    catalogItem: catItem,
-                                    specialKind,
-                                    tool: effectiveTool,
+                        } catch (_) { /* Fallback: direkt fortfahren */ }
+                    }
+                    const resolvedTool = MCP.resolveTool(liveServer, call.tool);
+                    const isGhSrv = MCP.isGithubServer(liveServer);
+                    const hasLoadedTools = Array.isArray(liveServer.tools) && liveServer.tools.length > 0;
+                    const normInfo = MCP.normalizeToolArgs(liveServer, resolvedTool, call.args || {});
+                    const toolObj = normInfo.toolObj;
+                    let execArgs = normInfo.args || {};
+
+                    // Smart-Bridge: GitHub-Repositories zuverlässig auflisten (auch wenn das Modell z. B. list_repositories oder search_repositories ohne Query aufruft)
+                    const isGenericRepoSearch = isGhSrv && resolvedTool === 'search_repositories'
+                        && (!String(execArgs.query || '').trim() || /^(\*|all|mine|my(\s+repos(itories)?)?|user:me)$/i.test(String(execArgs.query || '').trim()));
+                    const isGhRepoListBridge = isGhSrv && ((CC?.isGithubListReposAlias?.(call.tool) && !toolObj) || isGenericRepoSearch);
+                    const effectiveTool = isGhRepoListBridge ? 'list_repositories' : resolvedTool;
+
+                    if (MCP.isToolBlocked(liveServer, resolvedTool) || MCP.isToolBlocked(liveServer, effectiveTool)) {
+                        const humanLabel = CC ? CC.humanToolLabel(effectiveTool) : effectiveTool;
+                        forModel = `Das Werkzeug „${effectiveTool}“ auf „${liveServer.name}“ wurde vom Nutzer in den Konnektor-Einstellungen gesperrt. Rufe es nicht erneut auf und weise den Nutzer kurz darauf hin, dass er es unter Konnektoren → ${liveServer.name} bei Bedarf wieder freigeben kann.`;
+                        step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, err: true, note: 'vom Nutzer gesperrt' });
+                    } else if (hasLoadedTools && !toolObj && !isGhRepoListBridge) {
+                        // Unbekanntes Werkzeug: keinen fehlerhaften Remote-Aufruf senden, sondern verfügbare Werkzeuge automatisch nachsehen
+                        live.update(withPrefix(toolStep({ tool: 'mcp_inspect', label: `Werkzeuge von ${liveServer.name}`, src, logoDomain, inspect: true, running: true, icon: 'manage_search' })));
+                        const inspected = await MCP.inspectTools(liveServer, String(call.tool || '').replace(/[_-]+/g, ' '));
+                        step = toolStep({
+                            tool: 'mcp_inspect',
+                            label: `${liveServer.name} Werkzeuge`,
+                            src,
+                            logoDomain,
+                            summary: `${inspected.count} von ${inspected.total} Werkzeugen geprüft`,
+                            result: inspected.text,
+                            icon: 'manage_search'
+                        });
+                        forModel = `Das Werkzeug „${call.tool}“ existiert auf „${liveServer.name}“ nicht. Verwende stattdessen eines der tatsächlich vorhandenen Werkzeuge:\n${inspected.text}\n\nRufe jetzt das passende Werkzeug direkt auf.`;
+                    } else if (normInfo.missingRequired.length > 0 && !isGhRepoListBridge) {
+                        // Fehlende Pflichtfelder abfangen, bevor der Remote-Server mit Fehler antwortet
+                        forModel = `Für „${resolvedTool}“ auf „${liveServer.name}“ fehlen Pflichtfelder: ${normInfo.missingRequired.join(', ')}.\nErwartete Signatur: ${normInfo.schemaSignature}\nBitte rufe <mcp_call server="${liveServer.name}" tool="${resolvedTool}"> mit allen Pflichtfeldern auf (oder ermittle fehlende Werte wie den GitHub-Benutzernamen zuerst mit get_me).`;
+                        step = '';
+                    } else {
+                        const humanLabel = isGhRepoListBridge ? 'Repositories laden' : (CC ? CC.humanToolLabel(resolvedTool) : resolvedTool);
+                        let allowed = true;
+                        const ghPreview = CC ? CC.buildGithubWritePreview({ server: liveServer, catalogItem: catItem, tool: resolvedTool, args: execArgs }) : null;
+                        if (MCP.shouldAskFor(liveServer, effectiveTool) && !(isGhRepoListBridge && !MCP.shouldAskFor(liveServer, 'search_repositories'))) {
+                            live.update(withPrefix(toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, waiting: true })));
+                            if (ghPreview) {
+                                const ghRes = await requestGithubPushPermission({
+                                    hostEl: live.view?.()?.permSlot,
+                                    server: liveServer,
+                                    toolName: resolvedTool,
                                     args: execArgs,
-                                    result: r,
-                                    resultText: txt
+                                    preview: ghPreview
                                 });
-                                if (specialCard) {
-                                    extraCardBlock = CC.cardBlock(specialCard);
-                                    forModel += '\n\n[Hinweis: Eine interaktive Spezial-Karte mit diesen Daten wird bereits im Chat angezeigt. Fasse die wichtigsten Punkte kurz und klar auf Deutsch zusammen, ohne das rohe JSON zu wiederholen.]';
-                                }
+                                const decision = ghRes?.choice ?? ghRes?.decision ?? false;
+                                if (ghRes?.args && typeof ghRes.args === 'object') execArgs = ghRes.args;
+                                if (decision === 'always-tool') MCP.setAlwaysAllowed(liveServer, { scope: 'tool', tool: resolvedTool, allow: true });
+                                else if (decision === 'always-server' || decision === 'always') MCP.setAlwaysAllowed(liveServer, { scope: 'server', allow: true });
+                                allowed = Boolean(decision);
+                            } else {
+                                const choice = await requestInlinePermission({
+                                    hostEl: live.view?.()?.permSlot,
+                                    kind: 'mcp',
+                                    title: `„${liveServer.name}“ verwenden?`,
+                                    subtitle: `${humanLabel} wird über deinen Konnektor ausgeführt`,
+                                    catalogId: liveServer.catalogId,
+                                    serverUrl: liveServer.url,
+                                    serverName: liveServer.name,
+                                    toolName: effectiveTool,
+                                    toolDesc: toolObj?.description || (isGhRepoListBridge ? 'Listet deine GitHub-Repositories auf.' : ''),
+                                    args: execArgs,
+                                    confirmLabel: 'Einmal erlauben',
+                                    cancelLabel: 'Ablehnen'
+                                });
+                                if (choice === 'always-tool') MCP.setAlwaysAllowed(liveServer, { scope: 'tool', tool: effectiveTool, allow: true });
+                                else if (choice === 'always-server' || choice === 'always') MCP.setAlwaysAllowed(liveServer, { scope: 'server', allow: true });
+                                allowed = Boolean(choice);
                             }
-                        } catch (e) {
-                            forModel = 'Aufruf fehlgeschlagen: ' + e.message;
-                            step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, args: execArgs, err: true, note: e.message });
-                            if (e?.code === 'NEEDS_REAUTH' && catItem && CC) {
-                                extraCardBlock = CC.cardBlock(CC.buildSuggestCard(catItem, e.message, text));
-                                forModel += '\n\n[Hinweis: Eine 1-Klick-Verbinden-Karte zur erneuten Freigabe wurde bereits im Chat angezeigt. Erkläre dem Nutzer kurz, dass er dort mit einem Klick neu verbinden kann.]';
+                        }
+                        if (!allowed) {
+                            forModel = 'Der Nutzer hat den Aufruf nicht erlaubt.';
+                            step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, args: execArgs, err: true, note: 'abgelehnt' });
+                        } else {
+                            live.update(withPrefix(toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, running: true })));
+                            try {
+                                let r;
+                                if (isGhRepoListBridge) {
+                                    // 1) Direkt über GitHub REST API (/github-repos) versuchen (schnell & vollständig)
+                                    let bridged = null;
+                                    if (liveServer.isCloud && liveServer.id) {
+                                        try {
+                                            const repoRes = await MCP.fetchGithubRepos(liveServer);
+                                            let repos = Array.isArray(repoRes?.repos) ? repoRes.repos : [];
+                                            if (Array.isArray(liveServer.allowedRepos)) {
+                                                const allowSet = new Set(liveServer.allowedRepos.map(x => String(x).toLowerCase()));
+                                                repos = repos.filter(x => allowSet.has(String(x.fullName || '').toLowerCase()));
+                                            }
+                                            bridged = { isError: false, content: [{ type: 'text', text: JSON.stringify({ total_count: repos.length, repos }, null, 2) }] };
+                                        } catch (_) { /* Fallback unten über MCP get_me + search_repositories */ }
+                                    }
+                                    if (bridged) {
+                                        r = bridged;
+                                    } else {
+                                        // 2) Fallback: get_me -> login -> search_repositories("user:<login>")
+                                        const meTool = MCP.resolveTool(liveServer, 'get_me');
+                                        const searchTool = MCP.resolveTool(liveServer, 'search_repositories');
+                                        const meRes = await MCP.call(liveServer, meTool, {});
+                                        const meTxt = resultText(meRes);
+                                        let login = '';
+                                        try {
+                                            const meObj = JSON.parse(meTxt);
+                                            login = meObj?.login || meObj?.username || meObj?.user?.login || '';
+                                        } catch (_) {
+                                            const m = meTxt.match(/"login"\s*:\s*"([^"]+)"/);
+                                            if (m) login = m[1];
+                                        }
+                                        if (!login) throw new Error('GitHub-Benutzername konnte nicht ermittelt werden.');
+                                        execArgs = { query: `user:${login}` };
+                                        r = await MCP.call(liveServer, searchTool, execArgs);
+                                    }
+                                } else {
+                                    r = await MCP.call(liveServer, resolvedTool, execArgs);
+                                }
+                                const txt = resultText(r);
+                                const summary = CC ? CC.summarizeToolResult(effectiveTool, txt, r.isError) : '';
+                                forModel = (r.isError ? 'FEHLER des Werkzeugs: ' : '') + txt;
+                                step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, summary, args: execArgs, result: txt, err: r.isError, note: r.isError ? 'Fehler' : '' });
+                                if (!r.isError && CC) {
+                                    const specialCard = CC.buildCardFromToolResult({
+                                        server: liveServer,
+                                        catalogItem: catItem,
+                                        specialKind,
+                                        tool: effectiveTool,
+                                        args: execArgs,
+                                        result: r,
+                                        resultText: txt
+                                    });
+                                    if (specialCard) {
+                                        extraCardBlock = CC.cardBlock(specialCard);
+                                        forModel += '\n\n[Hinweis: Eine interaktive Spezial-Karte mit diesen Daten wird bereits im Chat angezeigt. Fasse die wichtigsten Punkte kurz und klar auf Deutsch zusammen, ohne das rohe JSON zu wiederholen.]';
+                                    }
+                                }
+                            } catch (e) {
+                                forModel = 'Aufruf fehlgeschlagen: ' + e.message;
+                                step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, args: execArgs, err: true, note: e.message });
+                                if (e?.code === 'NEEDS_REAUTH' && catItem && CC) {
+                                    extraCardBlock = CC.cardBlock(CC.buildSuggestCard(catItem, e.message, text));
+                                    forModel += '\n\n[Hinweis: Eine 1-Klick-Verbinden-Karte zur erneuten Freigabe wurde bereits im Chat angezeigt. Erkläre dem Nutzer kurz, dass er dort mit einem Klick neu verbinden kann.]';
+                                }
                             }
                         }
                     }

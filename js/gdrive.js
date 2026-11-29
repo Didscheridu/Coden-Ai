@@ -293,6 +293,10 @@ export const GDrive = {
         return readMeta();
     },
 
+    tools() {
+        return GDRIVE_TOOLS;
+    },
+
     asServer() {
         const meta = readMeta();
         if (!meta) return null;

@@ -12,6 +12,7 @@ const byok = require('./byok');
 const { rateLimit } = require('./rateLimit');
 const { wrapRouter } = require('./util');
 const CATALOG = require('../shared/mcp-catalog');
+const { BUILTINS, findBuiltin } = require('./mcp-builtin');
 
 const ALLOW_PRIVATE = () => process.env.MCP_ALLOW_PRIVATE === '1'; // nur für Tests
 const MAX_BODY = 4 * 1024 * 1024, TIMEOUT = 30_000;
@@ -552,6 +553,7 @@ function sanitizeConn(doc) {
     allowedRepos: Array.isArray(doc.allowed_repos) ? doc.allowed_repos : null,
     alwaysAllowed: Boolean(doc.always_allowed),
     alwaysAllowedTools: normalizeAlwaysTools(doc.always_allowed_tools),
+    blockedTools: normalizeAlwaysTools(doc.blocked_tools),
     status: doc.status || 'connected',
     lastError: doc.last_error || null,
     createdAt: doc.created_at || null,
@@ -628,6 +630,22 @@ async function runConnectionRequest(uid, connId, { method, params }) {
   if (!Number.isInteger(id) || id <= 0) throw httpErr(400, 'Ungültige Verbindungs-ID.');
   const doc = await db.getDoc(`mcp_connections/${id}`);
   if (!doc || doc.uid !== uid) throw httpErr(404, 'Verbindung nicht gefunden.');
+
+  if (method === 'tools/call') {
+    const blocked = normalizeAlwaysTools(doc.blocked_tools);
+    if (blocked.includes(String(params?.name || ''))) {
+      throw httpErr(403, 'Dieses Werkzeug wurde vom Nutzer für Coden gesperrt.', { code: 'TOOL_BLOCKED' });
+    }
+  }
+
+  const builtin = findBuiltin({ catalogId: doc.catalog_id, url: doc.url });
+  if (builtin) {
+    if (method === 'tools/list') return { doc, server: { name: builtin.name }, result: { tools: builtin.tools } };
+    if (method === 'tools/call') {
+      const result = await builtin.call(params?.name, params?.arguments || {});
+      return { doc, server: { name: builtin.name }, result };
+    }
+  }
 
   const effectiveParams = method === 'tools/call' ? applyGithubScope(doc, params) : params;
   const finish = (res) => method === 'tools/call'
@@ -820,7 +838,10 @@ function mcpRouter(requireAuth) {
     if (existing.length >= MAX_CONNS) throw httpErr(400, `Höchstens ${MAX_CONNS} Verbindungen möglich.`);
     if (existing.some(x => x.name.toLowerCase() === name.toLowerCase())) throw httpErr(409, 'Diesen Verbindungsnamen gibt es schon.');
 
-    const { tools, server } = await fetchAllTools({ url: u.toString(), headers: hdrs });
+    const builtin = findBuiltin({ catalogId: b.catalogId, url: u.toString() });
+    const { tools, server } = builtin
+      ? { tools: builtin.tools, server: { name: builtin.name } }
+      : await fetchAllTools({ url: u.toString(), headers: hdrs });
     const token_enc = tokenVal ? await byok.encrypt(tokenVal) : null;
     const now = db.nowIso();
 
@@ -829,7 +850,7 @@ function mcpRouter(requireAuth) {
       uid: req.user.uid,
       name,
       url: u.toString().slice(0, 500),
-      catalog_id: b.catalogId ? String(b.catalogId).slice(0, 64) : null,
+      catalog_id: b.catalogId ? String(b.catalogId).slice(0, 64) : (builtin ? builtin.id : null),
       auth_type: authType,
       enabled: true,
       header_name: headerName,
@@ -841,6 +862,7 @@ function mcpRouter(requireAuth) {
       tools,
       always_allowed: Boolean(b.alwaysAllowed),
       always_allowed_tools: normalizeAlwaysTools(b.alwaysAllowedTools),
+      blocked_tools: normalizeAlwaysTools(b.blockedTools),
       status: 'connected',
       last_error: null,
       created_at: now,
@@ -862,13 +884,31 @@ function mcpRouter(requireAuth) {
       patch.always_allowed_tools = normalizeAlwaysTools(req.body.alwaysAllowedTools);
     }
     if (typeof req.body?.addAlwaysTool === 'string' && req.body.addAlwaysTool.trim()) {
-      const cur = normalizeAlwaysTools(doc.always_allowed_tools);
-      patch.always_allowed_tools = normalizeAlwaysTools([...cur, req.body.addAlwaysTool.trim()]);
+      const addT = req.body.addAlwaysTool.trim();
+      const cur = Array.isArray(patch.always_allowed_tools) ? patch.always_allowed_tools : normalizeAlwaysTools(doc.always_allowed_tools);
+      patch.always_allowed_tools = normalizeAlwaysTools([...cur, addT]);
+      const curBlk = Array.isArray(patch.blocked_tools) ? patch.blocked_tools : normalizeAlwaysTools(doc.blocked_tools);
+      if (curBlk.includes(addT)) patch.blocked_tools = curBlk.filter(t => t !== addT);
     }
     if (typeof req.body?.revokeAlwaysTool === 'string' && req.body.revokeAlwaysTool.trim()) {
       const rem = req.body.revokeAlwaysTool.trim();
       const cur = Array.isArray(patch.always_allowed_tools) ? patch.always_allowed_tools : normalizeAlwaysTools(doc.always_allowed_tools);
       patch.always_allowed_tools = cur.filter(t => t !== rem);
+    }
+    if (Array.isArray(req.body?.blockedTools)) {
+      patch.blocked_tools = normalizeAlwaysTools(req.body.blockedTools);
+    }
+    if (typeof req.body?.addBlockedTool === 'string' && req.body.addBlockedTool.trim()) {
+      const blkT = req.body.addBlockedTool.trim();
+      const curBlk = Array.isArray(patch.blocked_tools) ? patch.blocked_tools : normalizeAlwaysTools(doc.blocked_tools);
+      patch.blocked_tools = normalizeAlwaysTools([...curBlk, blkT]);
+      const curAllow = Array.isArray(patch.always_allowed_tools) ? patch.always_allowed_tools : normalizeAlwaysTools(doc.always_allowed_tools);
+      if (curAllow.includes(blkT)) patch.always_allowed_tools = curAllow.filter(t => t !== blkT);
+    }
+    if (typeof req.body?.revokeBlockedTool === 'string' && req.body.revokeBlockedTool.trim()) {
+      const unblk = req.body.revokeBlockedTool.trim();
+      const curBlk = Array.isArray(patch.blocked_tools) ? patch.blocked_tools : normalizeAlwaysTools(doc.blocked_tools);
+      patch.blocked_tools = curBlk.filter(t => t !== unblk);
     }
     if (Object.prototype.hasOwnProperty.call(req.body || {}, 'allowedRepos')) {
       if (!isGithubConn(doc)) throw httpErr(400, 'Repository-Einschränkung wird nur für GitHub-Verbindungen unterstützt.');
@@ -933,7 +973,12 @@ function mcpRouter(requireAuth) {
 
   // Welche Dienste haben eine Coden-App (Ein-Klick auch ohne automatische Registrierung)?
   r.get('/catalog-status', guard(async (req, res) => {
-    res.json({ apps: configuredApps(), ...(req.user.isOwner ? { envNames: Object.fromEntries(CATALOG.LIBRARY.filter(x => x.app).map(x => [x.id, CATALOG.envName(x.id)])) } : {}) });
+    const builtinTools = Object.fromEntries(Object.entries(BUILTINS).map(([k, v]) => [k, v.tools]));
+    res.json({
+      apps: configuredApps(),
+      builtinTools,
+      ...(req.user.isOwner ? { envNames: Object.fromEntries(CATALOG.LIBRARY.filter(x => x.app).map(x => [x.id, CATALOG.envName(x.id)])) } : {})
+    });
   }));
 
   // ---------- OAuth 2.1 + PKCE Start ----------
@@ -1191,17 +1236,22 @@ function mcpRouter(requireAuth) {
       if (!Number.isInteger(id) || id <= 0) throw httpErr(400, 'Ungültige Verbindungs-ID.');
       const doc = await db.getDoc(`mcp_connections/${id}`);
       if (!doc || doc.uid !== req.user.uid) throw httpErr(404, 'Verbindung nicht gefunden.');
-      let { headers, oauth } = await resolveConnectionHeaders(doc);
+      const builtin = findBuiltin({ catalogId: doc.catalog_id, url: doc.url });
       let fetched;
-      try {
-        fetched = await fetchAllTools({ url: doc.url, headers });
-      } catch (e) {
-        if (e.status === 401 && doc.auth_type === 'oauth' && oauth?.refreshToken) {
-          const renewed = await refreshAndSave(doc, oauth);
-          headers = { Authorization: `${renewed.tokenType || 'Bearer'} ${renewed.accessToken}` };
+      if (builtin) {
+        fetched = { tools: builtin.tools, server: { name: builtin.name } };
+      } else {
+        let { headers, oauth } = await resolveConnectionHeaders(doc);
+        try {
           fetched = await fetchAllTools({ url: doc.url, headers });
-        } else {
-          throw e;
+        } catch (e) {
+          if (e.status === 401 && doc.auth_type === 'oauth' && oauth?.refreshToken) {
+            const renewed = await refreshAndSave(doc, oauth);
+            headers = { Authorization: `${renewed.tokenType || 'Bearer'} ${renewed.accessToken}` };
+            fetched = await fetchAllTools({ url: doc.url, headers });
+          } else {
+            throw e;
+          }
         }
       }
       const { tools, server } = fetched;
@@ -1214,6 +1264,8 @@ function mcpRouter(requireAuth) {
       }).catch(() => doc);
       return res.json({ server, tools, connection: sanitizeConn(updated) });
     }
+    const directBuiltin = findBuiltin({ url: req.body?.url });
+    if (directBuiltin) return res.json({ server: { name: directBuiltin.name }, tools: directBuiltin.tools });
     const { tools, server } = await fetchAllTools({ url: req.body?.url, headers: req.body?.headers });
     res.json({ server, tools });
   }));
@@ -1223,9 +1275,17 @@ function mcpRouter(requireAuth) {
     const args = req.body?.args && typeof req.body.args === 'object' && !Array.isArray(req.body.args) ? req.body.args : {};
     if (JSON.stringify(args).length > 50_000) throw httpErr(400, 'Die Eingaben sind zu groß.');
 
-    const { result } = req.body?.connectionId
-      ? await runConnectionRequest(req.user.uid, req.body.connectionId, { method: 'tools/call', params: { name: tool, arguments: args } })
-      : await mcpRequest({ url: req.body?.url, headers: req.body?.headers, method: 'tools/call', params: { name: tool, arguments: args } });
+    let result;
+    if (req.body?.connectionId) {
+      ({ result } = await runConnectionRequest(req.user.uid, req.body.connectionId, { method: 'tools/call', params: { name: tool, arguments: args } }));
+    } else {
+      const directBuiltin = findBuiltin({ url: req.body?.url });
+      if (directBuiltin) {
+        result = await directBuiltin.call(tool, args);
+      } else {
+        ({ result } = await mcpRequest({ url: req.body?.url, headers: req.body?.headers, method: 'tools/call', params: { name: tool, arguments: args } }));
+      }
+    }
 
     const content = (result?.content || []).slice(0, 20).map(c =>
       c.type === 'text'

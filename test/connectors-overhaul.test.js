@@ -338,7 +338,28 @@ async function run() {
   assert.ok(connCardsJs.includes('#/verbindungen') && !connCardsJs.includes('#/konnektoren'), 'js/connector-cards.js muss auf #/verbindungen verlinken');
   assert.ok(connCardsJs.includes('resolve({ choice, decision: choice, args: editedArgs })'), 'requestGithubPushPermission muss choice und decision auflösen');
 
-  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, ${noLoginCount} ohne Anmeldung, Google Drive, Spezial-Karten, Normalisierung & Auth-Guard geprüft)`);
+  // 10. Built-in Live-Konnektoren (kein ENOTFOUND), Tool-Berechtigungen (Immer/Fragen/Sperren), Klickbare Detail-Ansicht & SW v4
+  const builtin = require('../server/mcp-builtin');
+  for (const id of ['wikipedia', 'arxiv', 'hackernews', 'open-library', 'npm-registry', 'crossref', 'pubmed', 'semantic-scholar']) {
+    const catItem = catalog.byId(id);
+    assert.ok(catItem && catItem.auth === 'none', `Katalog-Eintrag ${id} muss auth=none haben`);
+    const b = builtin.findBuiltin({ catalogId: id, url: catItem.url });
+    assert.ok(b && Array.isArray(b.tools) && b.tools.length >= 1, `Built-in ${id} braucht mindestens ein Werkzeug`);
+    assert.ok(builtin.findBuiltin({ url: catItem.url })?.id === id, `Built-in ${id} muss über seine Katalog-URL aufgelöst werden`);
+  }
+  assert.strictEqual(catalog.byId('nextjs-docs')?.url, 'https://gitmcp.io/vercel/next.js');
+  assert.strictEqual(catalog.byId('anthropic-docs')?.url, 'https://docs.claude.com/mcp');
+  assert.strictEqual(catalog.byId('semgrep')?.auth, 'oauth', 'Semgrep verlangt Auth und gehört nicht unter Ohne Anmeldung');
+  assert.strictEqual(catalog.byId('cloudflare-radar')?.auth, 'oauth', 'Cloudflare Radar verlangt Auth und gehört nicht unter Ohne Anmeldung');
+
+  assert.ok(serverMcp.includes('TOOL_BLOCKED') && serverMcp.includes('blockedTools:') && serverMcp.includes('builtinTools'), 'server/mcp.js muss Built-ins und serverseitige Tool-Sperren erzwingen');
+  assert.ok(mcpJs.includes('setToolPolicy:') && mcpJs.includes('isToolBlocked:') && mcpJs.includes('openConnectorDetail') && mcpJs.includes('cn-pol-seg'), 'js/mcp.js muss klickbare Konnektor-Details und 3-Stufen-Berechtigungen enthalten');
+  assert.ok(appJs.includes('META_INSPECT_RE') && appJs.includes('MCP.isToolBlocked('), 'js/app.js muss inspect_server abfangen und gesperrte Werkzeuge blockieren');
+  assert.ok(connCss.includes('.cn-detail') && connCss.includes('.cn-pol-seg') && connCss.includes('.cn-row.is-clickable'), 'css/connectors.css muss Styles für klickbare Konnektoren und Detail-Modal enthalten');
+  const swJs = read('sw.js');
+  assert.ok(swJs.includes("coden-shell-v4") && swJs.includes('isOwnCode'), 'sw.js muss auf coden-shell-v4 stehen und eigene JS/CSS-Dateien network-first laden');
+
+  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, ${noLoginCount} ohne Anmeldung, 8 Built-ins, Google Drive, Spezial-Karten, Tool-Berechtigungen & Auth-Guard geprüft)`);
 }
 
 run().catch((e) => {

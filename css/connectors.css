@@ -12,6 +12,8 @@
 .cn-row:last-child { border-radius: 0 0 14px 14px; }
 .cn-row:only-child { border-radius: 14px; }
 .cn-row:hover { background: var(--bg-surface-hover); }
+.cn-row.is-clickable, .cn-tile.is-clickable { cursor: pointer; }
+.cn-row.is-clickable:focus-visible, .cn-tile.is-clickable:focus-visible { outline: 2px solid var(--accent-brand); outline-offset: -2px; }
 .cn-row.off .cn-logo, .cn-row.off .cn-row-t { opacity: 0.56; }
 .cn-row.warn .cn-row-t small { color: var(--accent-amber); }
 .cn-row-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -206,6 +208,53 @@
 .cn-scope-item small { display: block; color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cn-scope-manual { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cn-scope-manual .cd-input { flex: 1 1 160px; min-width: 0; }
+
+/* Konnektor-Detail-Ansicht (Beschreibung, Werkzeuge & 3-Stufen-Berechtigungen) */
+.cn-detail { display: flex; flex-direction: column; gap: 14px; }
+.cn-detail-head { display: flex; align-items: flex-start; gap: 14px; }
+.cn-detail-head .cn-logo { width: 48px; height: 48px; border-radius: 13px; }
+.cn-detail-head .cn-logo.has-svg svg { width: 26px; height: 26px; }
+.cn-detail-head .cn-logo img { width: 28px; height: 28px; }
+.cn-detail-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cn-detail-name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cn-detail-name-row h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; color: var(--text-primary); }
+.cn-detail-desc { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.cn-detail-info { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
+.cn-detail-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 10px 12px; border-radius: 10px; background: var(--bg-input); border: 1px solid var(--border-color); }
+.cn-detail-meta-item { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text-secondary); }
+.cn-detail-meta-item .material-symbols-outlined { font-size: 16px; color: var(--text-muted); }
+.cn-detail-link { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 500; color: var(--accent-brand); text-decoration: none; margin-left: auto; }
+.cn-detail-link:hover { text-decoration: underline; }
+.cn-detail-link .material-symbols-outlined { font-size: 15px; }
+.cn-detail-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cn-detail-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 9px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12.5px; font-weight: 500; color: var(--text-secondary); cursor: pointer; }
+.cn-detail-sec { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--hairline); padding-top: 14px; }
+.cn-detail-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cn-detail-sec-head h3 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--text-primary); }
+.cn-detail-sec-head small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.cn-detail-bulk { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cn-detail-hint { margin: 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
+.cn-detail-search { max-width: 340px; }
+.cn-detail-tools { display: flex; flex-direction: column; gap: 7px; max-height: 44vh; overflow: auto; padding-right: 2px; }
+.cn-detail-empty { display: flex; align-items: center; gap: 8px; padding: 14px 0; color: var(--text-muted); font-size: 13.5px; }
+.cn-tool-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-input); transition: border-color .14s ease, background .14s ease; }
+.cn-tool-row.is-always { border-color: color-mix(in srgb, var(--accent-green) 36%, var(--border-color)); }
+.cn-tool-row.is-blocked { border-color: color-mix(in srgb, var(--accent-red) 36%, var(--border-color)); opacity: 0.82; }
+.cn-tool-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cn-tool-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cn-tool-name code { font: 600 12.5px var(--font-mono); color: var(--text-primary); word-break: break-all; }
+.cn-tool-req { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); }
+.cn-tool-desc { margin: 0; font-size: 12.5px; line-height: 1.42; color: var(--text-secondary); }
+.cn-pol-seg { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; background: var(--bg-surface); border: 1px solid var(--border-color); gap: 2px; }
+.cn-pol-btn { border: 0; background: transparent; color: var(--text-muted); border-radius: 6px; padding: 5px 9px; font: 500 12px var(--font-main); cursor: pointer; transition: background .14s ease, color .14s ease; white-space: nowrap; }
+.cn-pol-btn:hover { color: var(--text-primary); background: var(--bg-surface-hover); }
+.cn-pol-btn.pol-always.active { background: color-mix(in srgb, var(--accent-green) 20%, var(--bg-surface)); color: var(--accent-green); font-weight: 600; }
+.cn-pol-btn.pol-ask.active { background: var(--bg-input); color: var(--text-primary); font-weight: 600; }
+.cn-pol-btn.pol-blocked.active { background: color-mix(in srgb, var(--accent-red) 20%, var(--bg-surface)); color: var(--accent-red); font-weight: 600; }
+@media (max-width: 640px) {
+  .cn-tool-row { flex-direction: column; align-items: stretch; }
+  .cn-pol-seg { align-self: flex-start; }
+}
 
 /* ---------- Eingeklappte, rahmenlose Werkzeug-Nutzungen (ohne Boxen) ---------- */
 details.tool-group {
