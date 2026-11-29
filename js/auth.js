@@ -19,6 +19,8 @@ const googleProvider = new GoogleAuthProvider();
 // Eigener Zustand: Firebase-Nutzer + serverseitig entschiedenes isOwner
 export const auth = { currentUser: null };
 const listeners = new Set();
+let authInitialized = false;
+let applySeq = 0;
 
 const MESSAGES = {
   'auth/invalid-credential': 'Falsches Passwort oder E-Mail existiert nicht.',
@@ -54,6 +56,7 @@ function friendly(err) {
 }
 
 async function applyUser(fbUser) {
+  const seq = ++applySeq;
   if (!fbUser) {
     auth.currentUser = null;
   } else {
@@ -64,6 +67,7 @@ async function applyUser(fbUser) {
       });
       if (res.ok) isOwner = (await res.json()).isOwner === true;
     } catch (_) { /* offline: kein Owner */ }
+    if (seq !== applySeq) return;
     auth.currentUser = {
       uid: fbUser.uid,
       email: fbUser.email,
@@ -72,7 +76,11 @@ async function applyUser(fbUser) {
       getIdToken: (force) => fbUser.getIdToken(force)
     };
   }
-  listeners.forEach(cb => cb(auth.currentUser));
+  if (seq !== applySeq) return;
+  authInitialized = true;
+  listeners.forEach(cb => {
+    try { cb(auth.currentUser); } catch (_) {}
+  });
 }
 
 let authSubscribed = false;
@@ -81,8 +89,8 @@ export function onAuthStateChanged(_auth, cb) {
   if (!authSubscribed) {
     authSubscribed = true;
     fbOnAuthStateChanged(fbAuth, applyUser);
-  } else if (auth.currentUser !== undefined) {
-    // Falls bereits initialisiert, Listener direkt synchronisieren
+  } else if (authInitialized) {
+    // Erst synchronisieren, nachdem Firebase den gespeicherten Login-Status wirklich geladen hat
     Promise.resolve().then(() => cb(auth.currentUser));
   }
 }

@@ -124,7 +124,7 @@ function buildSuggestCardEl(d) {
         const libBtn = h('button', {
             type: 'button',
             class: 'cc-btn ghost',
-            onclick: () => { location.hash = '#/konnektoren'; }
+            onclick: () => { location.hash = '#/verbindungen'; }
         }, h('span', { text: 'Alle Konnektoren' }));
 
         stateSlot.replaceChildren(connectBtn, libBtn);
@@ -738,7 +738,7 @@ export function requestGithubPushPermission({ hostEl, server, toolName, args, pr
                 h('span', { class: 'ip-settled-target', text: `· ${preview.repo} (${preview.branch})` })
             );
             card.replaceChildren(settled);
-            resolve({ choice, args: editedArgs });
+            resolve({ choice, decision: choice, args: editedArgs });
         }
 
         denyBtn.addEventListener('click', () => finish(false));

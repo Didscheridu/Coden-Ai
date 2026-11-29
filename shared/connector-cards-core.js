@@ -283,7 +283,7 @@ function buildGithubCard(tool, args, rawData, server) {
     }
 
     const items = Array.isArray(rawData) ? rawData
-        : (rawData && typeof rawData === 'object' ? (rawData.items || rawData.tree || rawData.entries || rawData.files || null) : null);
+        : (rawData && typeof rawData === 'object' ? (rawData.items || rawData.repos || rawData.repositories || rawData.tree || rawData.entries || rawData.files || null) : null);
 
     // Datei-Inhalt (get_file_contents liefert Objekt mit content/name/path)
     if (rawData && typeof rawData === 'object' && !Array.isArray(rawData) && (typeof rawData.content === 'string' || rawData.type === 'file')) {
@@ -372,17 +372,17 @@ function buildGithubCard(tool, args, rawData, server) {
         };
     }
 
-    if (Array.isArray(items) && items.length && (items[0]?.full_name || items[0]?.stargazers_count != null || /repo/i.test(tLow))) {
+    if (Array.isArray(items) && items.length && (items[0]?.full_name || items[0]?.fullName || items[0]?.stargazers_count != null || /repo/i.test(tLow))) {
         return {
             k: 'github-repo',
             source: server?.name || 'GitHub',
             serverId: server?.id || '',
             listMode: true,
             repos: items.slice(0, 15).map(r => ({
-                fullName: r.full_name || r.name || '',
+                fullName: r.full_name || r.fullName || r.name || '',
                 description: String(r.description || '').slice(0, 180),
                 language: r.language || '',
-                branch: r.default_branch || 'main',
+                branch: r.default_branch || r.branch || 'main',
                 stars: Number(r.stargazers_count ?? r.stars ?? 0),
                 private: !!r.private,
                 url: safeHttps(r.html_url || r.url)
@@ -739,6 +739,125 @@ function brandSvg(domainOrId) {
     return null;
 }
 
+// ---------- 7. MCP Argument-Normalisierung, Typ-Korrektur & Pflichtfeld-Prüfung ----------
+const ARG_ALIAS_MAP = {
+    query: ['q', 'search', 'term', 'keyword', 'search_query', 'searchQuery'],
+    q: ['query', 'search', 'term', 'keyword'],
+    perPage: ['per_page', 'pageSize', 'page_size', 'limit', 'max_results', 'maxResults', 'count'],
+    per_page: ['perPage', 'pageSize', 'page_size', 'limit', 'max_results', 'maxResults', 'count'],
+    pageSize: ['page_size', 'perPage', 'per_page', 'limit', 'max_results', 'count'],
+    limit: ['perPage', 'per_page', 'pageSize', 'page_size', 'max_results', 'maxResults', 'count'],
+    path: ['file_path', 'filepath', 'filePath', 'filename', 'file_name'],
+    fileId: ['file_id', 'id', 'documentId', 'document_id'],
+    folderId: ['folder_id', 'parentId', 'parent_id'],
+    owner: ['org', 'organization', 'username', 'user', 'namespace'],
+    repo: ['repository', 'repo_name', 'repoName', 'project'],
+    branch: ['ref', 'head'],
+    ref: ['branch']
+};
+
+function isGithubListReposAlias(toolName) {
+    return /^(list|get|fetch|show|my)_(user_|my_|all_|own_)?(repo|repos|repositories)$/i.test(String(toolName || '').trim());
+}
+
+function normalizeMcpToolArgs(toolObj, rawArgs, { isGithub = false } = {}) {
+    let base = rawArgs;
+    if (typeof base === 'string') {
+        try { base = JSON.parse(base); } catch (_) { base = {}; }
+    }
+    const args = (base && typeof base === 'object' && !Array.isArray(base)) ? { ...base } : {};
+
+    // null / undefined entfernen (strenge MCP-Server lehnen null bei optionalen Feldern ab)
+    for (const k of Object.keys(args)) {
+        if (args[k] === null || args[k] === undefined) delete args[k];
+    }
+
+    const schema = toolObj?.inputSchema || null;
+    const props = (schema && typeof schema.properties === 'object' && schema.properties) ? schema.properties : null;
+    const required = Array.isArray(schema?.required) ? schema.required : [];
+
+    // GitHub owner/repo automatisch auftrennen (z. B. { repo: "owner/name" } -> { owner: "owner", repo: "name" })
+    if (props && props.owner && props.repo) {
+        const combined = typeof args.repo === 'string' && args.repo.includes('/')
+            ? args.repo
+            : (typeof args.repository === 'string' && args.repository.includes('/')
+                ? args.repository
+                : (typeof args.full_name === 'string' && args.full_name.includes('/') ? args.full_name : ''));
+        if (combined) {
+            const parts = combined.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').split('/').filter(Boolean);
+            if (parts.length >= 2) {
+                if (!args.owner) args.owner = parts[0];
+                args.repo = parts[1];
+                if ('repository' in args && !props.repository) delete args.repository;
+                if ('full_name' in args && !props.full_name) delete args.full_name;
+            }
+        }
+    }
+
+    if (props) {
+        // Alias-Mapping nur auf echte Schema-Felder anwenden
+        for (const target of Object.keys(props)) {
+            const hasVal = args[target] !== undefined && !(typeof args[target] === 'string' && !args[target].trim());
+            if (hasVal) continue;
+            const aliases = ARG_ALIAS_MAP[target];
+            if (!aliases) continue;
+            for (const alias of aliases) {
+                if (args[alias] !== undefined && !(typeof args[alias] === 'string' && !args[alias].trim())) {
+                    args[target] = args[alias];
+                    if (!(alias in props)) delete args[alias];
+                    break;
+                }
+            }
+        }
+
+        // Typ-Koerzierung passend zum JSON-Schema (z. B. "20" -> 20, "true" -> true)
+        for (const [k, def] of Object.entries(props)) {
+            if (!(k in args)) continue;
+            const val = args[k];
+            const t = Array.isArray(def?.type) ? def.type.find(x => x !== 'null') : def?.type;
+            if ((t === 'number' || t === 'integer') && typeof val === 'string' && val.trim() !== '') {
+                const n = Number(val.trim());
+                if (Number.isFinite(n)) args[k] = t === 'integer' ? Math.trunc(n) : n;
+            } else if (t === 'boolean' && typeof val === 'string') {
+                const low = val.trim().toLowerCase();
+                if (low === 'true' || low === '1' || low === 'yes') args[k] = true;
+                else if (low === 'false' || low === '0' || low === 'no') args[k] = false;
+            } else if (t === 'string' && (typeof val === 'number' || typeof val === 'boolean')) {
+                args[k] = String(val);
+            } else if (t === 'array' && !Array.isArray(val)) {
+                if (typeof val === 'string') {
+                    args[k] = val.trim() ? [val.trim()] : [];
+                } else if (val !== undefined) {
+                    args[k] = [val];
+                }
+            }
+        }
+    }
+
+    // GitHub-Pfade ohne führenden Slash normalisieren ("/README.md" -> "README.md", "/" -> "")
+    if (isGithub && typeof args.path === 'string') {
+        args.path = args.path.trim().replace(/^\/+/, '');
+    }
+
+    const missingRequired = [];
+    for (const rk of required) {
+        const v = args[rk];
+        const propType = props?.[rk]?.type;
+        if (v === undefined || v === null || (typeof v === 'string' && !v.trim() && propType === 'string')) {
+            missingRequired.push(rk);
+        }
+    }
+
+    let schemaSignature = '';
+    if (toolObj?.name) {
+        const reqSet = new Set(required);
+        const entries = Object.entries(props || {}).sort(([a], [b]) => (reqSet.has(a) === reqSet.has(b) ? 0 : reqSet.has(a) ? -1 : 1));
+        schemaSignature = `${toolObj.name}(${entries.slice(0, 14).map(([k, v]) => `${k}${reqSet.has(k) ? '*' : ''}:${v?.type || 'any'}`).join(', ')})`;
+    }
+
+    return { args, missingRequired, schemaSignature };
+}
+
 return {
     parseInspect,
     parseSuggests,
@@ -752,6 +871,8 @@ return {
     buildGithubWritePreview,
     buildCardFromToolResult,
     buildSuggestCard,
-    brandSvg
+    brandSvg,
+    normalizeMcpToolArgs,
+    isGithubListReposAlias
 };
 });

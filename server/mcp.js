@@ -911,7 +911,11 @@ function mcpRouter(requireAuth) {
         .map(x => ({
           fullName: String(x?.full_name || ''),
           private: Boolean(x?.private),
-          description: String(x?.description || '').slice(0, 140)
+          description: String(x?.description || '').slice(0, 180),
+          language: String(x?.language || ''),
+          branch: String(x?.default_branch || 'main'),
+          stars: Number(x?.stargazers_count) || 0,
+          url: String(x?.html_url || '')
         }))
         .filter(x => x.fullName)
     });

@@ -132,6 +132,18 @@ async function driveFetch(url, options = {}) {
         try {
             const j = await res.json();
             if (j?.error?.message) msg = j.error.message;
+            const reasons = (Array.isArray(j?.error?.errors) ? j.error.errors.map(x => x?.reason).join(' ') : '')
+                + ' '
+                + (Array.isArray(j?.error?.details) ? j.error.details.map(x => x?.reason).join(' ') : '');
+            if (res.status === 403 && (/SERVICE_DISABLED|accessNotConfigured/i.test(reasons) || /has not been used in project|API is disabled/i.test(msg))) {
+                const projMatch = msg.match(/project\s+(\d+)/i);
+                const link = projMatch
+                    ? `https://console.cloud.google.com/apis/api/drive.googleapis.com/overview?project=${projMatch[1]}`
+                    : 'https://console.cloud.google.com/apis/library/drive.googleapis.com';
+                const err = new Error(`Die Google Drive API ist in deinem Google Cloud-Projekt noch nicht aktiviert. Aktiviere sie hier in einem Klick und versuche es danach erneut: ${link}`);
+                err.code = 'DRIVE_API_DISABLED';
+                throw err;
+            }
             if (res.status === 403 && /insufficient|scope|permission/i.test(msg)) {
                 cachedAccessToken = null;
                 notify();
@@ -140,7 +152,7 @@ async function driveFetch(url, options = {}) {
                 throw err;
             }
         } catch (parseErr) {
-            if (parseErr?.code === 'NEEDS_REAUTH') throw parseErr;
+            if (parseErr?.code === 'NEEDS_REAUTH' || parseErr?.code === 'DRIVE_API_DISABLED') throw parseErr;
         }
         throw new Error(msg);
     }

@@ -280,9 +280,65 @@ async function run() {
   assert.ok(authJs.includes('https://www.googleapis.com/auth/drive.readonly') && authJs.includes('https://www.googleapis.com/auth/drive.file'), 'js/auth.js muss Drive-Scopes anfordern');
   assert.ok(!/localStorage\.setItem\([^)]*AccessToken|sessionStorage\.setItem\([^)]*AccessToken/i.test(gdriveJs), 'Access-Token darf niemals in localStorage/sessionStorage gespeichert werden');
   assert.ok(gdriveJs.includes('confirmDriveMutation(') && gdriveJs.includes('gsi-material-button'), 'js/gdrive.js muss Bestätigungsdialog vor Mutationen und offiziellen Google-Button enthalten');
+  assert.ok(gdriveJs.includes('DRIVE_API_DISABLED'), 'js/gdrive.js muss deaktivierte Google Drive API sauber erkennen');
   assert.ok(mcpJs.includes('tryConnectWithoutLogin') && mcpJs.includes('Ohne Anmeldung testen'), 'js/mcp.js muss Verbinden ohne Anmeldung unterstützen');
 
-  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, ${noLoginCount} ohne Anmeldung, Google Drive, Spezial-Karten & Tool-Group geprüft)`);
+  // 9. Zuverlässige Konnektor-Ausführung (Argument-Normalisierung, GitHub-Repo-Bridge, Push-Freigabe & Auth-Reload-Guard)
+  const normGh = cards.normalizeMcpToolArgs({
+    name: 'get_file_contents',
+    inputSchema: {
+      type: 'object',
+      required: ['owner', 'repo', 'path'],
+      properties: {
+        owner: { type: 'string' },
+        repo: { type: 'string' },
+        path: { type: 'string' },
+        perPage: { type: 'integer' },
+        includeHidden: { type: 'boolean' }
+      }
+    }
+  }, { repo: 'Didscheridu/Coden-AI', file_path: '/README.md', limit: '25', includeHidden: 'true', branch: null }, { isGithub: true });
+  assert.strictEqual(normGh.args.owner, 'Didscheridu');
+  assert.strictEqual(normGh.args.repo, 'Coden-AI');
+  assert.strictEqual(normGh.args.path, 'README.md');
+  assert.strictEqual(normGh.args.perPage, 25);
+  assert.strictEqual(normGh.args.includeHidden, true);
+  assert.strictEqual('branch' in normGh.args, false, 'null-Felder müssen entfernt werden');
+  assert.deepStrictEqual(normGh.missingRequired, []);
+
+  const normMissing = cards.normalizeMcpToolArgs({
+    name: 'search_repositories',
+    inputSchema: { type: 'object', required: ['query'], properties: { query: { type: 'string' } } }
+  }, {}, { isGithub: true });
+  assert.deepStrictEqual(normMissing.missingRequired, ['query']);
+
+  assert.strictEqual(cards.isGithubListReposAlias('list_repositories'), true);
+  assert.strictEqual(cards.isGithubListReposAlias('get_user_repos'), true);
+  assert.strictEqual(cards.isGithubListReposAlias('get_file_contents'), false);
+
+  const ghBridgeCard = cards.buildCardFromToolResult({
+    server: { name: 'GitHub', catalogId: 'github' },
+    catalogItem: catalog.byId('github'),
+    specialKind: 'github',
+    tool: 'list_repositories',
+    args: {},
+    resultText: JSON.stringify({
+      repos: [{ fullName: 'Didscheridu/Coden-AI', branch: 'main', language: 'JavaScript', stars: 7, url: 'https://github.com/Didscheridu/Coden-AI' }]
+    })
+  });
+  assert.strictEqual(ghBridgeCard?.k, 'github-repo');
+  assert.strictEqual(ghBridgeCard.listMode, true);
+  assert.strictEqual(ghBridgeCard.repos[0].fullName, 'Didscheridu/Coden-AI');
+  assert.strictEqual(ghBridgeCard.repos[0].stars, 7);
+
+  // Auth-Reload-Guard (kein Login-Flash beim Neuladen) & Push-Entscheidung & Konnektoren-Route
+  assert.ok(authJs.includes('let authInitialized = false') && authJs.includes('else if (authInitialized)'), 'js/auth.js darf erst nach Firebase-Initialisierung onAuthStateChanged an späte Listener ausliefern');
+  assert.ok(appJs.includes('let authEventSeq = 0') && appJs.includes('ghRes?.choice ?? ghRes?.decision') && appJs.includes('!MCP.isLoaded()'), 'js/app.js muss Auth-Sequenz, Push-Entscheidung und MCP-Sync-Wait enthalten');
+  const connCardsJs = read('js/connector-cards.js');
+  assert.ok(connCardsJs.includes('#/verbindungen') && !connCardsJs.includes('#/konnektoren'), 'js/connector-cards.js muss auf #/verbindungen verlinken');
+  assert.ok(connCardsJs.includes('resolve({ choice, decision: choice, args: editedArgs })'), 'requestGithubPushPermission muss choice und decision auflösen');
+
+  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, ${noLoginCount} ohne Anmeldung, Google Drive, Spezial-Karten, Normalisierung & Auth-Guard geprüft)`);
 }
 
 run().catch((e) => {

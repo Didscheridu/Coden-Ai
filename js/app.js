@@ -344,10 +344,13 @@ window.addEventListener('online', () => {
 });
 
 if (auth) {
+    let authEventSeq = 0;
     onAuthStateChanged(auth, async (user) => {
+        const mySeq = ++authEventSeq;
         try {
             showDbLoader('Verbinde mit Datenbank …', 'Firebase Firestore wird verbunden');
             const dbOk = noteDbResult((await initialDbReady) && (await waitForDbReady()));
+            if (mySeq !== authEventSeq) return;
 
             if (user) {
                 isOwner = user.isOwner === true; // vom Server entschieden
@@ -367,6 +370,7 @@ if (auth) {
                 } catch (e) {
                     console.error('Cloud Load Error:', e);
                 }
+                if (mySeq !== authEventSeq) return;
                 updateOfflineIndicator();
                 // Kaydens Handschrift gibt der Server nur der Admin-Mail; alle anderen trainieren ihre eigene
                 import('./hand-master.js').then(m => m.loadMaster(isOwner)).catch(() => {});
@@ -416,6 +420,7 @@ if (auth) {
                     });
                 }
             } else {
+                if (mySeq !== authEventSeq) return;
                 if (appContainer) appContainer.classList.add('hidden');
                 if (loginScreen) loginScreen.classList.remove('hidden');
                 hideDbLoader();
@@ -432,6 +437,7 @@ if (auth) {
                 MCP.resetMemory();
             }
         } catch (err) {
+            if (mySeq !== authEventSeq) return;
             hideDbLoader();
             if (!auth.currentUser && loginScreen) loginScreen.classList.remove('hidden');
             showError("Fehler beim Laden deines Profils.");
@@ -2420,6 +2426,12 @@ async function handleSend() {
       if (pastHits.length) {
           initialLive.think({ h: `Frühere Chats durchsucht (${pastHits.length} Treffer)`, v: pastHits.map(h => h.title).join(', ') });
       }
+      if (auth.currentUser && !MCP.isLoaded()) {
+          await Promise.race([
+              MCP.syncFromCloud().catch(() => {}),
+              new Promise(r => setTimeout(r, 2500))
+          ]);
+      }
       const systemPrompt = buildChatPrompt({ userName, extras: `${lpExtra}${weakExtra}${tutorExtra}${factExtra}${pastExtra}${followDocExtra}${sessionAtSend.temp ? '' : StudyStore.context()}${nbExtra ? '\n' + nbExtra : ''}${hwExtra ? '\n' + hwExtra : ''}${hzExtra ? '\n' + hzExtra : ''}\n${MCP.prompt(text)}${ChatApps.prompt()}${personal}${Assistants.prompt(sessionAtSend.assistantId)}${skillInfo.text}${researchOn ? '' : WebSearch.prompt()}${sessionAtSend.temp ? '' : AppsInfo()?.prompt() || ''}${spotifyPrompt()}${researchExtra}${proj.text}` });
       context.unshift({ role: 'system', content: systemPrompt });
 
@@ -2781,74 +2793,146 @@ async function handleSend() {
                 step = toolStep({ tool: call.tool || '?', src, logoDomain, err: true, note: 'ungültiger Aufruf' });
             } else {
                 const resolvedTool = MCP.resolveTool(server, call.tool);
-                const humanLabel = CC ? CC.humanToolLabel(resolvedTool) : resolvedTool;
-                const toolObj = Array.isArray(server.tools) ? server.tools.find(t => t.name === resolvedTool) : null;
-                let execArgs = call.args || {};
-                let allowed = true;
-                const ghPreview = CC ? CC.buildGithubWritePreview({ server, catalogItem: catItem, tool: resolvedTool, args: execArgs }) : null;
-                if (MCP.shouldAskFor(server, resolvedTool)) {
-                    live.update(withPrefix(toolStep({ tool: resolvedTool, label: humanLabel, src, logoDomain, waiting: true })));
-                    if (ghPreview) {
-                        const ghRes = await requestGithubPushPermission({
-                            hostEl: live.view?.()?.permSlot,
-                            server,
-                            toolName: resolvedTool,
-                            args: execArgs,
-                            preview: ghPreview
-                        });
-                        const decision = ghRes?.decision || false;
-                        if (ghRes?.args && typeof ghRes.args === 'object') execArgs = ghRes.args;
-                        if (decision === 'always-tool') MCP.setAlwaysAllowed(server, { scope: 'tool', tool: resolvedTool, allow: true });
-                        else if (decision === 'always-server' || decision === 'always') MCP.setAlwaysAllowed(server, { scope: 'server', allow: true });
-                        allowed = Boolean(decision);
-                    } else {
-                        const choice = await requestInlinePermission({
-                            hostEl: live.view?.()?.permSlot,
-                            kind: 'mcp',
-                            title: `„${server.name}“ verwenden?`,
-                            subtitle: `${humanLabel} wird über deinen Konnektor ausgeführt`,
-                            catalogId: server.catalogId,
-                            serverUrl: server.url,
-                            serverName: server.name,
-                            toolName: resolvedTool,
-                            toolDesc: toolObj?.description || '',
-                            args: execArgs,
-                            confirmLabel: 'Einmal erlauben',
-                            cancelLabel: 'Ablehnen'
-                        });
-                        if (choice === 'always-tool') MCP.setAlwaysAllowed(server, { scope: 'tool', tool: resolvedTool, allow: true });
-                        else if (choice === 'always-server' || choice === 'always') MCP.setAlwaysAllowed(server, { scope: 'server', allow: true });
-                        allowed = Boolean(choice);
-                    }
-                }
-                if (!allowed) {
-                    forModel = 'Der Nutzer hat den Aufruf nicht erlaubt.';
-                    step = toolStep({ tool: resolvedTool, label: humanLabel, src, logoDomain, args: execArgs, err: true, note: 'abgelehnt' });
+                const isGhSrv = MCP.isGithubServer(server);
+                const hasLoadedTools = Array.isArray(server.tools) && server.tools.length > 0;
+                const normInfo = MCP.normalizeToolArgs(server, resolvedTool, call.args || {});
+                const toolObj = normInfo.toolObj;
+                let execArgs = normInfo.args || {};
+
+                // Smart-Bridge: GitHub-Repositories zuverlässig auflisten (auch wenn das Modell z. B. list_repositories oder search_repositories ohne Query aufruft)
+                const isGenericRepoSearch = isGhSrv && resolvedTool === 'search_repositories'
+                    && (!String(execArgs.query || '').trim() || /^(\*|all|mine|my(\s+repos(itories)?)?|user:me)$/i.test(String(execArgs.query || '').trim()));
+                const isGhRepoListBridge = isGhSrv && ((CC?.isGithubListReposAlias?.(call.tool) && !toolObj) || isGenericRepoSearch);
+
+                if (hasLoadedTools && !toolObj && !isGhRepoListBridge) {
+                    // Unbekanntes Werkzeug: keinen fehlerhaften Remote-Aufruf senden, sondern verfügbare Werkzeuge automatisch nachsehen
+                    live.update(withPrefix(toolStep({ tool: 'mcp_inspect', label: `Werkzeuge von ${server.name}`, src, logoDomain, inspect: true, running: true, icon: 'manage_search' })));
+                    const inspected = await MCP.inspectTools(server, String(call.tool || '').replace(/[_-]+/g, ' '));
+                    step = toolStep({
+                        tool: 'mcp_inspect',
+                        label: `${server.name} Werkzeuge`,
+                        src,
+                        logoDomain,
+                        summary: `${inspected.count} von ${inspected.total} Werkzeugen geprüft`,
+                        result: inspected.text,
+                        icon: 'manage_search'
+                    });
+                    forModel = `Das Werkzeug „${call.tool}“ existiert auf „${server.name}“ nicht. Verwende stattdessen eines der tatsächlich vorhandenen Werkzeuge:\n${inspected.text}\n\nRufe jetzt das passende Werkzeug direkt auf.`;
+                } else if (normInfo.missingRequired.length > 0 && !isGhRepoListBridge) {
+                    // Fehlende Pflichtfelder abfangen, bevor der Remote-Server mit Fehler antwortet
+                    forModel = `Für „${resolvedTool}“ auf „${server.name}“ fehlen Pflichtfelder: ${normInfo.missingRequired.join(', ')}.\nErwartete Signatur: ${normInfo.schemaSignature}\nBitte rufe <mcp_call server="${server.name}" tool="${resolvedTool}"> mit allen Pflichtfeldern auf (oder ermittle fehlende Werte wie den GitHub-Benutzernamen zuerst mit get_me).`;
+                    step = '';
                 } else {
-                    live.update(withPrefix(toolStep({ tool: resolvedTool, label: humanLabel, src, logoDomain, running: true })));
-                    try {
-                        const r = await MCP.call(server, resolvedTool, execArgs); const txt = resultText(r);
-                        const summary = CC ? CC.summarizeToolResult(resolvedTool, txt, r.isError) : '';
-                        forModel = (r.isError ? 'FEHLER des Werkzeugs: ' : '') + txt;
-                        step = toolStep({ tool: resolvedTool, label: humanLabel, src, logoDomain, summary, args: execArgs, result: txt, err: r.isError, note: r.isError ? 'Fehler' : '' });
-                        if (!r.isError && CC) {
-                            const specialCard = CC.buildCardFromToolResult({
+                    const effectiveTool = isGhRepoListBridge ? 'list_repositories' : resolvedTool;
+                    const humanLabel = isGhRepoListBridge ? 'Repositories laden' : (CC ? CC.humanToolLabel(resolvedTool) : resolvedTool);
+                    let allowed = true;
+                    const ghPreview = CC ? CC.buildGithubWritePreview({ server, catalogItem: catItem, tool: resolvedTool, args: execArgs }) : null;
+                    if (MCP.shouldAskFor(server, effectiveTool) && !(isGhRepoListBridge && !MCP.shouldAskFor(server, 'search_repositories'))) {
+                        live.update(withPrefix(toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, waiting: true })));
+                        if (ghPreview) {
+                            const ghRes = await requestGithubPushPermission({
+                                hostEl: live.view?.()?.permSlot,
                                 server,
-                                catalogItem: catItem,
-                                specialKind,
-                                tool: resolvedTool,
+                                toolName: resolvedTool,
                                 args: execArgs,
-                                result: r,
-                                resultText: txt
+                                preview: ghPreview
                             });
-                            if (specialCard) {
-                                extraCardBlock = CC.cardBlock(specialCard);
-                                forModel += '\n\n[Hinweis: Eine interaktive Spezial-Karte mit diesen Daten wird bereits im Chat angezeigt. Fasse die wichtigsten Punkte kurz und klar auf Deutsch zusammen, ohne das rohe JSON zu wiederholen.]';
+                            const decision = ghRes?.choice ?? ghRes?.decision ?? false;
+                            if (ghRes?.args && typeof ghRes.args === 'object') execArgs = ghRes.args;
+                            if (decision === 'always-tool') MCP.setAlwaysAllowed(server, { scope: 'tool', tool: resolvedTool, allow: true });
+                            else if (decision === 'always-server' || decision === 'always') MCP.setAlwaysAllowed(server, { scope: 'server', allow: true });
+                            allowed = Boolean(decision);
+                        } else {
+                            const choice = await requestInlinePermission({
+                                hostEl: live.view?.()?.permSlot,
+                                kind: 'mcp',
+                                title: `„${server.name}“ verwenden?`,
+                                subtitle: `${humanLabel} wird über deinen Konnektor ausgeführt`,
+                                catalogId: server.catalogId,
+                                serverUrl: server.url,
+                                serverName: server.name,
+                                toolName: effectiveTool,
+                                toolDesc: toolObj?.description || (isGhRepoListBridge ? 'Listet deine GitHub-Repositories auf.' : ''),
+                                args: execArgs,
+                                confirmLabel: 'Einmal erlauben',
+                                cancelLabel: 'Ablehnen'
+                            });
+                            if (choice === 'always-tool') MCP.setAlwaysAllowed(server, { scope: 'tool', tool: effectiveTool, allow: true });
+                            else if (choice === 'always-server' || choice === 'always') MCP.setAlwaysAllowed(server, { scope: 'server', allow: true });
+                            allowed = Boolean(choice);
+                        }
+                    }
+                    if (!allowed) {
+                        forModel = 'Der Nutzer hat den Aufruf nicht erlaubt.';
+                        step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, args: execArgs, err: true, note: 'abgelehnt' });
+                    } else {
+                        live.update(withPrefix(toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, running: true })));
+                        try {
+                            let r;
+                            if (isGhRepoListBridge) {
+                                // 1) Direkt über GitHub REST API (/github-repos) versuchen (schnell & vollständig)
+                                let bridged = null;
+                                if (server.isCloud && server.id) {
+                                    try {
+                                        const repoRes = await MCP.fetchGithubRepos(server);
+                                        let repos = Array.isArray(repoRes?.repos) ? repoRes.repos : [];
+                                        if (Array.isArray(server.allowedRepos)) {
+                                            const allowSet = new Set(server.allowedRepos.map(x => String(x).toLowerCase()));
+                                            repos = repos.filter(x => allowSet.has(String(x.fullName || '').toLowerCase()));
+                                        }
+                                        bridged = { isError: false, content: [{ type: 'text', text: JSON.stringify({ total_count: repos.length, repos }, null, 2) }] };
+                                    } catch (_) { /* Fallback unten über MCP get_me + search_repositories */ }
+                                }
+                                if (bridged) {
+                                    r = bridged;
+                                } else {
+                                    // 2) Fallback: get_me -> login -> search_repositories("user:<login>")
+                                    const meTool = MCP.resolveTool(server, 'get_me');
+                                    const searchTool = MCP.resolveTool(server, 'search_repositories');
+                                    const meRes = await MCP.call(server, meTool, {});
+                                    const meTxt = resultText(meRes);
+                                    let login = '';
+                                    try {
+                                        const meObj = JSON.parse(meTxt);
+                                        login = meObj?.login || meObj?.username || meObj?.user?.login || '';
+                                    } catch (_) {
+                                        const m = meTxt.match(/"login"\s*:\s*"([^"]+)"/);
+                                        if (m) login = m[1];
+                                    }
+                                    if (!login) throw new Error('GitHub-Benutzername konnte nicht ermittelt werden.');
+                                    execArgs = { query: `user:${login}` };
+                                    r = await MCP.call(server, searchTool, execArgs);
+                                }
+                            } else {
+                                r = await MCP.call(server, resolvedTool, execArgs);
+                            }
+                            const txt = resultText(r);
+                            const summary = CC ? CC.summarizeToolResult(effectiveTool, txt, r.isError) : '';
+                            forModel = (r.isError ? 'FEHLER des Werkzeugs: ' : '') + txt;
+                            step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, summary, args: execArgs, result: txt, err: r.isError, note: r.isError ? 'Fehler' : '' });
+                            if (!r.isError && CC) {
+                                const specialCard = CC.buildCardFromToolResult({
+                                    server,
+                                    catalogItem: catItem,
+                                    specialKind,
+                                    tool: effectiveTool,
+                                    args: execArgs,
+                                    result: r,
+                                    resultText: txt
+                                });
+                                if (specialCard) {
+                                    extraCardBlock = CC.cardBlock(specialCard);
+                                    forModel += '\n\n[Hinweis: Eine interaktive Spezial-Karte mit diesen Daten wird bereits im Chat angezeigt. Fasse die wichtigsten Punkte kurz und klar auf Deutsch zusammen, ohne das rohe JSON zu wiederholen.]';
+                                }
+                            }
+                        } catch (e) {
+                            forModel = 'Aufruf fehlgeschlagen: ' + e.message;
+                            step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, args: execArgs, err: true, note: e.message });
+                            if (e?.code === 'NEEDS_REAUTH' && catItem && CC) {
+                                extraCardBlock = CC.cardBlock(CC.buildSuggestCard(catItem, e.message, text));
+                                forModel += '\n\n[Hinweis: Eine 1-Klick-Verbinden-Karte zur erneuten Freigabe wurde bereits im Chat angezeigt. Erkläre dem Nutzer kurz, dass er dort mit einem Klick neu verbinden kann.]';
                             }
                         }
-                    } catch (e) {
-                        forModel = 'Aufruf fehlgeschlagen: ' + e.message;
-                        step = toolStep({ tool: resolvedTool, label: humanLabel, src, logoDomain, args: execArgs, err: true, note: e.message });
                     }
                 }
             }
