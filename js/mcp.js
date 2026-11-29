@@ -702,9 +702,15 @@ export async function loadCatalogStatus(force) {
 }
 export const logoOf = (item, size = 64) => {
     const d = CAT().domainOf(item);
+    const svg = window.CodenConnectorCards?.brandSvg?.(d || item?.id);
+    if (svg) {
+        const box = h('span', { class: 'cn-logo has-svg' });
+        box.innerHTML = svg;
+        return box;
+    }
     const fallback = icon(item.icon || 'hub', 'cn-logo-ic');
     if (!d) return h('span', { class: 'cn-logo' }, fallback);
-    const img = h('img', { src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=${size}`, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+    const img = h('img', { class: 'cl-logo', src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=${size}`, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
     img.addEventListener('error', () => img.replaceWith(fallback));
     return h('span', { class: 'cn-logo' }, img);
 };

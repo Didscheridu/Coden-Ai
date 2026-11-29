@@ -220,7 +220,20 @@ async function run() {
   const serverMcp = read('server/mcp.js');
   assert.ok(/MAX_CONNS\s*=\s*100/.test(serverMcp), 'server/mcp.js muss MAX_CONNS = 100 setzen');
 
-  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, alle Spezial-Karten & Verträge geprüft)`);
+  // 7. Sichtbare Konnektor-Logos & eingeklappte rahmenlose Werkzeug-Nutzungen
+  assert.ok(typeof cards.brandSvg === 'function', 'connector-cards-core muss brandSvg exportieren');
+  assert.ok(cards.brandSvg('github.com')?.includes('<svg'), 'GitHub braucht scharfes Inline-SVG');
+  assert.ok(cards.brandSvg('figma.com')?.includes('<svg'), 'Figma braucht scharfes Inline-SVG');
+  assert.ok(cards.brandSvg('stripe.com')?.includes('<svg'), 'Stripe braucht scharfes Inline-SVG');
+
+  const uiJs = read('js/ui.js');
+  assert.ok(uiJs.includes('.cc-logo, .ts-logo') && uiJs.includes('groupToolSteps('), 'js/ui.js muss Konnektor-Logos vor _imageTools schützen und tool-steps in .tool-group einklappen');
+  assert.ok(uiJs.includes('hydrateToolLogo'), 'js/ui.js muss Tool-Logos sicher ohne inline onerror hydratisieren');
+
+  const connCss = read('css/connectors.css');
+  assert.ok(connCss.includes('details.tool-group') && connCss.includes('.cc-logo.has-svg'), 'css/connectors.css muss rahmenlose .tool-group und .has-svg Logo-Styles enthalten');
+
+  console.log(`connectors-overhaul.test.js OK (${catalog.LIBRARY.length} Konnektoren, alle Spezial-Karten, Logos & Tool-Group geprüft)`);
 }
 
 run().catch((e) => {

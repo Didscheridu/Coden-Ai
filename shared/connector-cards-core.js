@@ -616,6 +616,54 @@ function buildSuggestCard(catalogItem, reason, originalPrompt = '') {
     };
 }
 
+// ---------- 6. Scharfe Inline-Marken-SVGs für häufige Konnektoren (kein weißes Favicon-Kästchen) ----------
+const BRAND_SVGS = {
+    github: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2C6.475 2 2 6.475 2 12c0 4.425 2.862 8.162 6.838 9.488.5.087.687-.213.687-.476 0-.237-.013-1.024-.013-1.862-2.512.463-3.162-.612-3.362-1.175-.113-.288-.6-1.175-1.025-1.413-.35-.187-.85-.65-.013-.662.788-.013 1.35.725 1.538 1.025.9 1.512 2.337 1.087 2.912.825.088-.65.35-1.087.638-1.337-2.225-.25-4.55-1.113-4.55-4.938 0-1.088.387-1.987 1.025-2.687-.1-.25-.45-1.275.1-2.65 0 0 .837-.263 2.75 1.024a9.28 9.28 0 0 1 2.5-.337c.85 0 1.7.112 2.5.337 1.912-1.3 2.75-1.024 2.75-1.024.55 1.375.2 2.4.1 2.65.637.7 1.025 1.587 1.025 2.687 0 3.838-2.338 4.688-4.563 4.938.363.312.675.912.675 1.85 0 1.337-.012 2.412-.012 2.75 0 .262.187.575.687.475A10.013 10.013 0 0 0 22 12c0-5.525-4.475-10-10-10Z"/></svg>',
+    linear: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#5E6AD2" d="M2.27 13.73a9.97 9.97 0 0 0 8 8l-8-8Zm-.24-2.55 10.79 10.79c.45-.04.9-.12 1.33-.23L2.26 9.85c-.11.43-.19.88-.23 1.33Zm.85-3.17 13.11 13.11c.36-.15.72-.32 1.06-.52L3.4 6.95c-.2.34-.37.7-.52 1.06Zm1.42-2.42L18.41 19.7A10 10 0 0 0 4.3 5.59Z"/></svg>',
+    figma: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#F24E1E" d="M8.5 3h3.5v6H8.5a3 3 0 1 1 0-6Z"/><path fill="#FF7262" d="M12 3h3.5a3 3 0 1 1 0 6H12V3Z"/><path fill="#A259FF" d="M8.5 9H12v6H8.5a3 3 0 1 1 0-6Z"/><path fill="#1ABCFE" d="M15.5 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z"/><path fill="#0ACF83" d="M8.5 15H12v3a3 3 0 1 1-3.5-3Z"/></svg>',
+    canva: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#00C4CC"/><path fill="#fff" d="M15.6 14.3c-.4.7-1.5 2.1-3.4 2.1-2.1 0-3.7-1.6-3.7-4.1 0-2.8 1.9-4.7 4.2-4.7 1.3 0 2.3.7 2.3 1.7 0 .7-.5 1.2-1.1 1.2-.5 0-.8-.3-.9-.7-.1-.5-.4-.7-.9-.7-1.1 0-1.9 1.2-1.9 3 0 1.6.8 2.6 2 2.6 1 0 1.7-.7 2.2-1.4.2-.3.6-.4.9-.2.4.2.5.7.3 1.2Z"/></svg>',
+    stripe: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#635BFF"/><path fill="#fff" d="M11.3 9.7c0-.7.6-1 1.5-1 1.3 0 2.9.4 4.1 1.1V6.1c-1.4-.5-2.7-.8-4.1-.8-3.4 0-5.6 1.8-5.6 4.7 0 4.5 6.2 3.8 6.2 5.7 0 .8-.7 1.1-1.7 1.1-1.5 0-3.3-.6-4.7-1.4v3.8c1.6.7 3.2 1 4.7 1 3.5 0 5.9-1.7 5.9-4.7 0-4.9-6.3-4-6.3-5.8Z"/></svg>',
+    notion: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.8 4.2 15.6 3c1-.1 1.4.1 2 .5l2.2 1.6c.4.3.5.5.5.9v13.2c0 .9-.3 1.4-1.3 1.5l-12.5.8c-.8.1-1.2-.1-1.7-.6l-1.9-2.4c-.4-.5-.6-.9-.6-1.5V5.5c0-.7.4-1.2 1.5-1.3Zm1.6 2.8v11.6l11.6-.7V6.3L6.4 7Zm2.2 2h2l3.4 5.2V9h1.8v8.2h-1.8l-3.6-5.4v5.4H8.6V9Z"/></svg>',
+    slack: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#E01E5A" d="M6.2 14.7a1.8 1.8 0 1 1-1.8-1.8h1.8v1.8Zm.9 0a1.8 1.8 0 0 1 3.6 0v4.5a1.8 1.8 0 1 1-3.6 0v-4.5Z"/><path fill="#36C5F0" d="M9.3 6.2a1.8 1.8 0 1 1 1.8-1.8v1.8H9.3Zm0 .9a1.8 1.8 0 0 1 0 3.6H4.8a1.8 1.8 0 1 1 0-3.6h4.5Z"/><path fill="#2EB67D" d="M17.8 9.3a1.8 1.8 0 1 1 1.8 1.8h-1.8V9.3Zm-.9 0a1.8 1.8 0 0 1-3.6 0V4.8a1.8 1.8 0 1 1 3.6 0v4.5Z"/><path fill="#ECB22E" d="M14.7 17.8a1.8 1.8 0 1 1-1.8 1.8v-1.8h1.8Zm0-.9a1.8 1.8 0 0 1 0-3.6h4.5a1.8 1.8 0 1 1 0 3.6h-4.5Z"/></svg>',
+    atlassian: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#2684FF" d="M8.6 11.4c-.3-.4-.9-.4-1.1.1L3.2 20c-.2.5.1 1 .6 1h6.2c.3 0 .6-.2.7-.5 1.3-2.7.5-6.6-2.1-9.1Zm3.8-8.1c-1.5 2.4-1.6 5.5-.4 8.2l4.4 9c.1.3.4.5.7.5h6.1c.5 0 .9-.5.6-1l-10-16.7c-.3-.5-1.1-.5-1.4 0Z"/></svg>',
+    todoist: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#E44332"/><path fill="#fff" d="M6 9.3 9.7 11.5 18 6.7v2.1L9.7 13.6 6 11.4V9.3Zm0 4.1 3.7 2.2 8.3-4.8v2.1l-8.3 4.8L6 15.5v-2.1Z"/></svg>',
+    calcom: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="currentColor"/><path fill="var(--bg-surface, #161616)" d="M9.6 15.6c-2.2 0-3.7-1.5-3.7-3.6s1.5-3.6 3.7-3.6c1.5 0 2.7.7 3.2 1.9l-1.5.7c-.3-.6-.9-1-1.7-1-1.2 0-2 .8-2 2s.8 2 2 2c.8 0 1.4-.4 1.7-1l1.5.7c-.5 1.2-1.7 1.9-3.2 1.9Zm5.5-.1c-1.1 0-1.9-.6-1.9-1.6 0-1 .8-1.5 2.1-1.6l1.3-.1v-.2c0-.6-.4-.9-1-.9-.5 0-.9.2-1.1.6l-1.2-.6c.4-.9 1.2-1.4 2.4-1.4 1.5 0 2.4.8 2.4 2.2v3.5h-1.4v-.6c-.4.5-1 .7-1.6.7Zm.4-1.2c.6 0 1.1-.4 1.1-1v-.2l-.9.1c-.6.1-.9.2-.9.6 0 .3.3.5.7.5Z"/></svg>',
+    vercel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 4 21 20H3L12 4Z"/></svg>',
+    supabase: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#3ECF8E" d="M13.5 20.8c-.6.7-1.8.3-1.8-.6V13h7.9c1.1 0 1.7 1.3 1 2.1l-7.1 5.7Z"/><path fill="#24B47E" d="M10.5 3.2c.6-.7 1.8-.3 1.8.6V11H4.4c-1.1 0-1.7-1.3-1-2.1l7.1-5.7Z"/></svg>',
+    discord: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#5865F2" d="M19.3 5.4A16.4 16.4 0 0 0 15.2 4l-.5 1a15.2 15.2 0 0 0-5.4 0L8.8 4a16.4 16.4 0 0 0-4.1 1.4C2.1 9.3 1.4 13.1 1.7 16.8a16.5 16.5 0 0 0 5 2.5l1.1-1.8c-.6-.2-1.2-.5-1.7-.9l.4-.3c3.3 1.5 6.9 1.5 10.2 0l.4.3c-.5.4-1.1.7-1.7.9l1.1 1.8a16.5 16.5 0 0 0 5-2.5c.4-4.3-.7-8.1-2.2-11.4ZM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>',
+    spotify: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1DB954"/><path fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" d="M7.3 9.7c3.3-.9 6.9-.6 9.6.8M8 12.8c2.6-.7 5.5-.5 7.7.7M8.8 15.7c2-.5 4.2-.3 6 .5"/></svg>',
+    gitlab: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FC6D26" d="m21.6 13.4-1-3.1-2-6.1a.5.5 0 0 0-.9 0l-2 6.1H8.3l-2-6.1a.5.5 0 0 0-.9 0l-2 6.1-1 3.1a1 1 0 0 0 .4 1.1L12 21l9.2-6.5a1 1 0 0 0 .4-1.1Z"/></svg>',
+    google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.9-1.8-5.7-4.2H3v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.3 13.9A6 6 0 0 1 6 12c0-.7.1-1.3.3-1.9V7.5H3A10 10 0 0 0 2 12c0 1.6.4 3.1 1 4.5l3.3-2.6Z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.9 9.9 0 0 0 12 2 10 10 0 0 0 3 7.5l3.3 2.6C7.1 7.7 9.4 5.9 12 5.9Z"/></svg>'
+};
+
+const BRAND_RULES = [
+    [/github\.com|^github$/i, 'github'],
+    [/linear\.app|^linear$/i, 'linear'],
+    [/figma\.com|^figma$/i, 'figma'],
+    [/canva\.com|^canva$/i, 'canva'],
+    [/stripe\.com|^stripe$/i, 'stripe'],
+    [/notion\.(so|site|com)|^notion$/i, 'notion'],
+    [/slack\.com|^slack$/i, 'slack'],
+    [/atlassian\.(com|net)|jira|confluence|^atlassian$/i, 'atlassian'],
+    [/todoist\.com|^todoist$/i, 'todoist'],
+    [/^cal\.com$|^calcom$/i, 'calcom'],
+    [/vercel\.com|^vercel$/i, 'vercel'],
+    [/supabase\.(com|io)|^supabase$/i, 'supabase'],
+    [/discord\.(com|gg)|^discord$/i, 'discord'],
+    [/spotify\.com|^spotify$/i, 'spotify'],
+    [/gitlab\.com|^gitlab$/i, 'gitlab'],
+    [/(calendar|docs|drive|mail|sheets)\.google\.com|^google$/i, 'google']
+];
+
+function brandSvg(domainOrId) {
+    const raw = String(domainOrId || '').trim().toLowerCase();
+    if (!raw) return null;
+    for (const [re, key] of BRAND_RULES) {
+        if (re.test(raw)) return BRAND_SVGS[key] || null;
+    }
+    return null;
+}
+
 return {
     parseInspect,
     parseSuggests,
@@ -628,6 +676,7 @@ return {
     computeLineDiff,
     buildGithubWritePreview,
     buildCardFromToolResult,
-    buildSuggestCard
+    buildSuggestCard,
+    brandSvg
 };
 });

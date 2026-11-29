@@ -18,6 +18,7 @@ const { setup } = require('./helpers');
     if (u === 'https://app.kilo.ai/api/gateway/models') return new Response(JSON.stringify({ data: [{ id: 'paid/model', name: 'Paid Model', isFree: false }, { id: 'inclusionai/ling-3.2-flash:free', name: 'inclusionAI: Ling 3.2 Flash (free)', isFree: true }, { id: 'kilo-auto/free', name: 'Auto Free', isFree: true }] }), { status: 200 });
     if (u === 'https://aihubmix.com/v1/models') return new Response(JSON.stringify({ data: [{ id: 'gpt-4o-mini' }, { id: 'deepseek-chat', name: 'DeepSeek Chat' }] }), { status: 200 });
     if (u === 'https://api.cantrustai.xyz/v1/models') return new Response(JSON.stringify({ object: 'list', data: [{ id: 'anthropic/claude-haiku-5.5' }, { id: 'openai/gpt-5.5-mini' }] }), { status: 200 });
+    if (u === 'https://api.sandbase.ai/v1/models') return new Response(JSON.stringify({ object: 'list', data: [{ id: 'sandbase/deepseek/deepseek-v4-flash', name: 'DeepSeek V4 Flash' }, { id: 'sandbase/openai/gpt-5.6-luna', name: 'GPT-5.6 Luna' }] }), { status: 200 });
     if (u === 'https://api.orcarouter.ai/v1/models') return new Response(JSON.stringify({ data: [{ id: 'openai/gpt-4o-mini', name: 'GPT-4o Mini' }, { id: 'orcarouter/free', name: 'OrcaRouter Free' }] }), { status: 200 });
     return new Response('{}', { status: 500 });
   };
@@ -33,7 +34,7 @@ const { setup } = require('./helpers');
 
   // 1) Start: vier voreingestellte Anbieter, kein Key
   let o = (await call('/byok', null, anna)).j;
-  chk('Anbieter voreingestellt', o.providers.map(p => p.id), ['google', 'openai', 'anthropic', 'openrouter', 'numes', 'kilo', 'aihubmix', 'orcarouter', 'cantrust']);
+  chk('Anbieter voreingestellt', o.providers.map(p => p.id), ['google', 'openai', 'anthropic', 'openrouter', 'numes', 'kilo', 'aihubmix', 'orcarouter', 'cantrust', 'sandbase']);
   chk('Google AI Studio heißt so', o.providers[0].name, 'Google AI Studio');
   chk('Anfangs kein Key, keine Modelle', `${o.providers.some(p => p.hasKey)} ${o.models.length}`, 'false 0');
   chk('Ohne Login geht nichts', (await call('/byok')).s, 401);
@@ -198,6 +199,18 @@ const { setup } = require('./helpers');
   reply = () => sse([`data: ${JSON.stringify({ choices: [{ delta: { content: 'Hallo von Claude' } }] })}\n\n`, 'data: [DONE]\n\n']);
   seen.length = 0; t = await stream(omCt.tier, cara, { effort: 'high' });
   chk('CanTrust AI: eigener Key, Adresse, Modell und Antwort', [textOf(t), last().url, last().headers.Authorization, last().body.model, last().body.reasoning.effort, omCt.providerName], ['Hallo von Claude', 'https://api.cantrustai.xyz/v1/chat/completions', 'Bearer ct-test-key-3333', 'anthropic/claude-haiku-5.5', 'high', 'CanTrust AI']);
+
+  // Sandbase (api.sandbase.ai/v1): eigener Key, Modelle laden, Modell nutzen
+  reply = null;
+  const sbProvider = o.providers.find(p => p.id === 'sandbase');
+  chk('Sandbase: als Anbieter mit Schnellauswahl und Link da', [sbProvider.name, sbProvider.link, sbProvider.suggest.length > 0], ['Sandbase', 'https://www.sandbase.ai/', true]);
+  await call('/byok/keys/sandbase', { key: 'sb-test-key-4444' }, cara, 'PUT');
+  const sbList = await call('/byok/providers/sandbase/models', null, cara);
+  chk('Sandbase: Modelle geladen', sbList.j.models.map(m => m.id), ['sandbase/deepseek/deepseek-v4-flash', 'sandbase/openai/gpt-5.6-luna']);
+  const omSb = (await addModel('sandbase', 'sandbase/deepseek/deepseek-v4-flash', ['low', 'high'], cara, 'DeepSeek V4 Flash')).j.models.find(m => m.provider === 'sandbase');
+  reply = () => sse([`data: ${JSON.stringify({ choices: [{ delta: { content: 'Hallo von Sandbase' } }] })}\n\n`, 'data: [DONE]\n\n']);
+  seen.length = 0; t = await stream(omSb.tier, cara, { effort: 'high' });
+  chk('Sandbase: eigener Key, Adresse, Modell und Antwort', [textOf(t), last().url, last().headers.Authorization, last().body.model, last().body.reasoning.effort, omSb.providerName], ['Hallo von Sandbase', 'https://api.sandbase.ai/v1/chat/completions', 'Bearer sb-test-key-4444', 'sandbase/deepseek/deepseek-v4-flash', 'high', 'Sandbase']);
 
   // 9) Fehler eines eigenen Modells: genaue Ursache, kein Ausweichen auf Coden-Modelle
   reply = () => new Response(JSON.stringify({ error: { message: 'Incorrect API key provided' } }), { status: 401 });

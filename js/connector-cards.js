@@ -7,17 +7,25 @@ import { MCP, connectItem, connectionOf, resultText } from './mcp.js';
 const CAT = () => window.CodenMcpCatalog;
 const CC = () => window.CodenConnectorCards;
 
-function serviceLogo(domain, fallbackIcon = 'hub', size = 32) {
+function serviceLogo(domain, fallbackIcon = 'hub', size = 64) {
     const wrap = h('span', { class: 'cc-logo' });
+    const svg = CC()?.brandSvg?.(domain);
+    if (svg) {
+        wrap.classList.add('has-svg');
+        wrap.innerHTML = svg;
+        return wrap;
+    }
     const fb = icon(fallbackIcon || 'hub', 'cc-logo-ic');
     if (!domain) { wrap.append(fb); return wrap; }
+    wrap.classList.add('has-img');
     const img = h('img', {
+        class: 'cl-logo',
         src: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${size}`,
         alt: '',
         loading: 'lazy',
         referrerpolicy: 'no-referrer'
     });
-    img.addEventListener('error', () => img.replaceWith(fb));
+    img.addEventListener('error', () => { wrap.classList.remove('has-img'); img.replaceWith(fb); });
     wrap.append(img);
     return wrap;
 }

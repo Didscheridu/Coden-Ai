@@ -2968,17 +2968,18 @@ function mountSpotify() {
 const AppsInfo = () => window.CodenAppsInfo || null; // shared/apps-info-core.js
 const spotifyPrompt = () => { try { return window.CodenSpotify ? window.CodenSpotify.prompt(Spotify.promptInfo()) : ''; } catch (_) { return ''; } };
 function toolStep({ tool = '', label = '', src = '', logoDomain = '', summary = '', args, result, err, note, running, waiting, inspect, skill, list, icon: ic }) {
-    if (skill) return `<div class="tool-step skill"><span class="material-symbols-outlined ts-ic">auto_awesome</span><div class="ts-body"><span class="ts-title">Skill <b>${escHtml(skill)}</b></span><span class="ts-sub">geladen</span></div></div>`;
+    if (skill) return `<div class="tool-step skill" data-src="Skill"><span class="material-symbols-outlined ts-ic">auto_awesome</span><div class="ts-body"><span class="ts-title">Skill <b>${escHtml(skill)}</b></span><span class="ts-sub">geladen</span></div></div>`;
     const safeDom = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(logoDomain || '')) ? String(logoDomain) : '';
     const renderBadge = (fallbackIcon, spin = false) => {
         if (safeDom) {
-            return `<span class="ts-logo${spin ? ' ts-spin-ring' : ''}"><img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(safeDom)}&sz=64" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex'"><span class="material-symbols-outlined ts-ic" style="display:none">${fallbackIcon}</span></span>`;
+            return `<span class="ts-logo${spin ? ' ts-spin-ring' : ''}" data-domain="${escHtml(safeDom)}" data-fallback="${escHtml(fallbackIcon)}"><img class="cl-logo" src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(safeDom)}&sz=64" alt="" loading="lazy" referrerpolicy="no-referrer"></span>`;
         }
         return `<span class="material-symbols-outlined ts-ic${spin ? ' ts-spin' : ''}">${fallbackIcon}</span>`;
     };
     const titleText = label || tool || 'Werkzeug';
-    if (waiting) return `<div class="tool-step waiting">${renderBadge(ic || 'shield')}<div class="ts-body"><span class="ts-title"><b>${escHtml(titleText)}</b></span><span class="ts-sub">${escHtml(src)} · wartet auf Freigabe …</span></div></div>`;
-    if (running) return `<div class="tool-step running">${renderBadge(ic || 'progress_activity', true)}<div class="ts-body"><span class="ts-title"><b>${escHtml(titleText)}</b></span><span class="ts-sub">${escHtml(src)} · ${inspect ? 'prüft Werkzeuge …' : 'läuft …'}</span></div></div>`;
+    const dataAttrs = `data-src="${escHtml(src)}"${safeDom ? ` data-domain="${escHtml(safeDom)}"` : ''}`;
+    if (waiting) return `<div class="tool-step waiting" ${dataAttrs}>${renderBadge(ic || 'shield')}<div class="ts-body"><span class="ts-title"><b>${escHtml(titleText)}</b></span><span class="ts-sub">${escHtml(src)} · wartet auf Freigabe …</span></div></div>`;
+    if (running) return `<div class="tool-step running" ${dataAttrs}>${renderBadge(ic || 'progress_activity', true)}<div class="ts-body"><span class="ts-title"><b>${escHtml(titleText)}</b></span><span class="ts-sub">${escHtml(src)} · ${inspect ? 'prüft Werkzeuge …' : 'läuft …'}</span></div></div>`;
     const metaParts = [src, summary || (note ? String(note).slice(0, 120) : '')].filter(Boolean);
     const head = `<summary>${renderBadge(err ? 'error' : ic || 'hub')}<div class="ts-body"><span class="ts-title"><b>${escHtml(titleText)}</b>${tool && label && tool !== label ? ` <code class="ts-code">${escHtml(tool)}</code>` : ''}</span><span class="ts-sub">${escHtml(metaParts.join(' · '))}</span></div></summary>`;
     const fence = (t) => String(t).replace(/````/g, "''''").replace(/<\/details/gi, '<\\/details');
@@ -2986,7 +2987,7 @@ function toolStep({ tool = '', label = '', src = '', logoDomain = '', summary = 
     if (args && Object.keys(args).length) parts.push('Eingabe\n\n````json\n' + fence(JSON.stringify(args, null, 2)).slice(0, 3000) + '\n````');
     if (list) parts.push(list);
     if (result) parts.push('Ergebnis\n\n````\n' + fence(result).slice(0, 6000) + '\n````');
-    return `<details class="tool-step${err ? ' err' : ''}">${head}\n\n${parts.join('\n\n')}\n\n</details>`;
+    return `<details class="tool-step${err ? ' err' : ''}" ${dataAttrs}>${head}\n\n${parts.join('\n\n')}\n\n</details>`;
 }
 // Geladene Skills im Denk-Panel zeigen
 function live0Steps(live, names) { try { live.think({ h: 'Skill geladen: ' + names.join(', ') }); } catch (_) { /* nur Anzeige */ } }

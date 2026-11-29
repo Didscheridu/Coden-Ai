@@ -50,7 +50,196 @@ export function renderRichBlock(text, key = '') {
 const CALLOUT = { NOTE: ['info', 'Hinweis'], TIP: ['lightbulb', 'Tipp'], WARNING: ['warning', 'Achtung'], IMPORTANT: ['priority_high', 'Wichtig'], CAUTION: ['error', 'Vorsicht'],
     SUCCESS: ['check_circle', 'Richtig'], QUESTION: ['help', 'Frage'], EXAMPLE: ['science', 'Beispiel'], SUMMARY: ['summarize', 'Kurz gesagt'], DEFINITION: ['menu_book', 'Definition'], FORMULA: ['function', 'Formel'], KEY: ['key', 'Merke'] };
 const CALLOUT_RE = new RegExp('^\\s*\\[!(' + Object.keys(CALLOUT).join('|') + ')\\]\\s*(<br>)?', 'i');
-function enhance(root) {
+const openToolGroups = new Set();
+
+function extractLogoDomain(el) {
+    if (!el) return '';
+    const direct = el.dataset?.domain || el.closest?.('.tool-step')?.dataset?.domain;
+    if (direct) return direct;
+    const src = el.querySelector?.('img')?.getAttribute('src') || '';
+    const m = src.match(/[?&]domain=([^&]+)/i);
+    if (m) {
+        try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
+    }
+    return '';
+}
+
+function hydrateToolLogo(logoEl) {
+    if (!logoEl) return;
+    const domain = extractLogoDomain(logoEl);
+    const svg = domain && window.CodenConnectorCards?.brandSvg?.(domain);
+    if (svg) {
+        logoEl.classList.add('has-svg');
+        logoEl.classList.remove('has-img');
+        logoEl.innerHTML = svg;
+        return;
+    }
+    const img = logoEl.querySelector('img');
+    if (!img) return;
+    img.classList.add('cl-logo');
+    logoEl.classList.add('has-img');
+    const fallbackName = logoEl.dataset.fallback || logoEl.querySelector('.ts-ic')?.textContent?.trim() || 'hub';
+    logoEl.querySelectorAll('.ts-ic').forEach(el => el.remove());
+    img.addEventListener('error', () => {
+        logoEl.classList.remove('has-img');
+        const ic = document.createElement('span');
+        ic.className = 'material-symbols-outlined ts-ic';
+        ic.textContent = fallbackName;
+        logoEl.replaceChildren(ic);
+    }, { once: true });
+}
+
+function buildCompactLogo(domain, fallbackIcon = 'hub') {
+    const wrap = document.createElement('span');
+    wrap.className = 'tg-logo';
+    const svg = domain && window.CodenConnectorCards?.brandSvg?.(domain);
+    if (svg) {
+        wrap.classList.add('has-svg');
+        wrap.innerHTML = svg;
+        return wrap;
+    }
+    if (domain) {
+        wrap.classList.add('has-img');
+        const img = document.createElement('img');
+        img.className = 'cl-logo';
+        img.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => {
+            wrap.classList.remove('has-img');
+            const ic = document.createElement('span');
+            ic.className = 'material-symbols-outlined tg-ic';
+            ic.textContent = fallbackIcon;
+            wrap.replaceChildren(ic);
+        }, { once: true });
+        wrap.append(img);
+        return wrap;
+    }
+    const ic = document.createElement('span');
+    ic.className = 'material-symbols-outlined tg-ic';
+    ic.textContent = fallbackIcon;
+    wrap.append(ic);
+    return wrap;
+}
+
+function stepMeta(step) {
+    const title = step.querySelector('.ts-title b')?.textContent?.trim()
+        || step.querySelector('.ts-title')?.textContent?.trim()
+        || 'Werkzeug';
+    const sub = step.querySelector('.ts-sub')?.textContent?.trim() || '';
+    const src = (step.dataset?.src || (sub.includes('·') ? sub.split('·')[0] : '')).trim();
+    const domain = extractLogoDomain(step.querySelector('.ts-logo') || step);
+    const iconName = step.querySelector('.ts-ic')?.textContent?.trim()
+        || step.querySelector('.ts-logo')?.dataset?.fallback
+        || (step.classList.contains('skill') ? 'auto_awesome' : 'hub');
+    const running = step.classList.contains('running') || step.classList.contains('waiting');
+    const err = step.classList.contains('err');
+    return { title, sub, src, domain, iconName, running, err };
+}
+
+function groupToolSteps(root, groupPrefix = '') {
+    // Falls marked einzelne .tool-step in ein <p> gehüllt hat, sauber auspacken
+    root.querySelectorAll('p').forEach(p => {
+        if (p.children.length === 1 && p.firstElementChild.classList.contains('tool-step') && !p.textContent.replace(p.firstElementChild.textContent, '').trim()) {
+            p.replaceWith(p.firstElementChild);
+        }
+    });
+
+    const isIgnorable = (node) => {
+        if (!node) return false;
+        if (node.nodeType === 3) return !node.textContent.trim();
+        if (node.nodeType === 1 && node.tagName === 'P') return !node.textContent.trim() && !node.children.length;
+        return false;
+    };
+
+    const runs = [];
+    let cur = [];
+    for (const node of [...root.childNodes]) {
+        if (node.nodeType === 1 && node.classList.contains('tool-step')) {
+            cur.push(node);
+        } else if (cur.length && isIgnorable(node)) {
+            continue;
+        } else {
+            if (cur.length) { runs.push(cur); cur = []; }
+        }
+    }
+    if (cur.length) runs.push(cur);
+
+    runs.forEach((steps, idx) => {
+        const groupKey = groupPrefix ? `${groupPrefix}:g${idx}` : '';
+        const metas = steps.map(stepMeta);
+        const anyRunning = metas.some(m => m.running);
+        const errCount = metas.filter(m => m.err).length;
+
+        const details = document.createElement('details');
+        details.className = 'tool-group' + (anyRunning ? ' is-running' : '') + (errCount && errCount === steps.length ? ' is-err' : '');
+        if (groupKey && openToolGroups.has(groupKey)) details.open = true;
+        if (groupKey) {
+            details.addEventListener('toggle', () => {
+                if (details.open) openToolGroups.add(groupKey);
+                else openToolGroups.delete(groupKey);
+            });
+        }
+
+        const summary = document.createElement('summary');
+        summary.className = 'tg-summary';
+
+        // Eindeutige Konnektor-Logos sammeln (max. 3)
+        const logosBox = document.createElement('span');
+        logosBox.className = 'tg-logos';
+        const seenDomains = new Set();
+        for (const m of metas) {
+            if (m.domain && !seenDomains.has(m.domain) && seenDomains.size < 3) {
+                seenDomains.add(m.domain);
+                logosBox.append(buildCompactLogo(m.domain, m.iconName));
+            }
+        }
+        if (!seenDomains.size) {
+            const firstIcon = anyRunning ? 'progress_activity' : (metas[0]?.iconName || 'hub');
+            const badge = buildCompactLogo('', firstIcon);
+            if (anyRunning) badge.classList.add('tg-spin');
+            logosBox.append(badge);
+        }
+
+        // Kompakte einzeilige Zusammenfassung (eingeklappt)
+        const sources = [...new Set(metas.map(m => m.src).filter(Boolean))];
+        const srcPrefix = sources.length ? (sources.length <= 2 ? sources.join(', ') : `${sources[0]} +${sources.length - 1}`) : '';
+        const label = document.createElement('span');
+        label.className = 'tg-label';
+
+        const activeStep = metas.find(m => m.running);
+        if (anyRunning && activeStep) {
+            label.textContent = steps.length === 1
+                ? (srcPrefix ? `${srcPrefix} · ${activeStep.title} läuft …` : `${activeStep.title} läuft …`)
+                : (srcPrefix ? `${srcPrefix} · ${steps.length} Schritte · läuft …` : `${steps.length} Werkzeuge · läuft …`);
+        } else if (steps.length === 1) {
+            const m = metas[0];
+            label.textContent = srcPrefix && !m.title.toLowerCase().startsWith(srcPrefix.toLowerCase())
+                ? `${srcPrefix} · ${m.title}`
+                : (m.sub ? `${m.title} · ${m.sub}` : m.title);
+        } else {
+            const countText = `${steps.length} Werkzeuge genutzt`;
+            label.textContent = srcPrefix ? `${srcPrefix} · ${countText}` : countText;
+        }
+
+        summary.append(logosBox, label);
+        if (errCount && !anyRunning) {
+            const errNote = document.createElement('span');
+            errNote.className = 'tg-err-note';
+            errNote.textContent = `${errCount} Fehler`;
+            summary.append(errNote);
+        }
+
+        const list = document.createElement('div');
+        list.className = 'tg-list';
+        steps[0].before(details);
+        steps.forEach(s => list.append(s));
+        details.append(summary, list);
+    });
+}
+
+function enhance(root, groupPrefix = '') {
     root.querySelectorAll('blockquote').forEach(q => {
         const p = q.firstElementChild; const m = p && p.innerHTML.match(CALLOUT_RE); if (!m) return;
         const k = m[1].toUpperCase(); p.innerHTML = p.innerHTML.slice(m[0].length); if (!p.textContent.trim() && !p.children.length) p.remove();
@@ -63,6 +252,8 @@ function enhance(root) {
         list.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.className = 'choice'; b.textContent = c; b.addEventListener('click', () => { box.querySelectorAll('.choice').forEach(x => { x.disabled = true; }); b.classList.add('picked'); document.dispatchEvent(new CustomEvent('codenFollowup', { detail: c })); }); box.append(b); });
     });
     root.querySelectorAll('table').forEach(t => { if (!t.parentElement.classList.contains('table-wrap')) { const w = document.createElement('div'); w.className = 'table-wrap'; t.replaceWith(w); w.append(t); } });
+    root.querySelectorAll('.ts-logo').forEach(hydrateToolLogo);
+    groupToolSteps(root, groupPrefix);
 }
 
 const customRenderer = new marked.Renderer();
@@ -111,7 +302,7 @@ export const UI = {
             hljs.highlightElement(block);
         });
         content.querySelectorAll('img').forEach((img) => {
-            if (img.closest('.cw-card')) return; // Symbole in Karten (z. B. Favicons) nicht wie Fotos stylen
+            if (img.classList.contains('cl-logo') || img.closest('.cw-card, .cc-card, .cc-logo, .ts-logo, .tg-logo, .tool-step, .tool-group')) return; // Konnektor- & Karten-Logos nicht wie Fotos stylen
             img.style.maxWidth = '100%';
             img.style.borderRadius = '8px';
             img.style.marginTop = '12px';
@@ -122,7 +313,7 @@ export const UI = {
     // Baut den Inhalt einer KI-Nachricht: Markdown-Abschnitte und Artefakt-Karten
     // Bilder im Chat: passen immer komplett auf den Bildschirm, mit Herunterladen / Öffnen
     _imageTools: (img) => {
-        if (img.closest('.img-card, .cw-card')) return;
+        if (img.classList.contains('cl-logo') || img.closest('.img-card, .cw-card, .cc-card, .cc-logo, .ts-logo, .tg-logo, .tool-step, .tool-group')) return;
         const card = document.createElement('figure'); card.className = 'img-card';
         const bar = document.createElement('div'); bar.className = 'img-bar';
         const src = () => img.currentSrc || img.src;
@@ -158,7 +349,7 @@ export const UI = {
                 if (!seg.text.trim()) continue;
                 // Interaktive Blöcke (<quiz>, <flashcards>, <steps> …) erst herausnehmen, dann Markdown, dann die Elemente einsetzen
                 const { text: md, widgets } = extractWidgets(seg.text, { final });
-                const d = document.createElement('div'); d.className = 'md'; d.innerHTML = safeMarkdown(md); enhance(d);
+                const d = document.createElement('div'); d.className = 'md'; d.innerHTML = safeMarkdown(md); enhance(d, msgKey ? `${msgKey}:s${tn}` : '');
                 if (widgets.length) hydrateWidgets(d, widgets, richMd, msgKey + ':t' + (tn++));
                 frag.appendChild(d);
             } else {

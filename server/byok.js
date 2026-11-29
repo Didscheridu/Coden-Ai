@@ -88,6 +88,19 @@ const PROVIDERS = {
     name: 'CanTrust AI', link: 'https://cantrustai.xyz', keyHint: 'API-Key',
     levels: ['minimal', 'low', 'medium', 'high', 'xhigh'],
     suggest: [{ id: 'anthropic/claude-haiku-5.5', label: 'Claude Haiku 5.5' }]
+  },
+  // Sandbase: OpenAI-kompatibles AI-Gateway (https://api.sandbase.ai/v1)
+  sandbase: {
+    name: 'Sandbase', link: 'https://www.sandbase.ai/', keyHint: 'API-Key',
+    levels: ['minimal', 'low', 'medium', 'high', 'xhigh'],
+    suggest: [
+      { id: 'sandbase/deepseek/deepseek-v4-flash', label: 'DeepSeek V4 Flash' },
+      { id: 'sandbase/deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
+      { id: 'sandbase/openai/gpt-5.6-luna', label: 'GPT-5.6 Luna' },
+      { id: 'sandbase/openai/gpt-5.6-sol', label: 'GPT-5.6 Sol' },
+      { id: 'sandbase/alibaba/qwen3.7-max', label: 'Qwen 3.7 Max' },
+      { id: 'sandbase/z-ai/glm-5.3', label: 'GLM-5.3' }
+    ]
   }
 };
 const MAX_MODELS = 40;
@@ -161,7 +174,7 @@ const keyDocPath = (uid, provider) => `user_provider_keys/${uid}__${provider}`;
 // mit AES-256-GCM verschlüsselt, die Datenbank sieht nie den Klartext.
 const NEON_TABLE = 'byok_keys';
 function neonProviders() {
-  const raw = (process.env.NEON_BYOK_PROVIDERS || 'orcarouter,cantrust').toLowerCase();
+  const raw = (process.env.NEON_BYOK_PROVIDERS || 'orcarouter,cantrust,sandbase').toLowerCase();
   return raw.split(',').map(s => s.trim()).filter(Boolean);
 }
 const inNeon = (provider) => neon.isConfigured() && (neonProviders().includes('all') || neonProviders().includes(provider));
@@ -418,6 +431,11 @@ async function listProviderModels(provider, key) {
   }
   if (provider === 'cantrust') {
     const d = await fetchJson('https://api.cantrustai.xyz/v1/models', { Authorization: `Bearer ${key}` });
+    const list = (Array.isArray(d) ? d : (d.data || d.models || [])).filter(m => m && (typeof m === 'string' || m.id));
+    return list.map(m => (typeof m === 'string' ? { id: m, label: m } : { id: m.id, label: m.name || m.id }));
+  }
+  if (provider === 'sandbase') {
+    const d = await fetchJson('https://api.sandbase.ai/v1/models', { Authorization: `Bearer ${key}` });
     const list = (Array.isArray(d) ? d : (d.data || d.models || [])).filter(m => m && (typeof m === 'string' || m.id));
     return list.map(m => (typeof m === 'string' ? { id: m, label: m } : { id: m.id, label: m.name || m.id }));
   }
