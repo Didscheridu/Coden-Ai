@@ -46,17 +46,65 @@ export const oauthFirebaseConfig = (appletConfig && appletConfig.oAuthClientId)
 export const app = getApps().find(a => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
 export const fbAuth = getAuth(app);
 
-let cachedDriveAuth = null;
-export function getDriveAuth() {
-  if (oauthFirebaseConfig.projectId === firebaseConfig.projectId) {
-    return fbAuth;
+function matchesAuthorizedDomain(domains, hostname) {
+  const host = String(hostname || '').trim().toLowerCase();
+  if (!host || !Array.isArray(domains)) return false;
+  return domains.some((raw) => {
+    const d = String(raw || '').trim().toLowerCase();
+    return Boolean(d) && (host === d || host.endsWith(`.${d}`));
+  });
+}
+
+const currentHost = typeof window !== 'undefined' ? String(window.location?.hostname || '').toLowerCase() : '';
+let oauthDomainAllowed = (() => {
+  if (oauthFirebaseConfig.projectId === firebaseConfig.projectId) return false;
+  if (!currentHost) return false;
+  // Schnelle Vorab-Einschätzung bis die Live-Prüfung fertig ist (damit der erste Klick synchron bleibt)
+  if (currentHost === 'localhost' || currentHost === '127.0.0.1' || currentHost.endsWith('.vercel.app')) return false;
+  if (currentHost === String(firebaseConfig.authDomain || '').toLowerCase()) return false;
+  return true;
+})();
+
+if (typeof window !== 'undefined' && oauthFirebaseConfig.projectId !== firebaseConfig.projectId && oauthFirebaseConfig.apiKey) {
+  fetch(`https://identitytoolkit.googleapis.com/v1/projects?key=${encodeURIComponent(oauthFirebaseConfig.apiKey)}`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(4000)
+  })
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (data && Array.isArray(data.authorizedDomains)) {
+        oauthDomainAllowed = matchesAuthorizedDomain(data.authorizedDomains, currentHost);
+      }
+    })
+    .catch(() => {});
+}
+
+let cachedOAuthDriveAuth = null;
+let cachedPrimaryDriveAuth = null;
+
+export function markDriveOAuthDomainBlocked() {
+  oauthDomainAllowed = false;
+}
+
+export function getDriveAuth({ preferPrimary = false } = {}) {
+  if (!preferPrimary && oauthDomainAllowed && oauthFirebaseConfig.projectId !== firebaseConfig.projectId) {
+    if (!cachedOAuthDriveAuth) {
+      const driveApp = getApps().find(a => a.name === 'coden-gdrive-oauth')
+        || initializeApp(oauthFirebaseConfig, 'coden-gdrive-oauth');
+      cachedOAuthDriveAuth = getAuth(driveApp);
+    }
+    return cachedOAuthDriveAuth;
   }
-  if (!cachedDriveAuth) {
-    const driveApp = getApps().find(a => a.name === 'coden-gdrive-oauth')
-      || initializeApp(oauthFirebaseConfig, 'coden-gdrive-oauth');
-    cachedDriveAuth = getAuth(driveApp);
+  if (!cachedPrimaryDriveAuth) {
+    const primaryDriveApp = getApps().find(a => a.name === 'coden-gdrive-primary')
+      || initializeApp(firebaseConfig, 'coden-gdrive-primary');
+    cachedPrimaryDriveAuth = getAuth(primaryDriveApp);
   }
-  return cachedDriveAuth;
+  return cachedPrimaryDriveAuth;
+}
+
+export function getAllDriveAuths() {
+  return [cachedOAuthDriveAuth, cachedPrimaryDriveAuth].filter(Boolean);
 }
 
 function initDb() {

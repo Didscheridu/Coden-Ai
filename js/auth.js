@@ -12,7 +12,7 @@ import {
   deleteUser,
   onAuthStateChanged as fbOnAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { fbAuth, getDriveAuth } from "./firebase.js";
+import { fbAuth, getDriveAuth, getAllDriveAuths, markDriveOAuthDomainBlocked } from "./firebase.js";
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -29,12 +29,25 @@ const MESSAGES = {
   'auth/weak-password': 'Das Passwort muss mind. 6 Zeichen lang sein!',
   'auth/invalid-email': 'Ungültige E-Mail-Adresse.',
   'auth/popup-closed-by-user': 'Anmeldung abgebrochen.',
+  'auth/cancelled-popup-request': 'Anmeldefenster wurde durch einen neuen Versuch ersetzt.',
   'auth/popup-blocked': 'Das Popup wurde blockiert. Bitte erlaube Popups für diese Seite.',
-  'auth/operation-not-allowed': 'GitHub-Anmeldung ist in Firebase noch nicht aktiviert. Nutze stattdessen einen Token.',
+  'auth/operation-not-allowed': 'Diese Anmeldung ist in Firebase noch nicht aktiviert.',
+  'auth/user-mismatch': 'Das gewählte Google-Konto passt nicht zum angemeldeten Konto.',
+  'auth/account-exists-with-different-credential': 'Diese E-Mail-Adresse ist bereits mit einer anderen Anmeldeart verknüpft.',
   'auth/network-request-failed': 'Keine Verbindung. Bitte Internet prüfen.'
 };
 
 function friendly(err) {
+  if (err?.code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location?.hostname : '';
+    const e = new Error(
+      host
+        ? `Diese Domain (${host}) ist in Firebase Authentication noch nicht als autorisierte Domain freigegeben.`
+        : 'Diese Domain ist in Firebase Authentication noch nicht als autorisierte Domain freigegeben.'
+    );
+    e.code = err.code;
+    return e;
+  }
   const e = new Error(MESSAGES[err.code] || err.message);
   e.code = err.code;
   return e;
@@ -103,10 +116,11 @@ export const registerWithEmail = async (email, password) => {
 };
 
 export const logoutUser = async () => {
-  const driveAuth = getDriveAuth();
   await signOut(fbAuth);
-  if (driveAuth && driveAuth !== fbAuth) {
-    try { await signOut(driveAuth); } catch (_) {}
+  for (const driveAuth of getAllDriveAuths()) {
+    if (driveAuth && driveAuth !== fbAuth) {
+      try { await signOut(driveAuth); } catch (_) {}
+    }
   }
 };
 
@@ -156,44 +170,25 @@ export async function requestGoogleDriveAccess() {
     include_granted_scopes: 'true'
   });
 
-  const driveAuth = getDriveAuth();
+  let driveAuth = getDriveAuth();
   let result = null;
   try {
-    if (driveAuth !== fbAuth) {
-      result = await signInWithPopup(driveAuth, provider);
-    } else {
-      const user = fbAuth.currentUser;
-      if (!user) {
-        result = await signInWithPopup(fbAuth, provider);
-      } else {
-        const hasGoogle = Array.isArray(user.providerData) && user.providerData.some(p => p.providerId === 'google.com');
-        if (hasGoogle) {
-          result = await reauthenticateWithPopup(user, provider);
-        } else {
-          try {
-            result = await linkWithPopup(user, provider);
-          } catch (linkErr) {
-            if (linkErr.code === 'auth/provider-already-linked') {
-              result = await reauthenticateWithPopup(user, provider);
-            } else if (linkErr.code === 'auth/credential-already-in-use' || linkErr.code === 'auth/email-already-in-use') {
-              const errCred = GoogleAuthProvider.credentialFromError(linkErr);
-              if (errCred?.accessToken) {
-                return {
-                  accessToken: errCred.accessToken,
-                  email: linkErr.customData?.email || user.email || '',
-                  displayName: user.displayName || ''
-                };
-              }
-              result = await signInWithPopup(fbAuth, provider);
-            } else {
-              throw linkErr;
-            }
-          }
-        }
-      }
-    }
+    result = await signInWithPopup(driveAuth, provider);
   } catch (e) {
-    throw friendly(e);
+    if (
+      (e?.code === 'auth/unauthorized-domain' || e?.code === 'auth/operation-not-allowed') &&
+      driveAuth?.app?.name === 'coden-gdrive-oauth'
+    ) {
+      markDriveOAuthDomainBlocked();
+      driveAuth = getDriveAuth({ preferPrimary: true });
+      try {
+        result = await signInWithPopup(driveAuth, provider);
+      } catch (e2) {
+        throw friendly(e2);
+      }
+    } else {
+      throw friendly(e);
+    }
   }
 
   const cred = GoogleAuthProvider.credentialFromResult(result);
