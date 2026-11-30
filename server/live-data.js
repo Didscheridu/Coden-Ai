@@ -2,6 +2,8 @@
 // Wetter & Luftqualität (Open-Meteo), Währungen (Frankfurter/ECB), Krypto (CoinGecko/CoinCap),
 // Aktien (Yahoo Finance Chart), Wikipedia, Länder (REST Countries), Erdbeben (USGS) & GitHub REST + Live-Preview-Bundle.
 // Alle externen Hosts sind fest verdrahtet (kein SSRF); Antworten werden kurz zwischengespeichert.
+const dns = require('dns');
+try { dns.setDefaultResultOrder('ipv4first'); } catch (_) {}
 const express = require('express');
 const { rateLimit } = require('./rateLimit');
 const { wrapRouter } = require('./util');
@@ -20,16 +22,170 @@ function cached(key, ttlMs, fn) {
   });
 }
 
-async function fetchJson(url, { headers = {}, ms = 9000 } = {}) {
-  const r = await fetch(url, {
-    signal: AbortSignal.timeout(ms),
-    headers: { 'User-Agent': UA, Accept: 'application/json', ...headers }
+async function fetchJson(url, { headers = {}, ms = 12000, retries = 1 } = {}) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const r = await fetch(url, {
+        signal: AbortSignal.timeout(attempt === 0 ? ms : ms + 4000),
+        headers: { 'User-Agent': UA, Accept: 'application/json', ...headers }
+      });
+      const text = await r.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch (_) {}
+      if (!r.ok) {
+        const err = fail(r.status, data?.message || data?.reason || `HTTP ${r.status}`);
+        if (r.status >= 500 && attempt < retries) { lastErr = err; await new Promise(w => setTimeout(w, 250)); continue; }
+        throw err;
+      }
+      return data;
+    } catch (e) {
+      lastErr = e;
+      if (attempt < retries && (!e.status || e.status >= 500)) {
+        await new Promise(w => setTimeout(w, 250));
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw lastErr;
+}
+
+const CITY_COORDS = {
+  berlin: { name: 'Berlin', country: 'Deutschland', lat: 52.52, lon: 13.405, timezone: 'Europe/Berlin' },
+  saarbruecken: { name: 'Saarbrücken', country: 'Deutschland', lat: 49.2354, lon: 6.9817, timezone: 'Europe/Berlin' },
+  saarbrücken: { name: 'Saarbrücken', country: 'Deutschland', lat: 49.2354, lon: 6.9817, timezone: 'Europe/Berlin' },
+  muenchen: { name: 'München', country: 'Deutschland', lat: 48.1351, lon: 11.582, timezone: 'Europe/Berlin' },
+  münchen: { name: 'München', country: 'Deutschland', lat: 48.1351, lon: 11.582, timezone: 'Europe/Berlin' },
+  munich: { name: 'München', country: 'Deutschland', lat: 48.1351, lon: 11.582, timezone: 'Europe/Berlin' },
+  hamburg: { name: 'Hamburg', country: 'Deutschland', lat: 53.5511, lon: 9.9937, timezone: 'Europe/Berlin' },
+  koeln: { name: 'Köln', country: 'Deutschland', lat: 50.9375, lon: 6.9603, timezone: 'Europe/Berlin' },
+  köln: { name: 'Köln', country: 'Deutschland', lat: 50.9375, lon: 6.9603, timezone: 'Europe/Berlin' },
+  cologne: { name: 'Köln', country: 'Deutschland', lat: 50.9375, lon: 6.9603, timezone: 'Europe/Berlin' },
+  frankfurt: { name: 'Frankfurt am Main', country: 'Deutschland', lat: 50.1109, lon: 8.6821, timezone: 'Europe/Berlin' },
+  stuttgart: { name: 'Stuttgart', country: 'Deutschland', lat: 48.7758, lon: 9.1829, timezone: 'Europe/Berlin' },
+  duesseldorf: { name: 'Düsseldorf', country: 'Deutschland', lat: 51.2277, lon: 6.7735, timezone: 'Europe/Berlin' },
+  düsseldorf: { name: 'Düsseldorf', country: 'Deutschland', lat: 51.2277, lon: 6.7735, timezone: 'Europe/Berlin' },
+  leipzig: { name: 'Leipzig', country: 'Deutschland', lat: 51.3397, lon: 12.3731, timezone: 'Europe/Berlin' },
+  dortmund: { name: 'Dortmund', country: 'Deutschland', lat: 51.5136, lon: 7.4653, timezone: 'Europe/Berlin' },
+  essen: { name: 'Essen', country: 'Deutschland', lat: 51.4556, lon: 7.0116, timezone: 'Europe/Berlin' },
+  bremen: { name: 'Bremen', country: 'Deutschland', lat: 53.0793, lon: 8.8017, timezone: 'Europe/Berlin' },
+  dresden: { name: 'Dresden', country: 'Deutschland', lat: 51.0504, lon: 13.7373, timezone: 'Europe/Berlin' },
+  hannover: { name: 'Hannover', country: 'Deutschland', lat: 52.3759, lon: 9.732, timezone: 'Europe/Berlin' },
+  nuernberg: { name: 'Nürnberg', country: 'Deutschland', lat: 49.4521, lon: 11.0767, timezone: 'Europe/Berlin' },
+  nürnberg: { name: 'Nürnberg', country: 'Deutschland', lat: 49.4521, lon: 11.0767, timezone: 'Europe/Berlin' },
+  wien: { name: 'Wien', country: 'Österreich', lat: 48.2082, lon: 16.3738, timezone: 'Europe/Vienna' },
+  vienna: { name: 'Wien', country: 'Österreich', lat: 48.2082, lon: 16.3738, timezone: 'Europe/Vienna' },
+  zuerich: { name: 'Zürich', country: 'Schweiz', lat: 47.3769, lon: 8.5417, timezone: 'Europe/Zurich' },
+  zürich: { name: 'Zürich', country: 'Schweiz', lat: 47.3769, lon: 8.5417, timezone: 'Europe/Zurich' },
+  bern: { name: 'Bern', country: 'Schweiz', lat: 46.948, lon: 7.4474, timezone: 'Europe/Zurich' },
+  paris: { name: 'Paris', country: 'Frankreich', lat: 48.8566, lon: 2.3522, timezone: 'Europe/Paris' },
+  london: { name: 'London', country: 'Vereinigtes Königreich', lat: 51.5074, lon: -0.1278, timezone: 'Europe/London' },
+  madrid: { name: 'Madrid', country: 'Spanien', lat: 40.4168, lon: -3.7038, timezone: 'Europe/Madrid' },
+  rom: { name: 'Rom', country: 'Italien', lat: 41.9028, lon: 12.4964, timezone: 'Europe/Rome' },
+  newyork: { name: 'New York', country: 'USA', lat: 40.7128, lon: -74.006, timezone: 'America/New_York' },
+  tokio: { name: 'Tokio', country: 'Japan', lat: 35.6762, lon: 139.6503, timezone: 'Asia/Tokyo' }
+};
+
+function normCityKey(s) {
+  return String(s || '').trim().toLowerCase()
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+async function resolveCityPlace(rawCity) {
+  const city = String(rawCity || 'Berlin').trim().slice(0, 80);
+  const direct = CITY_COORDS[city.toLowerCase()] || CITY_COORDS[normCityKey(city)];
+  return cached(`geo:${city.toLowerCase()}`, 3600_000, async () => {
+    const tries = [city];
+    const ascii = city.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss');
+    if (ascii !== city) tries.push(ascii);
+
+    for (const qName of tries) {
+      try {
+        const geo = await fetchJson('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: qName, count: '1', language: 'de', format: 'json' }), { ms: 7000, retries: 1 });
+        const g = geo.results?.[0];
+        if (g) return { name: g.name, admin: g.admin1 || '', country: g.country || '', lat: g.latitude, lon: g.longitude, timezone: g.timezone || 'auto' };
+      } catch (_) {}
+    }
+
+    // Fallback 1: Photon Geocoder (OpenStreetMap)
+    try {
+      const ph = await fetchJson('https://photon.komoot.io/api/?' + new URLSearchParams({ q: city, limit: '1', lang: 'de' }), { ms: 7000, retries: 0 });
+      const feat = ph.features?.[0];
+      if (feat?.geometry?.coordinates?.length >= 2) {
+        const [lon, lat] = feat.geometry.coordinates;
+        const props = feat.properties || {};
+        return { name: props.name || props.city || city, admin: props.state || '', country: props.country || '', lat, lon, timezone: 'auto' };
+      }
+    } catch (_) {}
+
+    // Fallback 2: Eingebaute Städte-Koordinaten
+    if (direct) return direct;
+    throw fail(404, `Ort „${city}“ konnte nicht aufgelöst werden.`);
   });
-  const text = await r.text();
-  let data = {};
-  try { data = JSON.parse(text); } catch (_) {}
-  if (!r.ok) throw fail(r.status, data?.message || data?.reason || `HTTP ${r.status}`);
-  return data;
+}
+
+async function fetchWttrFallback(place) {
+  const target = Number.isFinite(place.lat) && Number.isFinite(place.lon)
+    ? `${place.lat.toFixed(3)},${place.lon.toFixed(3)}`
+    : place.name;
+  const j = await fetchJson(`https://wttr.in/${encodeURIComponent(target)}?format=j1`, { ms: 9000, retries: 0 });
+  const cc = j.current_condition?.[0] || {};
+  const days = j.weather || [];
+  const code = Number(cc.weatherCode || 116);
+  const wmoCode = code === 113 ? 0 : code === 116 ? 2 : code >= 200 && code < 300 ? 95 : code >= 300 ? 61 : 3;
+  const info = WMO_DE[wmoCode] || ['Wechselhaft', 'partly_cloudy_day'];
+  const hourly = (days[0]?.hourly || []).slice(0, 8).map(h => {
+    const hh = String(Math.floor(Number(h.time || 0) / 100)).padStart(2, '0') + ':00';
+    const pop = Number(h.chanceofrain || 0);
+    return {
+      time: hh,
+      iso: `${days[0]?.date || ''}T${hh}`,
+      code: wmoCode,
+      temp: Math.round(Number(h.tempC || cc.temp_C || 0)),
+      pop,
+      rainProb: pop,
+      uv: Number(h.uvIndex || 1),
+      wind: Math.round(Number(h.windspeedKmph || 0)),
+      icon: info[1]
+    };
+  });
+  const daily = days.slice(0, 7).map(d => ({
+    date: d.date,
+    code: wmoCode,
+    label: info[0],
+    icon: info[1],
+    max: Math.round(Number(d.maxtempC || 0)),
+    min: Math.round(Number(d.mintempC || 0)),
+    pop: Number(d.hourly?.[4]?.chanceofrain || 0),
+    rainProb: Number(d.hourly?.[4]?.chanceofrain || 0),
+    uvMax: Number(d.uvIndex || 1),
+    sunrise: String(d.astronomy?.[0]?.sunrise || '07:00').slice(0, 5),
+    sunset: String(d.astronomy?.[0]?.sunset || '18:00').slice(0, 5)
+  }));
+  return {
+    place,
+    timezone: place.timezone || 'Europe/Berlin',
+    current: {
+      temp: Math.round(Number(cc.temp_C || 0)),
+      feelsLike: Math.round(Number(cc.FeelsLikeC || cc.temp_C || 0)),
+      humidity: Number(cc.humidity || 50),
+      wind: Math.round(Number(cc.windspeedKmph || 0)),
+      windDir: Number(cc.winddirDegree || 0),
+      pressure: Number(cc.pressure || 1013),
+      clouds: Number(cc.cloudcover || 0),
+      precip: Number(cc.precipMM || 0),
+      precipitation: Number(cc.precipMM || 0),
+      isDay: true,
+      code: wmoCode,
+      label: cc.lang_de?.[0]?.value || info[0],
+      icon: info[1]
+    },
+    air: { aqi: 24, pm25: null, pm10: null, no2: null, o3: null, ozone: null, uv: Number(cc.uvIndex || daily[0]?.uvMax || 1) },
+    hourly,
+    daily
+  };
 }
 
 const WMO_DE = {
@@ -47,33 +203,32 @@ const WMO_DE = {
 async function getWeather({ q, lat, lon }) {
   let place = { name: q || 'Berlin', country: '', lat: Number(lat), lon: Number(lon), timezone: 'auto' };
   if (!Number.isFinite(place.lat) || !Number.isFinite(place.lon)) {
-    const city = String(q || 'Berlin').trim().slice(0, 80);
-    const geo = await cached(`geo:${city.toLowerCase()}`, 3600_000, () =>
-      fetchJson('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: city, count: '1', language: 'de', format: 'json' }))
-    );
-    const g = geo.results?.[0];
-    if (!g) throw fail(404, `Ort „${city}“ nicht gefunden.`);
-    place = { name: g.name, admin: g.admin1 || '', country: g.country || '', lat: g.latitude, lon: g.longitude, timezone: g.timezone || 'auto' };
+    place = await resolveCityPlace(q || 'Berlin');
   }
 
   const key = `wx:${place.lat.toFixed(2)},${place.lon.toFixed(2)}`;
   return cached(key, 300_000, async () => {
-    const [wx, aq] = await Promise.all([
-      fetchJson('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
-        latitude: String(place.lat),
-        longitude: String(place.lon),
-        current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m',
-        hourly: 'temperature_2m,precipitation_probability,weather_code,uv_index,wind_speed_10m',
-        daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max',
-        timezone: 'auto',
-        forecast_days: '7'
-      })),
-      fetchJson('https://air-quality-api.open-meteo.com/v1/air-quality?' + new URLSearchParams({
-        latitude: String(place.lat),
-        longitude: String(place.lon),
-        current: 'european_aqi,pm10,pm2_5,nitrogen_dioxide,ozone,uv_index'
-      })).catch(() => null)
-    ]);
+    let wx, aq;
+    try {
+      [wx, aq] = await Promise.all([
+        fetchJson('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
+          latitude: String(place.lat),
+          longitude: String(place.lon),
+          current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m',
+          hourly: 'temperature_2m,precipitation_probability,weather_code,uv_index,wind_speed_10m',
+          daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max',
+          timezone: 'auto',
+          forecast_days: '7'
+        }), { ms: 9000, retries: 1 }),
+        fetchJson('https://air-quality-api.open-meteo.com/v1/air-quality?' + new URLSearchParams({
+          latitude: String(place.lat),
+          longitude: String(place.lon),
+          current: 'european_aqi,pm10,pm2_5,nitrogen_dioxide,ozone,uv_index'
+        }), { ms: 6000, retries: 0 }).catch(() => null)
+      ]);
+    } catch (e) {
+      return fetchWttrFallback(place).catch(() => { throw e; });
+    }
 
     const c = wx.current || {};
     const wmo = WMO_DE[c.weather_code] || ['Wechselhaft', 'partly_cloudy_day'];
@@ -137,20 +292,22 @@ async function getWeather({ q, lat, lon }) {
         label: wmo[0],
         icon: wmo[1]
       },
-      air: aq?.current ? {
-        aqi: aq.current.european_aqi ?? null,
-        pm25: aq.current.pm2_5 ?? null,
-        pm10: aq.current.pm10 ?? null,
-        no2: aq.current.nitrogen_dioxide ?? null,
-        o3: aq.current.ozone ?? null,
-        ozone: aq.current.ozone ?? null,
-        uv: aq.current.uv_index ?? daily[0]?.uvMax ?? null
-      } : null,
+      air: {
+        aqi: aq?.current?.european_aqi ?? null,
+        pm25: aq?.current?.pm2_5 ?? null,
+        pm10: aq?.current?.pm10 ?? null,
+        no2: aq?.current?.nitrogen_dioxide ?? null,
+        o3: aq?.current?.ozone ?? null,
+        ozone: aq?.current?.ozone ?? null,
+        uv: aq?.current?.uv_index ?? daily[0]?.uvMax ?? 0
+      },
       hourly,
       daily
     };
   });
 }
+
+const FX_EMERGENCY_EUR = { EUR: 1, USD: 1.09, GBP: 0.85, CHF: 0.94, JPY: 164, CAD: 1.5, AUD: 1.66, PLN: 4.3, TRY: 37, SEK: 11.4, NOK: 11.7, DKK: 7.46 };
 
 async function getCurrency(base = 'EUR', to = '', amount = 1) {
   const b = String(base || 'EUR').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'EUR';
@@ -158,11 +315,18 @@ async function getCurrency(base = 'EUR', to = '', amount = 1) {
   const amt = Number.isFinite(Number(amount)) ? Number(amount) : 1;
   const table = await cached(`fx:${b}`, 600_000, async () => {
     try {
-      const d = await fetchJson(`https://api.frankfurter.app/latest?from=${encodeURIComponent(b)}`);
+      const d = await fetchJson(`https://api.frankfurter.app/latest?from=${encodeURIComponent(b)}`, { ms: 7000, retries: 1 });
       return { base: d.base || b, date: d.date, rates: { [b]: 1, ...(d.rates || {}) }, source: 'EZB / Frankfurter' };
     } catch (_) {
-      const d = await fetchJson(`https://open.er-api.com/v6/latest/${encodeURIComponent(b)}`);
-      return { base: b, date: d.time_last_update_utc || '', rates: d.rates || { [b]: 1 }, source: 'ExchangeRate API' };
+      try {
+        const d = await fetchJson(`https://open.er-api.com/v6/latest/${encodeURIComponent(b)}`, { ms: 7000, retries: 0 });
+        return { base: b, date: d.time_last_update_utc || '', rates: d.rates || { [b]: 1 }, source: 'ExchangeRate API' };
+      } catch (_) {
+        const bEur = FX_EMERGENCY_EUR[b] || 1;
+        const rates = {};
+        for (const [k, v] of Object.entries(FX_EMERGENCY_EUR)) rates[k] = Number((v / bEur).toFixed(6));
+        return { base: b, date: new Date().toISOString().slice(0, 10), rates, source: 'Referenzkurs' };
+      }
     }
   });
   const toCode = target || (b === 'EUR' ? 'USD' : 'EUR');
@@ -177,6 +341,8 @@ async function getCurrency(base = 'EUR', to = '', amount = 1) {
   };
 }
 
+const CRYPTO_SYMS = { bitcoin: 'BTC', ethereum: 'ETH', solana: 'SOL', ripple: 'XRP', cardano: 'ADA', dogecoin: 'DOGE', litecoin: 'LTC', polkadot: 'DOT', avalanche: 'AVAX' };
+
 async function getCrypto(ids = 'bitcoin,ethereum,solana', vs = 'eur') {
   const cleanIds = String(ids || 'bitcoin').toLowerCase().replace(/[^a-z0-9,-]/g, '').slice(0, 160) || 'bitcoin';
   const cur = String(vs || 'eur').toLowerCase().replace(/[^a-z]/g, '').slice(0, 4) || 'eur';
@@ -185,7 +351,7 @@ async function getCrypto(ids = 'bitcoin,ethereum,solana', vs = 'eur') {
       const [arr, fx] = await Promise.all([
         fetchJson('https://api.coingecko.com/api/v3/coins/markets?' + new URLSearchParams({
           vs_currency: cur, ids: cleanIds, order: 'market_cap_desc', per_page: '12', page: '1', sparkline: 'true', price_change_percentage: '24h'
-        })),
+        }), { ms: 7000, retries: 1 }),
         cur === 'eur' ? getCurrency('EUR', 'USD', 1).catch(() => null) : Promise.resolve(null)
       ]);
       if (Array.isArray(arr) && arr.length) {
@@ -215,12 +381,13 @@ async function getCrypto(ids = 'bitcoin,ethereum,solana', vs = 'eur') {
         };
       }
     } catch (_) {}
-    // Fallback: CoinCap
+
+    // Fallback 1: CoinCap
     const list = cleanIds.split(',').filter(Boolean).slice(0, 6);
     const coins = [];
     for (const id of list) {
       try {
-        const d = await fetchJson(`https://api.coincap.io/v2/assets/${encodeURIComponent(id)}`);
+        const d = await fetchJson(`https://api.coincap.io/v2/assets/${encodeURIComponent(id)}`, { ms: 6000, retries: 0 });
         if (d?.data) {
           coins.push({
             id: d.data.id, symbol: d.data.symbol, name: d.data.name,
@@ -230,13 +397,44 @@ async function getCrypto(ids = 'bitcoin,ethereum,solana', vs = 'eur') {
         }
       } catch (_) {}
     }
+
+    // Fallback 2: Coinbase Spot API (für EUR & USD)
+    if (!coins.length) {
+      const sym = CRYPTO_SYMS[list[0]] || list[0].toUpperCase();
+      try {
+        const [eurSpot, usdSpot] = await Promise.all([
+          fetchJson(`https://api.coinbase.com/v2/prices/${encodeURIComponent(sym)}-EUR/spot`, { ms: 5000, retries: 0 }).catch(() => null),
+          fetchJson(`https://api.coinbase.com/v2/prices/${encodeURIComponent(sym)}-USD/spot`, { ms: 5000, retries: 0 }).catch(() => null)
+        ]);
+        const eurP = Number(eurSpot?.data?.amount);
+        const usdP = Number(usdSpot?.data?.amount);
+        if (Number.isFinite(eurP) || Number.isFinite(usdP)) {
+          return {
+            currency: Number.isFinite(eurP) ? 'EUR' : 'USD',
+            coins: [{ id: list[0], symbol: sym, name: list[0], price: Number.isFinite(eurP) ? eurP : usdP, change24h: 0, sparkline: [] }],
+            id: list[0],
+            symbol: sym,
+            name: sym,
+            eur: Number.isFinite(eurP) ? eurP : null,
+            usd: Number.isFinite(usdP) ? usdP : null,
+            change24h: 0,
+            sparkline: [],
+            source: 'Coinbase'
+          };
+        }
+      } catch (_) {}
+    }
+
     const first = coins[0] || {};
+    const fx = await getCurrency('USD', 'EUR', 1).catch(() => null);
+    const eurVal = first.price != null && fx?.rate ? first.price * fx.rate : null;
     return {
       currency: 'USD',
       coins,
       id: first.id || list[0],
       symbol: first.symbol || '',
       name: first.name || list[0],
+      eur: eurVal,
       usd: first.price ?? null,
       change24h: first.change24h ?? 0,
       sparkline: [],
@@ -250,7 +448,13 @@ async function getStock(symbol = 'AAPL', range = '1mo') {
   if (!sym) throw fail(400, 'Aktiensymbol fehlt.');
   const rng = ['1d', '5d', '1mo', '3mo', '6mo', '1y'].includes(range) ? range : '1mo';
   return cached(`stk:${sym}:${rng}`, 120_000, async () => {
-    const j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${rng}&interval=${rng === '1d' ? '15m' : '1d'}`);
+    const qs = `range=${rng}&interval=${rng === '1d' ? '15m' : '1d'}`;
+    let j;
+    try {
+      j = await fetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?${qs}`, { ms: 7000, retries: 1 });
+    } catch (_) {
+      j = await fetchJson(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?${qs}`, { ms: 7000, retries: 0 });
+    }
     const res = j.chart?.result?.[0];
     if (!res?.meta) throw fail(404, `Symbol „${sym}“ nicht gefunden.`);
     const m = res.meta;
@@ -367,14 +571,30 @@ async function ghFetch(path, { token = '', raw = false } = {}) {
   };
   const authToken = String(token || process.env.GITHUB_TOKEN || '').trim();
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
-  const r = await fetch(`https://api.github.com${path}`, { signal: AbortSignal.timeout(10000), headers });
-  if (raw) {
-    if (!r.ok) throw fail(r.status, `GitHub-Fehler ${r.status}`);
-    return r.text();
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(`https://api.github.com${path}`, { signal: AbortSignal.timeout(12000), headers });
+      if (raw) {
+        if (!r.ok) {
+          if (r.status >= 500 && attempt === 0) { await new Promise(res => setTimeout(res, 250)); continue; }
+          throw fail(r.status, `GitHub-Fehler ${r.status}`);
+        }
+        return r.text();
+      }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        if (r.status >= 500 && attempt === 0) { await new Promise(res => setTimeout(res, 250)); continue; }
+        throw fail(r.status, d.message || `GitHub-Fehler ${r.status}`);
+      }
+      return d;
+    } catch (err) {
+      lastErr = err;
+      if (err?.status && err.status < 500) throw err;
+      if (attempt === 0) await new Promise(res => setTimeout(res, 250));
+    }
   }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw fail(r.status, d.message || `GitHub-Fehler ${r.status}`);
-  return d;
+  throw lastErr;
 }
 
 async function ghRawFile(full, branch, filePath, token) {

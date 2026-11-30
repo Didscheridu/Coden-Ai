@@ -4,6 +4,7 @@
 // und liefert sauberes Reader-HTML sowie GitHub-Repo-Erkennung.
 const crypto = require('crypto');
 const dns = require('dns');
+try { dns.setDefaultResultOrder('ipv4first'); } catch (_) {}
 const net = require('net');
 const http = require('http');
 const https = require('https');
@@ -13,10 +14,10 @@ const { wrapRouter } = require('./util');
 const { isPrivateIp } = require('./mcp');
 
 const ALLOW_PRIVATE = () => process.env.BROWSER_ALLOW_PRIVATE === '1' || process.env.MCP_ALLOW_PRIVATE === '1';
-const MAX_BODY = 3 * 1024 * 1024;
-const MAX_ASSET = 4 * 1024 * 1024;
-const TIMEOUT_MS = 12_000;
-const MAX_REDIRECTS = 4;
+const MAX_BODY = 4 * 1024 * 1024;
+const MAX_ASSET = 5 * 1024 * 1024;
+const TIMEOUT_MS = 15_000;
+const MAX_REDIRECTS = 5;
 
 // Kurzlebige HMAC-Signatur für Asset-/Visual-Proxy-Anfragen aus dem Sandbox-Iframe (kein Firebase-JWT in URLs)
 const PROXY_SECRET = process.env.CODEN_PROXY_SECRET || crypto.randomBytes(32).toString('hex');
@@ -122,7 +123,13 @@ function fetchRaw(u, { method = 'GET', headers = {}, body = null, timeout = TIME
       });
       res.on('end', () => {
         const buf = Buffer.concat(chunks);
-        resolve({ status: res.statusCode, headers: res.headers, buffer: buf, text: binary ? '' : buf.toString('utf8') });
+        let text = '';
+        if (!binary) {
+          const ct = String(res.headers['content-type'] || '').toLowerCase();
+          const latin = /charset\s*=\s*(?:iso-8859-1|latin1|windows-1252)/i.test(ct);
+          text = buf.toString(latin ? 'latin1' : 'utf8');
+        }
+        resolve({ status: res.statusCode, headers: res.headers, buffer: buf, text });
       });
       res.on('error', reject);
     });
@@ -268,89 +275,137 @@ function isEmbeddable(headers = {}) {
 }
 
 // ---------- Visual-Proxy HTML & CSS Rewriter ----------
-function assetProxyUrl(raw, baseUrl, pt) {
+function assetProxyUrl(raw, baseUrl, pt, appOrigin = '') {
   const resolved = safeResolveHref(raw, baseUrl);
   if (!resolved) return '';
-  return `/api/browser/asset?url=${encodeURIComponent(resolved)}&pt=${encodeURIComponent(pt)}`;
+  const origin = String(appOrigin || '').replace(/\/+$/, '');
+  return `${origin}/api/browser/asset?url=${encodeURIComponent(resolved)}&pt=${encodeURIComponent(pt)}`;
 }
 
-function rewriteCssUrls(cssText, cssBaseUrl, pt) {
+function rewriteCssUrls(cssText, cssBaseUrl, pt, appOrigin = '') {
   return String(cssText || '')
     .replace(/@import\s+(?:url\(\s*)?['"]?([^'")\s]+)['"]?\s*\)?/gi, (m, ref) => {
       if (/^(?:data:|#)/i.test(ref)) return m;
-      const p = assetProxyUrl(ref, cssBaseUrl, pt);
+      const p = assetProxyUrl(ref, cssBaseUrl, pt, appOrigin);
       return p ? `@import url("${p}")` : '';
     })
     .replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, _q, ref) => {
       const trimmed = String(ref || '').trim();
       if (!trimmed || /^(?:data:|#|blob:)/i.test(trimmed)) return m;
-      const p = assetProxyUrl(trimmed, cssBaseUrl, pt);
+      const p = assetProxyUrl(trimmed, cssBaseUrl, pt, appOrigin);
       return p ? `url("${p}")` : m;
     });
 }
 
-function rewriteSrcset(srcset, baseUrl, pt) {
+function rewriteSrcset(srcset, baseUrl, pt, appOrigin = '') {
   return String(srcset || '').split(',').map(part => {
     const segs = part.trim().split(/\s+/);
     if (!segs[0]) return part;
-    const p = assetProxyUrl(segs[0], baseUrl, pt);
+    const p = assetProxyUrl(segs[0], baseUrl, pt, appOrigin);
     return p ? [p, ...segs.slice(1)].join(' ') : part;
   }).join(', ');
 }
 
-function rewriteHtmlForVisualProxy(rawHtml, finalUrl, pt) {
+function rewriteHtmlForVisualProxy(rawHtml, finalUrl, pt, appOrigin = '') {
   let html = String(rawHtml || '');
+  // Lazy-loaded Bilder/Styles aus <noscript> vor dem Skript-Strip retten (wie Chrome mit aktiviertem Media-Rendering)
+  html = html.replace(/<noscript\b[^>]*>([\s\S]*?)<\/noscript>/gi, (m, inner) => {
+    return /<(?:img|link|style|picture|source)\b/i.test(inner) ? inner : '';
+  });
   // Skripte, CSP/Refresh-Meta-Tags, Iframes und Inline-Event-Handler entfernen (sicheres visuelles Rendering)
   html = html
     .replace(/<script\b[\s\S]*?<\/script>/gi, '')
     .replace(/<script\b[^>]*\/?>/gi, '')
     .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy|x-frame-options|refresh)["']?[^>]*>/gi, '')
     .replace(/<base\b[^>]*>/gi, '')
-    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '<div style="padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font:12px system-ui,sans-serif;color:#64748b;background:#f8fafc;">Eingebetteter Frame ausgeblendet</div>')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
     .replace(/\b(href|action)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
 
-  // CSS-Links umschreiben
+  // CSS-Links umschreiben (inkl. async media="print" onload="this.media='all'" & preload as="style")
   html = html.replace(/<link\b([^>]*)>/gi, (m, attrs) => {
     const rel = attrOf(attrs, 'rel').toLowerCase();
+    const asAttr = attrOf(attrs, 'as').toLowerCase();
     const href = attrOf(attrs, 'href');
     if (!href) return m;
-    if (rel.includes('stylesheet') || rel.includes('icon') || rel.includes('preload')) {
-      const p = assetProxyUrl(href, finalUrl, pt);
+    const isStyle = rel.includes('stylesheet') || (rel.includes('preload') && asAttr === 'style');
+    const isMediaOrIcon = rel.includes('icon') || (rel.includes('preload') && (asAttr === 'image' || asAttr === 'font'));
+    if (isStyle || isMediaOrIcon) {
+      const p = assetProxyUrl(href, finalUrl, pt, appOrigin);
       if (!p) return '';
-      return `<link${attrs.replace(/\bhref\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `href="${p}"`).replace(/\bintegrity\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')}>`;
+      let next = attrs
+        .replace(/\bhref\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `href="${p}"`)
+        .replace(/\b(?:integrity|crossorigin|nonce)\s*(?:=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi, '')
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+      if (isStyle) {
+        if (rel.includes('preload')) next = next.replace(/\brel\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, 'rel="stylesheet"');
+        if (/\bmedia\s*=\s*["']?print["']?/i.test(next)) next = next.replace(/\bmedia\s*=\s*["']?print["']?/i, 'media="all"');
+      }
+      return `<link${next}>`;
     }
+    if (rel.includes('preload') || rel.includes('modulepreload')) return '';
     return m;
   });
 
-  // Inline <style>-Blöcke umschreiben
-  html = html.replace(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi, (m, attrs, body) => `<style${attrs}>${rewriteCssUrls(body, finalUrl, pt)}</style>`);
+  // Übrige Inline-Event-Handler entfernen
+  html = html.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 
-  // <img src / data-src / srcset> & <source srcset>
-  html = html.replace(/<(img|source)\b([^>]*)>/gi, (m, tag, attrs) => {
+  // Inline <style>-Blöcke umschreiben
+  html = html.replace(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi, (m, attrs, body) => {
+    const cleanAttrs = attrs.replace(/\bnonce\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    return `<style${cleanAttrs}>${rewriteCssUrls(body, finalUrl, pt, appOrigin)}</style>`;
+  });
+
+  // <img src / data-src / srcset>, <source>, <video poster>, SVG <image>
+  html = html.replace(/<(img|source|video|image|input)\b([^>]*)>/gi, (m, tag, attrs) => {
+    const tl = tag.toLowerCase();
+    if (tl === 'input' && attrOf(attrs, 'type').toLowerCase() !== 'image') return m;
+    const typeAttr = attrOf(attrs, 'type').toLowerCase();
+    const isMediaStream = tl === 'video' || (tl === 'source' && (/^(?:video|audio)\//i.test(typeAttr) || /\.(?:mp4|webm|mov|m4v|mp3|ogg|wav)(?:\?|#|$)/i.test(attrOf(attrs, 'src'))));
     let next = attrs;
-    const rawSrc = attrOf(attrs, 'src') || attrOf(attrs, 'data-src') || attrOf(attrs, 'data-lazy-src');
+    const rawSrc = attrOf(attrs, 'src') || attrOf(attrs, 'data-src') || attrOf(attrs, 'data-lazy-src') || attrOf(attrs, 'data-original');
     if (rawSrc && !/^(?:data:|blob:)/i.test(rawSrc)) {
-      const p = assetProxyUrl(rawSrc, finalUrl, pt);
+      const p = isMediaStream ? safeResolveHref(rawSrc, finalUrl) : assetProxyUrl(rawSrc, finalUrl, pt, appOrigin);
       if (p) {
         if (/\bsrc\s*=/i.test(next)) next = next.replace(/\bsrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `src="${p}"`);
         else next += ` src="${p}"`;
       }
     }
+    const rawPoster = tl === 'video' ? attrOf(attrs, 'poster') : '';
+    if (rawPoster && !/^(?:data:|blob:)/i.test(rawPoster)) {
+      const p = assetProxyUrl(rawPoster, finalUrl, pt, appOrigin);
+      if (p) next = next.replace(/\bposter\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `poster="${p}"`);
+    }
+    const rawHref = tl === 'image' ? (attrOf(attrs, 'href') || attrOf(attrs, 'xlink:href')) : '';
+    if (rawHref && !/^(?:data:|#)/i.test(rawHref)) {
+      const p = assetProxyUrl(rawHref, finalUrl, pt, appOrigin);
+      if (p) {
+        next = next.replace(/\b(?:xlink:)?href\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `href="${p}"`);
+      }
+    }
     const rawSrcset = attrOf(attrs, 'srcset') || attrOf(attrs, 'data-srcset');
-    if (rawSrcset) {
-      const rw = rewriteSrcset(rawSrcset, finalUrl, pt);
+    if (rawSrcset && !isMediaStream) {
+      const rw = rewriteSrcset(rawSrcset, finalUrl, pt, appOrigin);
       if (/\bsrcset\s*=/i.test(next)) next = next.replace(/\bsrcset\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `srcset="${rw}"`);
       else next += ` srcset="${rw}"`;
     }
-    if (tag.toLowerCase() === 'img' && !/\bloading\s*=/i.test(next)) next += ' loading="lazy"';
+    if (tl === 'img') {
+      next = next.replace(/\bloading\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, 'loading="eager"');
+      if (!/\bloading\s*=/i.test(next)) next += ' loading="eager"';
+    }
     return `<${tag}${next}>`;
   });
 
-  // Inline style="...url(...)..." umschreiben
+  // Inline style="...url(...)..." umschreiben & SSR-Animations-Wrapper (style="opacity:0") sichtbar schalten
   html = html.replace(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/gi, (m, q, val) => {
-    if (!/url\(/i.test(val)) return m;
-    return `style=${q}${rewriteCssUrls(val, finalUrl, pt).replace(new RegExp(q, 'g'), q === '"' ? "'" : '"')}${q}`;
+    let next = val;
+    if (/^\s*(?:transform\s*:[^;]+;\s*)?opacity\s*:\s*0(?:\s*;)?\s*(?:transform\s*:[^;]+;?)?\s*(?:transition\s*:[^;]+;?)?\s*$/i.test(next)) {
+      next = next.replace(/opacity\s*:\s*0\b/i, 'opacity:1');
+    }
+    if (/url\(/i.test(next)) {
+      const decoded = next.replace(/&quot;|&#34;/gi, '"').replace(/&#39;|&#x27;|&apos;/gi, "'");
+      next = rewriteCssUrls(decoded, finalUrl, pt, appOrigin).replace(new RegExp(q, 'g'), q === '"' ? "'" : '"');
+    }
+    return next === val ? m : `style=${q}${next}${q}`;
   });
 
   // Links absolut auflösen
@@ -372,8 +427,7 @@ function rewriteHtmlForVisualProxy(rawHtml, finalUrl, pt) {
     return `<form action="${resolved.replace(/"/g, '&quot;')}"${attrs}>`;
   });
 
-  const safeBase = finalUrl.replace(/"/g, '&quot;');
-  const bridge = `<style id="__coden_proxy_base">html{scroll-behavior:smooth;}img{max-width:100%;height:auto;}body{overflow-x:hidden;}</style>` +
+  const bridge = `<style id="__coden_proxy_base">html{scroll-behavior:smooth;}body{overflow-x:hidden;overflow-y:auto!important;}img{max-width:100%;height:auto;}[hidden]{display:none!important;}</style>` +
     `<script>(function(){
       var BASE=${JSON.stringify(finalUrl)};
       function nav(u){if(!u||!/^https?:\\/\\//i.test(u))return;window.parent.postMessage({type:'coden-browser-nav',url:u},'*');}
@@ -400,9 +454,9 @@ function rewriteHtmlForVisualProxy(rawHtml, finalUrl, pt) {
     })();</script>`;
 
   if (/<head\b[^>]*>/i.test(html)) {
-    html = html.replace(/<head\b[^>]*>/i, (m) => `${m}<meta charset="utf-8"><base href="${safeBase}">`);
+    html = html.replace(/<head\b[^>]*>/i, (m) => `${m}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`);
   } else {
-    html = `<!doctype html><html><head><meta charset="utf-8"><base href="${safeBase}"></head><body>${html}</body></html>`;
+    html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${html}</body></html>`;
   }
   if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, `${bridge}</body>`);
   else html += bridge;
@@ -475,9 +529,11 @@ function parseHtmlPage(rawHtml, finalUrl, status = 200, headers = {}) {
   const paraMatches = [...cleanedBody.matchAll(/<(p|li|article|td|blockquote|h2|h3)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
     .map(m => ({ tag: m[1].toLowerCase(), text: stripTags(m[2]) }))
     .filter(x => x.text.length >= (x.tag.startsWith('h') ? 4 : 28));
-  const textExcerpt = (paraMatches.length ? paraMatches.slice(0, 22).map(x => x.text).join('\n\n') : stripTags(cleanedBody)).slice(0, 6000);
+  const visibleText = stripTags(cleanedBody);
+  const textExcerpt = (paraMatches.length ? paraMatches.slice(0, 22).map(x => x.text).join('\n\n') : visibleText).slice(0, 6000);
   const products = extractProducts(html, finalUrl);
-  const blocked = status === 403 || status === 429 || status === 503 || /robot check|captcha|bitte bestätigen sie, dass sie kein roboter/i.test(html.slice(0, 20000));
+  const blocked = status === 403 || status === 429 || status === 503
+    || (visibleText.length < 2400 && /\b(?:robot check|are you a robot|verify you are human|checking your browser|cf-browser-verification|just a moment|bitte bestätigen sie, dass sie kein roboter)\b/i.test(visibleText));
 
   return {
     url: finalUrl,
@@ -513,7 +569,7 @@ function buildSearchUrl(query, site = '') {
   return `https://html.duckduckgo.com/html/?q=${encodeURIComponent(s ? `site:${s} ${q}` : q)}`;
 }
 
-async function openTarget({ url, query, site, uid = null, includeVisual = false }) {
+async function openTarget({ url, query, site, uid = null, includeVisual = false, appOrigin = '' }) {
   const targetUrl = url ? String(url).trim() : buildSearchUrl(query, site);
   const rawRes = await fetchWithRedirects(targetUrl);
   const page = parseHtmlPage(rawRes.text, rawRes.finalUrl, rawRes.status, rawRes.headers);
@@ -541,13 +597,24 @@ async function openTarget({ url, query, site, uid = null, includeVisual = false 
   if (includeVisual && !page.blocked) {
     const ct = String(rawRes.headers['content-type'] || '').toLowerCase();
     if (!ct || ct.includes('html') || ct.includes('xml')) {
-      page.visualHtml = rewriteHtmlForVisualProxy(rawRes.text, rawRes.finalUrl, pt);
+      page.visualHtml = rewriteHtmlForVisualProxy(rawRes.text, rawRes.finalUrl, pt, appOrigin);
     }
   }
   return page;
 }
 
 const ALLOWED_ASSET_CT = /^(?:text\/css|image\/|font\/|application\/font|application\/vnd\.ms-fontobject|application\/x-font)/i;
+
+function reqOrigin(req) {
+  try {
+    const host = req.get('host');
+    if (!host) return '';
+    const proto = String(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+    return `${proto}://${host}`;
+  } catch (_) {
+    return '';
+  }
+}
 
 function browserRouter(requireAuth) {
   const r = wrapRouter(express.Router());
@@ -558,25 +625,27 @@ function browserRouter(requireAuth) {
   };
 
   // Asset-Proxy für gerenderte Visual-Proxy-Seiten (authentifiziert per kurzlebigem HMAC-Token oder Bearer-Header)
-  r.get('/asset', rateLimit('browser-asset', 240, 60), async (req, res, next) => {
+  r.get('/asset', async (req, res, next) => {
     const pt = verifyProxyToken(req.query?.pt);
     if (pt) { req.user = { uid: pt.uid }; return next(); }
     return requireAuth(req, res, next);
-  }, async (req, res) => {
+  }, rateLimit('browser-asset', 450, 60), async (req, res) => {
     try {
       const target = String(req.query?.url || '').trim();
       if (!target) return res.status(400).end();
-      const raw = await fetchWithRedirects(target, { binary: true, maxBody: MAX_ASSET, timeout: 9000 });
+      const raw = await fetchWithRedirects(target, { binary: true, maxBody: MAX_ASSET, timeout: 10_000 });
       const ct = String(raw.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
       if (ct && !ALLOWED_ASSET_CT.test(ct) && !/\.(css|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)(\?|#|$)/i.test(raw.finalUrl)) {
         return res.status(415).end();
       }
       res.set('Cache-Control', 'public, max-age=300');
+      res.set('Access-Control-Allow-Origin', '*');
+      res.set('Cross-Origin-Resource-Policy', 'cross-origin');
       res.set('X-Content-Type-Options', 'nosniff');
       res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-      if (ct === 'text/css' || /\.css(\?|#|$)/i.test(raw.finalUrl)) {
+      if (ct.includes('css') || /\.css(\?|#|$)/i.test(raw.finalUrl)) {
         const pt = String(req.query?.pt || createProxyToken(req.user?.uid));
-        const rewritten = rewriteCssUrls(raw.buffer.toString('utf8'), raw.finalUrl, pt);
+        const rewritten = rewriteCssUrls(raw.buffer.toString('utf8'), raw.finalUrl, pt, reqOrigin(req));
         res.type('text/css; charset=utf-8').send(rewritten);
         return;
       }
@@ -590,9 +659,10 @@ function browserRouter(requireAuth) {
   r.use(requireAuth);
 
   r.post('/open', rateLimit('browser-open', 50, 60), guard(async (req, res) => {
-    const { url, query, site, visual } = req.body || {};
+    const { url, query, site, visual, includeVisual } = req.body || {};
     if (!url && !query) throw httpErr(400, 'Bitte gib eine Webadresse oder einen Suchbegriff ein.');
-    const page = await openTarget({ url, query, site, uid: req.user?.uid, includeVisual: visual === true });
+    const wantVisual = visual !== false && includeVisual !== false;
+    const page = await openTarget({ url, query, site, uid: req.user?.uid, includeVisual: wantVisual, appOrigin: reqOrigin(req) });
     res.json({ ok: true, page });
   }));
 
@@ -603,13 +673,14 @@ function browserRouter(requireAuth) {
     const pt = createProxyToken(req.user?.uid);
     const ct = String(rawRes.headers['content-type'] || '').toLowerCase();
     const html = (!ct || ct.includes('html') || ct.includes('xml'))
-      ? rewriteHtmlForVisualProxy(rawRes.text, rawRes.finalUrl, pt)
+      ? rewriteHtmlForVisualProxy(rawRes.text, rawRes.finalUrl, pt, reqOrigin(req))
       : `<!doctype html><html><body style="font:14px/1.6 ui-monospace,monospace;padding:20px;white-space:pre-wrap;background:#fff;color:#111;">${String(rawRes.text || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</body></html>`;
     res.json({ ok: true, finalUrl: rawRes.finalUrl, status: rawRes.status, html, proxyToken: pt });
   }));
 
   r.post('/action', rateLimit('browser-action', 30, 60), guard(async (req, res) => {
-    const { url, action, target, value, formData, visual } = req.body || {};
+    const { url, action, target, value, formData, visual, includeVisual } = req.body || {};
+    const wantVisual = visual !== false && includeVisual !== false;
     if (!url) throw httpErr(400, 'Aktuelle URL fehlt.');
     const cur = validateBrowserUrl(url);
     const act = String(action || '').toLowerCase();
@@ -620,12 +691,12 @@ function browserRouter(requireAuth) {
     if (act === 'click') {
       const nextUrl = target ? safeResolveHref(target, cur.toString()) : cur.toString();
       if (!nextUrl) throw httpErr(400, 'Ungültiges Link-Ziel.');
-      const page = await openTarget({ url: nextUrl, uid: req.user?.uid, includeVisual: visual === true });
+      const page = await openTarget({ url: nextUrl, uid: req.user?.uid, includeVisual: wantVisual, appOrigin: reqOrigin(req) });
       return res.json({ ok: true, action: act, page });
     }
 
     if (act === 'search') {
-      const page = await openTarget({ query: value || '', site: cur.hostname, uid: req.user?.uid, includeVisual: visual === true });
+      const page = await openTarget({ query: value || '', site: cur.hostname, uid: req.user?.uid, includeVisual: wantVisual, appOrigin: reqOrigin(req) });
       return res.json({ ok: true, action: act, page });
     }
 
@@ -653,7 +724,7 @@ function browserRouter(requireAuth) {
       const qKey = targetUrl.hostname.includes('amazon') ? 'k' : 'q';
       targetUrl.searchParams.set(qKey, String(value).slice(0, 300));
     }
-    const page = await openTarget({ url: targetUrl.toString(), uid: req.user?.uid, includeVisual: visual === true });
+    const page = await openTarget({ url: targetUrl.toString(), uid: req.user?.uid, includeVisual: wantVisual, appOrigin: reqOrigin(req) });
     res.json({ ok: true, action: act, page });
   }));
 

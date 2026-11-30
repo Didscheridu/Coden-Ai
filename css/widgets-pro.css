@@ -39,8 +39,64 @@
 .br-tab-add:hover, .br-tab-mode-btn:hover { color: var(--text-primary, #ECECF1); background: rgba(255,255,255,.06); }
 .br-tab-add .material-symbols-outlined, .br-tab-mode-btn .material-symbols-outlined { font-size: 16px; }
 
-.br-nav-btn.starred { color: #f59e0b; }
+.br-nav-btn.starred, .br-omni-btn.starred { color: #f59e0b; }
 .br-nav-btn.active { background: rgba(139,124,246,.16); color: #8B7CF6; }
+
+/* Chrome Omnibox & 3-Dot Menu */
+.br-omnibox {
+    flex: 1; min-width: 0; height: 34px; display: flex; align-items: center; gap: 6px;
+    padding: 0 8px 0 10px; border-radius: 999px;
+    border: 1px solid var(--border-subtle, rgba(255,255,255,.12));
+    background: var(--bg-surface, #252529);
+    transition: border-color .15s, background .15s;
+}
+.br-omnibox:focus-within {
+    border-color: var(--accent-blue, #8ab4f8);
+    background: var(--bg-main, #1C1C1F);
+}
+.br-omnibox .br-url-input {
+    flex: 1; min-width: 0; height: 100%; border: 0 !important; background: transparent !important;
+    padding: 0 !important; border-radius: 0 !important; font-size: 13px; color: var(--text-primary, #ECECF1); outline: none;
+}
+.br-lock { display: inline-flex; align-items: center; color: var(--text-secondary, #A1A1AA); flex-shrink: 0; }
+.br-lock.https { color: #4ade80; }
+.br-lock .material-symbols-outlined { font-size: 16px; }
+.br-omni-btn {
+    border: 0; background: transparent; color: var(--text-secondary, #A1A1AA);
+    width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.br-omni-btn:hover { background: rgba(255,255,255,.08); color: var(--text-primary, #ECECF1); }
+.br-omni-btn .material-symbols-outlined { font-size: 17px; }
+
+.br-menu-wrap { position: relative; flex-shrink: 0; }
+.br-menu-pop {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 120;
+    width: 245px; max-width: 82vw; border-radius: 12px;
+    background: var(--bg-surface, #252529);
+    border: 1px solid var(--border-subtle, rgba(255,255,255,.14));
+    box-shadow: 0 12px 32px rgba(0,0,0,.45);
+    padding: 6px; display: flex; flex-direction: column; gap: 4px;
+}
+.br-menu-sec { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,.08)); }
+.br-menu-sec:last-child { border-bottom: 0; padding-bottom: 0; }
+.br-menu-lbl { padding: 4px 10px; font-size: 11px; font-weight: 600; color: var(--text-secondary, #A1A1AA); text-transform: uppercase; letter-spacing: .04em; }
+.br-menu-item {
+    display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0;
+    border-radius: 8px; background: transparent; color: var(--text-primary, #ECECF1);
+    font-size: 12.5px; text-align: left; cursor: pointer; text-decoration: none;
+}
+.br-menu-item:hover { background: rgba(255,255,255,.07); }
+.br-menu-item.active { background: rgba(139,124,246,.14); color: #a78bfa; font-weight: 600; }
+.br-menu-item .material-symbols-outlined { font-size: 17px; opacity: .82; flex-shrink: 0; }
+.br-menu-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.br-alt-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 6px 12px; background: rgba(139,124,246,.08);
+    border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,.08)); font-size: 12.5px;
+}
+.br-alt-label { color: var(--text-secondary, #A1A1AA); font-weight: 500; }
 
 .br-bm-bar {
     display: flex; align-items: center; gap: 6px; padding: 5px 10px; overflow-x: auto; scrollbar-width: none;
@@ -56,14 +112,14 @@
 
 .br-gh-detect {
     display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-    padding: 8px 12px; background: rgba(139,124,246,.08); border-bottom: 1px solid rgba(139,124,246,.22);
+    padding: 6px 12px; background: rgba(139,124,246,.08); border-bottom: 1px solid rgba(139,124,246,.22);
     font-size: 12.5px;
 }
 .br-gh-detect-l, .br-gh-detect-r { display: flex; align-items: center; gap: 8px; }
 .br-gh-detect-l .material-symbols-outlined { font-size: 18px; color: #8B7CF6; }
 
-.br-visual-wrap { padding: 0 !important; flex: 1; display: flex; min-height: 0; height: 100%; }
-.br-visual-frame { width: 100%; height: 100%; min-height: 460px; border: 0; background: #fff; flex: 1; }
+.br-visual-wrap { padding: 0 !important; flex: 1; display: flex; min-height: 0; height: 100%; width: 100%; }
+.br-visual-frame { width: 100%; height: 100%; min-height: 460px; border: 0; background: #fff; flex: 1; display: block; }
 
 .br-startpage { max-width: 720px; margin: 0 auto; padding: 28px 18px 40px; display: flex; flex-direction: column; gap: 24px; }
 .br-start-hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -194,8 +250,10 @@
 .cw-pro-meta { font-size: 12px; color: var(--text-secondary, #A1A1AA); font-variant-numeric: tabular-nums; }
 .cw-pro-body { display: flex; flex-direction: column; gap: 10px; }
 .cw-pro-desc { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary, #A1A1AA); }
-.cw-pro-load, .cw-pro-err { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary, #A1A1AA); padding: 6px 0; }
+.cw-pro-load, .cw-pro-err { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--text-secondary, #A1A1AA); padding: 6px 0; }
 .cw-pro-err { color: #f87171; }
+.cw-err-msg { flex: 1; min-width: 140px; }
+.cw-retry-btn { margin-left: auto; }
 .cw-pro-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .cw-mini-btn {
@@ -493,6 +551,11 @@
 /* Light Theme Adjustments */
 html[data-theme="light"] .br-tabstrip { background: #F4F4F6; border-color: rgba(0,0,0,.08); }
 html[data-theme="light"] .br-tab.active { background: #FFFFFF; border-color: rgba(0,0,0,.09); }
+html[data-theme="light"] .br-omnibox,
+html[data-theme="light"] .br-menu-pop { background: #F4F4F6; border-color: rgba(0,0,0,.12); }
+html[data-theme="light"] .br-omnibox:focus-within { background: #FFFFFF; }
+html[data-theme="light"] .br-menu-item:hover { background: rgba(0,0,0,.05); }
+html[data-theme="light"] .br-lock.https { color: #16a34a; }
 html[data-theme="light"] .cw-pro,
 html[data-theme="light"] .br-sr-card,
 html[data-theme="light"] .br-knowledge-box,

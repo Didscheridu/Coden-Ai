@@ -25,133 +25,163 @@ const WX_ICON = (code) => {
     return 'partly_cloudy_day';
 };
 
+const cityAttr = (w) => String(w.attrs.city || w.attrs.location || w.attrs.ort || w.attrs.stadt || w.attrs.q || parseLines(w.body)[0] || 'Berlin').trim() || 'Berlin';
+
+async function searchWithRetry(bodyObj) {
+    let lastErr;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            return await apiJson('/research/search', { method: 'POST', body: JSON.stringify(bodyObj) });
+        } catch (err) {
+            lastErr = err;
+            if (attempt === 0) await new Promise(r => setTimeout(r, 350));
+        }
+    }
+    throw lastErr;
+}
+
 // ===================== 1. LIVE-DATEN & WETTER (10) =====================
 
 function buildWeather(w) {
-    const city = w.attrs.city || w.attrs.location || parseLines(w.body)[0] || 'Berlin';
+    const city = cityAttr(w);
     const { box, body } = widgetShell('cw-wx', { icon: 'partly_cloudy_day', title: `Wetter · ${city}`, meta: 'Live' });
-    body.append(loadingRow(`Lade Wetter für ${city} …`));
-    liveApi(`/weather?city=${encodeURIComponent(city)}`)
-        .then(d => {
-            if (!box.isConnected) return;
-            const c = d.current || {};
-            const headRow = h('div', { class: 'cw-wx-now' },
-                h('div', { class: 'cw-wx-temp' }, ic(WX_ICON(c.code)), h('strong', { text: `${Math.round(c.temp)}°C` })),
-                h('div', { class: 'cw-wx-meta' },
-                    h('b', { text: `${d.place?.name || city}${d.place?.country ? ', ' + d.place.country : ''}` }),
-                    h('span', { text: `${c.label || ''} · Gefühlt ${Math.round(c.feelsLike)}°C` }),
-                    h('small', { text: `Wind ${Math.round(c.wind)} km/h · Luftfeuchte ${c.humidity} % · Regen ${c.precipitation} mm` })
-                )
-            );
-            const days = h('div', { class: 'cw-wx-days' }, ...(d.daily || []).slice(0, 7).map(day => {
-                const dn = new Date(day.date + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' });
-                return h('div', { class: 'cw-wx-day' },
-                    h('small', { text: dn }),
-                    ic(WX_ICON(day.code)),
-                    h('b', { text: `${Math.round(day.max)}°` }),
-                    h('span', { text: `${Math.round(day.min)}°` }),
-                    day.rainProb ? h('em', { text: `${day.rainProb}%` }) : null
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow(`Lade Wetter für ${city} …`));
+        liveApi(`/weather?city=${encodeURIComponent(city)}`, { force })
+            .then(d => {
+                if (!box.isConnected) return;
+                const c = d.current || {};
+                const headRow = h('div', { class: 'cw-wx-now' },
+                    h('div', { class: 'cw-wx-temp' }, ic(WX_ICON(c.code)), h('strong', { text: `${Math.round(c.temp)}°C` })),
+                    h('div', { class: 'cw-wx-meta' },
+                        h('b', { text: `${d.place?.name || city}${d.place?.country ? ', ' + d.place.country : ''}` }),
+                        h('span', { text: `${c.label || ''} · Gefühlt ${Math.round(c.feelsLike)}°C` }),
+                        h('small', { text: `Wind ${Math.round(c.wind)} km/h · Luftfeuchte ${c.humidity} % · Regen ${c.precipitation} mm` })
+                    )
                 );
-            }));
-            body.replaceChildren(headRow, days);
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+                const days = h('div', { class: 'cw-wx-days' }, ...(d.daily || []).slice(0, 7).map(day => {
+                    const dn = new Date(day.date + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' });
+                    return h('div', { class: 'cw-wx-day' },
+                        h('small', { text: dn }),
+                        ic(WX_ICON(day.code)),
+                        h('b', { text: `${Math.round(day.max)}°` }),
+                        h('span', { text: `${Math.round(day.min)}°` }),
+                        day.rainProb ? h('em', { text: `${day.rainProb}%` }) : null
+                    );
+                }));
+                body.replaceChildren(headRow, days);
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, () => load(true))); });
+    };
+    load(false);
     return box;
 }
 
 function buildWeatherHourly(w) {
-    const city = w.attrs.city || parseLines(w.body)[0] || 'Berlin';
+    const city = cityAttr(w);
     const { box, body } = widgetShell('cw-wx', { icon: 'schedule', title: `Stündliches Wetter · ${city}`, meta: '24 Std. Live' });
-    body.append(loadingRow('Lade Stundenverlauf …'));
-    liveApi(`/weather?city=${encodeURIComponent(city)}`)
-        .then(d => {
-            if (!box.isConnected) return;
-            const hrs = (d.hourly || []).slice(0, 12);
-            const strip = h('div', { class: 'cw-wx-days' }, ...hrs.map(x => {
-                const rawT = String(x.time || '');
-                const hhmm = rawT.length > 5 && rawT.includes('T') ? rawT.slice(11, 16) : rawT.slice(0, 5);
-                return h('div', { class: 'cw-wx-day' },
-                    h('small', { text: hhmm }),
-                    ic(x.icon || WX_ICON(x.code)),
-                    h('b', { text: `${Math.round(x.temp)}°` }),
-                    (x.rainProb || x.pop) ? h('em', { text: `${x.rainProb ?? x.pop}%` }) : null
-                );
-            }));
-            body.replaceChildren(strip);
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow('Lade Stundenverlauf …'));
+        liveApi(`/weather?city=${encodeURIComponent(city)}`, { force })
+            .then(d => {
+                if (!box.isConnected) return;
+                const hrs = (d.hourly || []).slice(0, 12);
+                const strip = h('div', { class: 'cw-wx-days' }, ...hrs.map(x => {
+                    const rawT = String(x.time || '');
+                    const hhmm = rawT.length > 5 && rawT.includes('T') ? rawT.slice(11, 16) : rawT.slice(0, 5);
+                    return h('div', { class: 'cw-wx-day' },
+                        h('small', { text: hhmm }),
+                        ic(x.icon || WX_ICON(x.code)),
+                        h('b', { text: `${Math.round(x.temp)}°` }),
+                        (x.rainProb || x.pop) ? h('em', { text: `${x.rainProb ?? x.pop}%` }) : null
+                    );
+                }));
+                body.replaceChildren(strip);
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, () => load(true))); });
+    };
+    load(false);
     return box;
 }
 
 function buildAirQuality(w) {
-    const city = w.attrs.city || parseLines(w.body)[0] || 'Berlin';
+    const city = cityAttr(w);
     const { box, body } = widgetShell('cw-aqi', { icon: 'air', title: `Luftqualität · ${city}`, meta: 'EU-AQI Live' });
-    body.append(loadingRow('Lade Luftwerte …'));
-    liveApi(`/weather?city=${encodeURIComponent(city)}`)
-        .then(d => {
-            if (!box.isConnected) return;
-            const a = d.air || {};
-            const aqi = Number(a.aqi ?? 25);
-            const rating = aqi <= 20 ? ['Sehr gut', 'green'] : aqi <= 40 ? ['Gut', 'green'] : aqi <= 60 ? ['Mäßig', 'yellow'] : aqi <= 80 ? ['Schlecht', 'orange'] : ['Sehr schlecht', 'red'];
-            body.replaceChildren(
-                h('div', { class: 'cw-big-row' },
-                    h('strong', { class: `cw-tone-${rating[1]}`, text: String(Math.round(aqi)) }),
-                    h('div', {}, h('b', { text: rating[0] }), h('small', { text: `Europäischer Luftqualitätsindex · ${d.place?.name || city}` }))
-                ),
-                h('div', { class: 'cw-kv-strip' },
-                    h('div', {}, h('b', { text: `${fmtDe(a.pm25, 1)} µg/m³` }), h('span', { text: 'PM2.5' })),
-                    h('div', {}, h('b', { text: `${fmtDe(a.pm10, 1)} µg/m³` }), h('span', { text: 'PM10' })),
-                    h('div', {}, h('b', { text: `${fmtDe(a.ozone, 0)} µg/m³` }), h('span', { text: 'Ozon' })),
-                    h('div', {}, h('b', { text: `${fmtDe(a.no2, 1)} µg/m³` }), h('span', { text: 'NO₂' }))
-                )
-            );
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow('Lade Luftwerte …'));
+        liveApi(`/weather?city=${encodeURIComponent(city)}`, { force })
+            .then(d => {
+                if (!box.isConnected) return;
+                const a = d.air || {};
+                const aqi = Number(a.aqi ?? 25);
+                const rating = aqi <= 20 ? ['Sehr gut', 'green'] : aqi <= 40 ? ['Gut', 'green'] : aqi <= 60 ? ['Mäßig', 'yellow'] : aqi <= 80 ? ['Schlecht', 'orange'] : ['Sehr schlecht', 'red'];
+                body.replaceChildren(
+                    h('div', { class: 'cw-big-row' },
+                        h('strong', { class: `cw-tone-${rating[1]}`, text: String(Math.round(aqi)) }),
+                        h('div', {}, h('b', { text: rating[0] }), h('small', { text: `Europäischer Luftqualitätsindex · ${d.place?.name || city}` }))
+                    ),
+                    h('div', { class: 'cw-kv-strip' },
+                        h('div', {}, h('b', { text: `${fmtDe(a.pm25, 1)} µg/m³` }), h('span', { text: 'PM2.5' })),
+                        h('div', {}, h('b', { text: `${fmtDe(a.pm10, 1)} µg/m³` }), h('span', { text: 'PM10' })),
+                        h('div', {}, h('b', { text: `${fmtDe(a.ozone, 0)} µg/m³` }), h('span', { text: 'Ozon' })),
+                        h('div', {}, h('b', { text: `${fmtDe(a.no2, 1)} µg/m³` }), h('span', { text: 'NO₂' }))
+                    )
+                );
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, () => load(true))); });
+    };
+    load(false);
     return box;
 }
 
 function buildUvIndex(w) {
-    const city = w.attrs.city || parseLines(w.body)[0] || 'Berlin';
+    const city = cityAttr(w);
     const { box, body } = widgetShell('cw-uv', { icon: 'wb_sunny', title: `UV-Index · ${city}`, meta: 'Live' });
-    body.append(loadingRow('Lade UV-Daten …'));
-    liveApi(`/weather?city=${encodeURIComponent(city)}`)
-        .then(d => {
-            if (!box.isConnected) return;
-            const uv = Number(d.air?.uv ?? d.daily?.[0]?.uvMax ?? 0);
-            const lvl = uv < 3 ? ['Niedrig · Kein Schutz nötig', 'green'] : uv < 6 ? ['Mäßig · Sonnenbrille & LSF 30', 'yellow'] : uv < 8 ? ['Hoch · Schatten 11–15 Uhr & LSF 50', 'orange'] : ['Sehr hoch · Direkte Sonne meiden', 'red'];
-            body.replaceChildren(
-                h('div', { class: 'cw-big-row' },
-                    h('strong', { class: `cw-tone-${lvl[1]}`, text: fmtDe(uv, 1) }),
-                    h('div', {}, h('b', { text: lvl[0] }), h('small', { text: `Tagesmaximum: ${fmtDe(d.daily?.[0]?.uvMax, 1)} · ${d.place?.name || city}` }))
-                ),
-                h('div', { class: 'cw-uv-bar' }, h('i', { style: { left: `${Math.min(96, Math.round(uv / 11 * 100))}%` } }))
-            );
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow('Lade UV-Daten …'));
+        liveApi(`/weather?city=${encodeURIComponent(city)}`, { force })
+            .then(d => {
+                if (!box.isConnected) return;
+                const uv = Number(d.air?.uv ?? d.daily?.[0]?.uvMax ?? 0);
+                const lvl = uv < 3 ? ['Niedrig · Kein Schutz nötig', 'green'] : uv < 6 ? ['Mäßig · Sonnenbrille & LSF 30', 'yellow'] : uv < 8 ? ['Hoch · Schatten 11–15 Uhr & LSF 50', 'orange'] : ['Sehr hoch · Direkte Sonne meiden', 'red'];
+                body.replaceChildren(
+                    h('div', { class: 'cw-big-row' },
+                        h('strong', { class: `cw-tone-${lvl[1]}`, text: fmtDe(uv, 1) }),
+                        h('div', {}, h('b', { text: lvl[0] }), h('small', { text: `Tagesmaximum: ${fmtDe(d.daily?.[0]?.uvMax, 1)} · ${d.place?.name || city}` }))
+                    ),
+                    h('div', { class: 'cw-uv-bar' }, h('i', { style: { left: `${Math.min(96, Math.round(uv / 11 * 100))}%` } }))
+                );
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, () => load(true))); });
+    };
+    load(false);
     return box;
 }
 
 function buildSunMoon(w) {
-    const city = w.attrs.city || parseLines(w.body)[0] || 'Berlin';
+    const city = cityAttr(w);
     const { box, body } = widgetShell('cw-sun', { icon: 'wb_twilight', title: `Sonne & Mond · ${city}`, meta: 'Heute' });
-    body.append(loadingRow('Lade Sonnenzeiten …'));
-    liveApi(`/weather?city=${encodeURIComponent(city)}`)
-        .then(d => {
-            if (!box.isConnected) return;
-            const t = d.daily?.[0] || {};
-            const fmtHm = (v) => { const s = String(v || ''); return !s ? '–' : (s.includes('T') ? s.slice(11, 16) : s.slice(0, 5)); };
-            const rise = fmtHm(t.sunrise);
-            const set = fmtHm(t.sunset);
-            const synodic = 29.53059;
-            const days = ((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000) % synodic;
-            const phase = days < 1.8 ? 'Neumond' : days < 7.4 ? 'Zunehmende Sichel' : days < 9.2 ? 'Erstes Viertel' : days < 14.8 ? 'Zunehmender Mond' : days < 16.6 ? 'Vollmond' : days < 22.1 ? 'Abnehmender Mond' : 'Letztes Viertel';
-            body.replaceChildren(h('div', { class: 'cw-kv-strip' },
-                h('div', {}, h('b', { text: rise }), h('span', { text: 'Sonnenaufgang' })),
-                h('div', {}, h('b', { text: set }), h('span', { text: 'Sonnenuntergang' })),
-                h('div', {}, h('b', { text: phase }), h('span', { text: 'Mondphase' }))
-            ));
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow('Lade Sonnenzeiten …'));
+        liveApi(`/weather?city=${encodeURIComponent(city)}`, { force })
+            .then(d => {
+                if (!box.isConnected) return;
+                const t = d.daily?.[0] || {};
+                const fmtHm = (v) => { const s = String(v || ''); return !s ? '–' : (s.includes('T') ? s.slice(11, 16) : s.slice(0, 5)); };
+                const rise = fmtHm(t.sunrise);
+                const set = fmtHm(t.sunset);
+                const synodic = 29.53059;
+                const days = ((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000) % synodic;
+                const phase = days < 1.8 ? 'Neumond' : days < 7.4 ? 'Zunehmende Sichel' : days < 9.2 ? 'Erstes Viertel' : days < 14.8 ? 'Zunehmender Mond' : days < 16.6 ? 'Vollmond' : days < 22.1 ? 'Abnehmender Mond' : 'Letztes Viertel';
+                body.replaceChildren(h('div', { class: 'cw-kv-strip' },
+                    h('div', {}, h('b', { text: rise }), h('span', { text: 'Sonnenaufgang' })),
+                    h('div', {}, h('b', { text: set }), h('span', { text: 'Sonnenuntergang' })),
+                    h('div', {}, h('b', { text: phase }), h('span', { text: 'Mondphase' }))
+                ));
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, () => load(true))); });
+    };
+    load(false);
     return box;
 }
 
@@ -171,23 +201,26 @@ function buildTides(w) {
 function buildEarthquake(w) {
     const min = w.attrs.min || '4.0';
     const { box, body } = widgetShell('cw-quake', { icon: 'public', title: 'Aktuelle Erdbeben weltweit', meta: `M ≥ ${min} · USGS Live` });
-    body.append(loadingRow('Lade USGS Erdbeben-Daten …'));
-    liveApi(`/earthquakes?min=${encodeURIComponent(min)}`)
-        .then(d => {
-            if (!box.isConnected) return;
-            const items = d.items || [];
-            if (!items.length) { body.replaceChildren(h('p', { class: 'cw-pro-desc', text: 'Keine aktuellen Beben über dieser Stärke.' })); return; }
-            body.replaceChildren(h('div', { class: 'cw-row-list' }, ...items.slice(0, 8).map(q =>
-                h('button', { type: 'button', class: 'cw-list-item', onclick: () => q.url && openInSplitBrowser(q.url) },
-                    h('span', { class: `cw-mag ${q.mag >= 6 ? 'high' : q.mag >= 5 ? 'mid' : ''}`, text: `M ${fmtDe(q.mag, 1)}` }),
-                    h('div', { class: 'cw-li-main' },
-                        h('strong', { text: q.place || 'Unbekannt' }),
-                        h('small', { text: `${q.depthKm ? `Tiefe ${fmtDe(q.depthKm, 0)} km · ` : ''}${q.time ? new Date(q.time).toLocaleString('de-DE') : ''}` })
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow('Lade USGS Erdbeben-Daten …'));
+        liveApi(`/earthquakes?min=${encodeURIComponent(min)}`, { force })
+            .then(d => {
+                if (!box.isConnected) return;
+                const items = d.items || [];
+                if (!items.length) { body.replaceChildren(h('p', { class: 'cw-pro-desc', text: 'Keine aktuellen Beben über dieser Stärke.' })); return; }
+                body.replaceChildren(h('div', { class: 'cw-row-list' }, ...items.slice(0, 8).map(q =>
+                    h('button', { type: 'button', class: 'cw-list-item', onclick: () => q.url && openInSplitBrowser(q.url) },
+                        h('span', { class: `cw-mag ${q.mag >= 6 ? 'high' : q.mag >= 5 ? 'mid' : ''}`, text: `M ${fmtDe(q.mag, 1)}` }),
+                        h('div', { class: 'cw-li-main' },
+                            h('strong', { text: q.place || 'Unbekannt' }),
+                            h('small', { text: `${q.depthKm ? `Tiefe ${fmtDe(q.depthKm, 0)} km · ` : ''}${q.time ? new Date(q.time).toLocaleString('de-DE') : ''}` })
+                        )
                     )
-                )
-            )));
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+                )));
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, () => load(true))); });
+    };
+    load(false);
     return box;
 }
 
@@ -255,57 +288,63 @@ function buildFlightStatus(w) {
 function buildStock(w) {
     const sym = (w.attrs.symbol || w.attrs.ticker || parseLines(w.body)[0] || 'AAPL').toUpperCase();
     const { box, body } = widgetShell('cw-fin', { icon: 'candlestick_chart', title: sym, meta: 'Live-Kurs' });
-    body.append(loadingRow(`Lade Aktienkurs ${sym} …`));
-    liveApi(`/stock?symbol=${encodeURIComponent(sym)}`)
-        .then(d => {
-            if (!box.isConnected) return;
-            const pos = (d.changePct ?? 0) >= 0;
-            body.replaceChildren(
-                h('div', { class: 'cw-fin-row' },
-                    h('div', {},
-                        h('div', { class: 'cw-fin-price' }, h('strong', { text: `${fmtDe(d.price, 2)} ${d.currency || 'USD'}` }), h('span', { class: pos ? 'cw-pos' : 'cw-neg', text: `${pos ? '+' : ''}${fmtDe(d.changePct, 2)} %` })),
-                        h('small', { text: `${d.name || sym} · ${d.exchange || ''}` })
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow(`Lade Aktienkurs ${sym} …`));
+        liveApi(`/stock?symbol=${encodeURIComponent(sym)}`, { force })
+            .then(d => {
+                if (!box.isConnected) return;
+                const pos = (d.changePct ?? 0) >= 0;
+                body.replaceChildren(
+                    h('div', { class: 'cw-fin-row' },
+                        h('div', {},
+                            h('div', { class: 'cw-fin-price' }, h('strong', { text: `${fmtDe(d.price, 2)} ${d.currency || 'USD'}` }), h('span', { class: pos ? 'cw-pos' : 'cw-neg', text: `${pos ? '+' : ''}${fmtDe(d.changePct, 2)} %` })),
+                            h('small', { text: `${d.name || sym} · ${d.exchange || ''}` })
+                        ),
+                        miniSpark(d.spark, pos)
                     ),
-                    miniSpark(d.spark, pos)
-                ),
-                h('div', { class: 'cw-kv-strip' },
-                    h('div', {}, h('b', { text: fmtDe(d.high, 2) }), h('span', { text: 'Tageshoch' })),
-                    h('div', {}, h('b', { text: fmtDe(d.low, 2) }), h('span', { text: 'Tagestief' })),
-                    h('div', {}, h('b', { text: fmtDe(d.prevClose, 2) }), h('span', { text: 'Vortag' }))
-                )
-            );
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+                    h('div', { class: 'cw-kv-strip' },
+                        h('div', {}, h('b', { text: fmtDe(d.high, 2) }), h('span', { text: 'Tageshoch' })),
+                        h('div', {}, h('b', { text: fmtDe(d.low, 2) }), h('span', { text: 'Tagestief' })),
+                        h('div', {}, h('b', { text: fmtDe(d.prevClose, 2) }), h('span', { text: 'Vortag' }))
+                    )
+                );
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, () => load(true))); });
+    };
+    load(false);
     return box;
 }
 
 function buildCrypto(w) {
     const coin = (w.attrs.coin || w.attrs.id || parseLines(w.body)[0] || 'bitcoin').toLowerCase();
     const { box, body } = widgetShell('cw-fin', { icon: 'currency_bitcoin', title: coin.toUpperCase(), meta: 'Krypto Live' });
-    body.append(loadingRow(`Lade Krypto-Kurs für ${coin} …`));
-    liveApi(`/crypto?coin=${encodeURIComponent(coin)}`)
-        .then(d => {
-            if (!box.isConnected) return;
-            const pos = (d.change24h ?? 0) >= 0;
-            body.replaceChildren(
-                h('div', { class: 'cw-fin-row' },
-                    h('div', {},
-                        h('div', { class: 'cw-fin-price' },
-                            h('strong', { text: d.eur != null ? `${fmtDe(d.eur, d.eur < 1 ? 4 : 2)} €` : `$${fmtDe(d.usd, 2)}` }),
-                            h('span', { class: pos ? 'cw-pos' : 'cw-neg', text: `${pos ? '+' : ''}${fmtDe(d.change24h, 2)} % (24h)` })
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow(`Lade Krypto-Kurs für ${coin} …`));
+        liveApi(`/crypto?coin=${encodeURIComponent(coin)}`, { force })
+            .then(d => {
+                if (!box.isConnected) return;
+                const pos = (d.change24h ?? 0) >= 0;
+                body.replaceChildren(
+                    h('div', { class: 'cw-fin-row' },
+                        h('div', {},
+                            h('div', { class: 'cw-fin-price' },
+                                h('strong', { text: d.eur != null ? `${fmtDe(d.eur, d.eur < 1 ? 4 : 2)} €` : `$${fmtDe(d.usd, 2)}` }),
+                                h('span', { class: pos ? 'cw-pos' : 'cw-neg', text: `${pos ? '+' : ''}${fmtDe(d.change24h, 2)} % (24h)` })
+                            ),
+                            d.name ? h('small', { text: `${d.name}${d.symbol ? ' (' + d.symbol + ')' : ''}` }) : null
                         ),
-                        d.name ? h('small', { text: `${d.name}${d.symbol ? ' (' + d.symbol + ')' : ''}` }) : null
+                        miniSpark(d.sparkline, pos)
                     ),
-                    miniSpark(d.sparkline, pos)
-                ),
-                h('div', { class: 'cw-kv-strip' },
-                    d.usd != null ? h('div', {}, h('b', { text: `$${fmtDe(d.usd, d.usd < 1 ? 4 : 2)}` }), h('span', { text: 'USD' })) : null,
-                    d.marketCapEur ? h('div', {}, h('b', { text: `${fmtDe(d.marketCapEur / 1e9, 1)} Mrd. €` }), h('span', { text: 'Marktkap.' })) : null,
-                    d.high24h != null ? h('div', {}, h('b', { text: `${fmtDe(d.high24h, 0)} €` }), h('span', { text: '24h Hoch' })) : null
-                )
-            );
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+                    h('div', { class: 'cw-kv-strip' },
+                        d.usd != null ? h('div', {}, h('b', { text: `$${fmtDe(d.usd, d.usd < 1 ? 4 : 2)}` }), h('span', { text: 'USD' })) : null,
+                        d.marketCapEur ? h('div', {}, h('b', { text: `${fmtDe(d.marketCapEur / 1e9, 1)} Mrd. €` }), h('span', { text: 'Marktkap.' })) : null,
+                        d.high24h != null ? h('div', {}, h('b', { text: `${fmtDe(d.high24h, 0)} €` }), h('span', { text: '24h Hoch' })) : null
+                    )
+                );
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, () => load(true))); });
+    };
+    load(false);
     return box;
 }
 
@@ -319,20 +358,22 @@ function buildCurrency(w) {
     const fSel = h('select', { class: 'cd-input' }, ...curList.map(c => h('option', { value: c, text: c, ...(c === fromInit ? { selected: true } : {}) })));
     const tSel = h('select', { class: 'cd-input' }, ...curList.map(c => h('option', { value: c, text: c, ...(c === toInit ? { selected: true } : {}) })));
     const resEl = h('div', { class: 'cw-cur-res', text: 'Lade Wechselkurs …' });
-    const update = async () => {
+    const update = async (force = false) => {
         try {
-            const d = await liveApi(`/currency?from=${fSel.value}&to=${tSel.value}&amount=${encodeURIComponent(aIn.value || 1)}`);
+            const d = await liveApi(`/currency?from=${fSel.value}&to=${tSel.value}&amount=${encodeURIComponent(aIn.value || 1)}`, { force });
             if (!box.isConnected) return;
             resEl.replaceChildren(
                 h('strong', { text: `${fmtDe(d.converted, 2)} ${d.to}` }),
                 h('small', { text: `1 ${d.from} = ${fmtDe(d.rate, 4)} ${d.to}${d.date ? ' · Stand ' + d.date : ''}` })
             );
-        } catch (e) { resEl.textContent = e.message; }
+        } catch (e) {
+            if (box.isConnected) resEl.replaceChildren(errorRow(e?.message, () => update(true)));
+        }
     };
-    const swap = h('button', { type: 'button', class: 'cw-mini-btn', title: 'Tauschen', onclick: () => { const tmp = fSel.value; fSel.value = tSel.value; tSel.value = tmp; update(); } }, ic('swap_horiz'));
-    aIn.addEventListener('input', update); fSel.addEventListener('change', update); tSel.addEventListener('change', update);
+    const swap = h('button', { type: 'button', class: 'cw-mini-btn', title: 'Tauschen', onclick: () => { const tmp = fSel.value; fSel.value = tSel.value; tSel.value = tmp; update(false); } }, ic('swap_horiz'));
+    aIn.addEventListener('input', () => update(false)); fSel.addEventListener('change', () => update(false)); tSel.addEventListener('change', () => update(false));
     body.append(h('div', { class: 'cw-inline-form' }, aIn, fSel, swap, tSel), resEl);
-    update();
+    update(false);
     return box;
 }
 
@@ -540,30 +581,36 @@ function buildSearchResults(w) {
 
     if (payload) { renderData(payload); return box; }
     if (!q) return null;
-    body.append(loadingRow(`Suche im Web nach „${q}“ …`));
-    apiJson('/research/search', { method: 'POST', body: JSON.stringify({ q, read: false, n: 6, rich: true }) })
-        .then(d => { if (box.isConnected) renderData(d); })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+    const load = () => {
+        body.replaceChildren(loadingRow(`Suche im Web nach „${q}“ …`));
+        searchWithRetry({ q, read: false, n: 6, rich: true })
+            .then(d => { if (box.isConnected) renderData(d); })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, load)); });
+    };
+    load();
     return box;
 }
 
 function buildNewsFeed(w) {
     const q = w.attrs.q || w.attrs.topic || parseLines(w.body)[0] || 'Aktuelle Nachrichten';
     const { box, body } = widgetShell('cw-news', { icon: 'newspaper', title: `News · ${q}`, meta: 'Live' });
-    body.append(loadingRow(`Lade Nachrichten zu „${q}“ …`));
-    apiJson('/research/search', { method: 'POST', body: JSON.stringify({ q, read: false, n: 6, rich: true }) })
-        .then(d => {
-            if (!box.isConnected) return;
-            const list = (d.news && d.news.length) ? d.news : (d.results || []).filter(r => !r.summary);
-            if (!list.length) { body.replaceChildren(h('p', { class: 'cw-pro-desc', text: 'Keine aktuellen Meldungen gefunden.' })); return; }
-            body.replaceChildren(h('div', { class: 'cw-row-list' }, ...list.slice(0, 6).map(n =>
-                h('button', { type: 'button', class: 'cw-list-item', onclick: () => openInSplitBrowser(n.url) },
-                    ic('article'),
-                    h('div', { class: 'cw-li-main' }, h('strong', { text: n.title }), h('small', { text: [n.source || n.domain, n.date].filter(Boolean).join(' · ') }))
-                )
-            )));
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+    const load = () => {
+        body.replaceChildren(loadingRow(`Lade Nachrichten zu „${q}“ …`));
+        searchWithRetry({ q, read: false, n: 6, rich: true })
+            .then(d => {
+                if (!box.isConnected) return;
+                const list = (d.news && d.news.length) ? d.news : (d.results || []).filter(r => !r.summary);
+                if (!list.length) { body.replaceChildren(h('p', { class: 'cw-pro-desc', text: 'Keine aktuellen Meldungen gefunden.' })); return; }
+                body.replaceChildren(h('div', { class: 'cw-row-list' }, ...list.slice(0, 6).map(n =>
+                    h('button', { type: 'button', class: 'cw-list-item', onclick: () => openInSplitBrowser(n.url) },
+                        ic('article'),
+                        h('div', { class: 'cw-li-main' }, h('strong', { text: n.title }), h('small', { text: [n.source || n.domain, n.date].filter(Boolean).join(' · ') }))
+                    )
+                )));
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, load)); });
+    };
+    load();
     return box;
 }
 
@@ -582,10 +629,13 @@ function buildImageGallery(w) {
     };
     if (manual.length) { show(manual); return box; }
     if (!q) return null;
-    body.append(loadingRow('Lade Bilder …'));
-    apiJson('/research/search', { method: 'POST', body: JSON.stringify({ q, read: false, n: 4, rich: true }) })
-        .then(d => { if (box.isConnected) show(d.images || []); })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+    const load = () => {
+        body.replaceChildren(loadingRow('Lade Bilder …'));
+        searchWithRetry({ q, read: false, n: 4, rich: true })
+            .then(d => { if (box.isConnected) show(d.images || []); })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, load)); });
+    };
+    load();
     return box;
 }
 
@@ -716,28 +766,31 @@ function buildDistanceCalc(w) {
 function buildCountryCard(w) {
     const name = w.attrs.country || w.attrs.name || parseLines(w.body)[0] || 'Germany';
     const { box, body } = widgetShell('cw-country', { icon: 'flag', title: name, meta: 'Länder-Info Live' });
-    body.append(loadingRow(`Lade Daten zu ${name} …`));
-    liveApi(`/country?name=${encodeURIComponent(name)}`)
-        .then(c => {
-            if (!box.isConnected) return;
-            body.replaceChildren(
-                h('div', { class: 'cw-prof-top' },
-                    c.flag ? h('img', { class: 'cw-flag-img', src: c.flag, alt: '', referrerpolicy: 'no-referrer' }) : null,
-                    h('div', {},
-                        h('strong', { text: c.name }),
-                        h('small', { text: [c.region, c.subregion].filter(Boolean).join(' · ') })
-                    )
-                ),
-                h('div', { class: 'cw-kv-strip' },
-                    h('div', {}, h('b', { text: c.capital || '–' }), h('span', { text: 'Hauptstadt' })),
-                    h('div', {}, h('b', { text: fmtDe(c.population, 0) }), h('span', { text: 'Einwohner' })),
-                    h('div', {}, h('b', { text: `${fmtDe(c.area, 0)} km²` }), h('span', { text: 'Fläche' })),
-                    h('div', {}, h('b', { text: (c.currencies || []).join(', ') || '–' }), h('span', { text: 'Währung' }))
-                ),
-                c.languages?.length ? h('div', { class: 'cw-pro-meta', text: `Sprachen: ${c.languages.join(', ')}` }) : null
-            );
-        })
-        .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message)); });
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow(`Lade Daten zu ${name} …`));
+        liveApi(`/country?name=${encodeURIComponent(name)}`, { force })
+            .then(c => {
+                if (!box.isConnected) return;
+                body.replaceChildren(
+                    h('div', { class: 'cw-prof-top' },
+                        c.flag ? h('img', { class: 'cw-flag-img', src: c.flag, alt: '', referrerpolicy: 'no-referrer' }) : null,
+                        h('div', {},
+                            h('strong', { text: c.name }),
+                            h('small', { text: [c.region, c.subregion].filter(Boolean).join(' · ') })
+                        )
+                    ),
+                    h('div', { class: 'cw-kv-strip' },
+                        h('div', {}, h('b', { text: c.capital || '–' }), h('span', { text: 'Hauptstadt' })),
+                        h('div', {}, h('b', { text: fmtDe(c.population, 0) }), h('span', { text: 'Einwohner' })),
+                        h('div', {}, h('b', { text: `${fmtDe(c.area, 0)} km²` }), h('span', { text: 'Fläche' })),
+                        h('div', {}, h('b', { text: (c.currencies || []).join(', ') || '–' }), h('span', { text: 'Währung' }))
+                    ),
+                    c.languages?.length ? h('div', { class: 'cw-pro-meta', text: `Sprachen: ${c.languages.join(', ')}` }) : null
+                );
+            })
+            .catch(e => { if (box.isConnected) body.replaceChildren(errorRow(e?.message, () => load(true))); });
+    };
+    load(false);
     return box;
 }
 

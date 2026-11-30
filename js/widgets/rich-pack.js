@@ -694,9 +694,19 @@ function buildQrCard(w) {
             imgWrap.replaceChildren(h('code', { text: val }));
         }
     };
-    if (typeof window.qrcode !== 'function' && !document.querySelector('script[data-qr]')) {
-        const s = document.createElement('script'); s.src = 'js/vendor/qrcode.js'; s.dataset.qr = '1'; s.onload = renderQr; document.head.append(s);
-    } else renderQr();
+    if (typeof window.qrcode === 'function') {
+        renderQr();
+    } else {
+        let s = document.querySelector('script[data-qr]');
+        if (!s) {
+            s = document.createElement('script');
+            s.src = 'js/vendor/qrcode.js';
+            s.dataset.qr = '1';
+            document.head.append(s);
+        }
+        s.addEventListener('load', renderQr, { once: true });
+        s.addEventListener('error', () => { imgWrap.replaceChildren(h('code', { text: val })); }, { once: true });
+    }
     body.append(imgWrap, h('div', { class: 'cw-pro-actions' }, h('button', { type: 'button', class: 'cw-mini-btn', onclick: () => copyText(val, 'Inhalt kopiert') }, ic('content_copy'), ' Wert kopieren')));
     return box;
 }

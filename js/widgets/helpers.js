@@ -44,15 +44,30 @@ export function loadingRow(label = 'Lade Live-Daten …') {
     return h('div', { class: 'cw-pro-load' }, ic('progress_activity'), h('span', { text: label }));
 }
 
-export function errorRow(msg = 'Daten konnten nicht geladen werden.') {
-    return h('div', { class: 'cw-pro-err' }, ic('error_outline'), h('span', { text: msg }));
+export function errorRow(msg = 'Daten konnten nicht geladen werden.', onRetry = null) {
+    return h('div', { class: 'cw-pro-err' },
+        ic('error_outline'),
+        h('span', { class: 'cw-err-msg', text: msg }),
+        typeof onRetry === 'function'
+            ? h('button', { type: 'button', class: 'cw-mini-btn cw-retry-btn', onclick: onRetry }, ic('refresh'), ' Erneut laden')
+            : null
+    );
 }
 
 const liveCache = new Map();
-export async function liveApi(path, { ghAuth = false, ttlMs = 180_000 } = {}) {
+function isNonRetryableError(err) {
+    const status = Number(err?.status || 0);
+    if (status === 400 || status === 401 || status === 403 || status === 404) return true;
+    const msg = String(err?.message || '').toLowerCase();
+    return msg.includes('ungültig') || msg.includes('nicht gefunden') || msg.includes('fehlt');
+}
+
+export async function liveApi(path, { ghAuth = false, ttlMs = 180_000, force = false } = {}) {
     const key = (ghAuth ? 'gh:' : '') + path;
-    const hit = liveCache.get(key);
-    if (hit && Date.now() - hit.at < ttlMs) return hit.data;
+    if (!force) {
+        const hit = liveCache.get(key);
+        if (hit && Date.now() - hit.at < ttlMs) return hit.data;
+    }
     const headers = {};
     if (ghAuth) {
         try {
@@ -60,10 +75,23 @@ export async function liveApi(path, { ghAuth = false, ttlMs = 180_000 } = {}) {
             if (gh?.token) headers['x-github-token'] = gh.token;
         } catch (_) {}
     }
-    const data = await apiJson('/live' + path, { headers });
-    liveCache.set(key, { at: Date.now(), data });
-    if (liveCache.size > 160) liveCache.delete(liveCache.keys().next().value);
-    return data;
+    let lastErr;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const data = await apiJson('/live' + path, { headers });
+            liveCache.set(key, { at: Date.now(), data });
+            if (liveCache.size > 160) liveCache.delete(liveCache.keys().next().value);
+            return data;
+        } catch (err) {
+            lastErr = err;
+            if (attempt === 0 && !isNonRetryableError(err)) {
+                await new Promise(r => setTimeout(r, 350));
+                continue;
+            }
+            break;
+        }
+    }
+    throw lastErr;
 }
 
 export function openInSplitBrowser(url, query = '') {

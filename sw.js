@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v7'; // v7: Visual-Browser, Live-Suche, 129 interaktive Elemente
+const SHELL_CACHE = 'coden-shell-v8'; // v8: Chrome-Ansicht, robuste Live-Widgets mit Auto-Retry & Fallbacks
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [

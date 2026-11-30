@@ -728,7 +728,7 @@ export function hydrateWidgets(root, widgets, md, keyPrefix = '') {
             if (keyPrefix) cache.set(key, el);
             const p = progressOf(w); if (el._sub) el._sub.textContent = p ? p + ' bisher …' : 'Gleich fertig – du kannst es dann direkt benutzen';
         } else {
-            const key = keyPrefix + '|' + ph.dataset.cw + '|' + w.type + '|' + hash(w.body);
+            const key = keyPrefix + '|' + ph.dataset.cw + '|' + w.type + '|' + hash(JSON.stringify(w.attrs || {}) + '|' + w.body);
             el = keyPrefix && cache.get(key);
             if (!el) {
                 // Zusätzliche Elemente aus anderen Modulen (z. B. Spotify-Karten aus js/spotify-cards.js)

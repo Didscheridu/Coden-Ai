@@ -144,6 +144,7 @@ const state = {
     bookmarks: loadBookmarks(),
     log: [],
     activeIframe: null,
+    menuOpen: false,
     msgBound: false
 };
 
@@ -218,6 +219,12 @@ function bindProxyBridge() {
         } else if (ev.data.type === 'coden-browser-notice' && ev.data.text) {
             toast(String(ev.data.text).slice(0, 160), { type: 'info' });
         }
+    });
+    document.addEventListener('click', (ev) => {
+        if (!state.menuOpen) return;
+        if (ev.target && ev.target.closest && ev.target.closest('.br-menu-wrap')) return;
+        state.menuOpen = false;
+        render();
     });
 }
 
@@ -294,7 +301,7 @@ export async function openInBrowser({ url = '', site = '', query = '', newTab = 
     try {
         const res = await apiJson('/browser/open', {
             method: 'POST',
-            body: JSON.stringify({ url, site, query, includeVisual: true })
+            body: JSON.stringify({ url, site, query, visual: true, includeVisual: true })
         });
         const page = normalizePage(res);
         if (!page) throw new Error('Die Seite hat keine lesbaren Inhalte geliefert.');
@@ -330,6 +337,7 @@ export async function openInBrowser({ url = '', site = '', query = '', newTab = 
 async function ensureVisualHtml(tab) {
     if (tab.visualHtml || !tab.page?.url) return;
     tab.loading = true;
+    tab.error = '';
     render();
     try {
         const res = await apiJson('/browser/proxy', {
@@ -486,7 +494,7 @@ export async function performBrowserAction({ url, action = 'click', target = '',
     try {
         const res = await apiJson('/browser/action', {
             method: 'POST',
-            body: JSON.stringify({ url: targetUrl, action, target, value, formData, includeVisual: true })
+            body: JSON.stringify({ url: targetUrl, action, target, value, formData, visual: true, includeVisual: true })
         });
         const page = normalizePage(res);
         if (page) {
@@ -497,7 +505,7 @@ export async function performBrowserAction({ url, action = 'click', target = '',
             tab.title = page.title || tab.domain || page.url;
             tab.visualHtml = page.visualHtml || '';
             tab.githubRepo = page.githubRepo?.full || '';
-            tab.subTab = tab.visualHtml ? 'visual' : 'overview';
+            tab.subTab = tab.visualHtml ? 'visual' : (page.embeddable ? 'direct' : 'overview');
             pushTabHistory(tab, { mode: 'page', title: tab.title, url: tab.url, domain: tab.domain, page, visualHtml: tab.visualHtml, githubRepo: tab.githubRepo });
             recordRecentHistory(tab.title, tab.url);
         }
@@ -790,7 +798,10 @@ function renderVisualPane(tab) {
             sandbox: 'allow-scripts allow-forms',
             referrerpolicy: 'no-referrer'
         });
-        frame.srcdoc = tab.visualHtml;
+        const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : '';
+        frame.srcdoc = origin
+            ? String(tab.visualHtml).replace(/(["'(,\s])\/api\/browser\/asset\?/g, `$1${origin}/api/browser/asset?`)
+            : tab.visualHtml;
         state.activeIframe = frame;
         wrap.append(frame);
     } else {
@@ -1053,13 +1064,106 @@ function render() {
         }, ic(state.isFullscreen ? 'splitscreen' : 'open_in_full'), h('span', { text: state.isFullscreen ? 'Split' : 'Vollbild' }))
     );
 
-    // 2. Adress- & Navigationsleiste
+    // 2. Chrome-Adress- & Navigationsleiste (Omnibox + Lesezeichen-Stern + Zusammenfassen + Chrome ⋮ Menü)
     const urlInput = h('input', {
         class: 'br-url-input',
         type: 'text',
-        placeholder: 'Webadresse oder Suchbegriff eingeben …',
+        placeholder: 'In Google/Web suchen oder Webadresse eingeben …',
         value: tab.mode === 'search' ? tab.searchQuery : (tab.url || '')
     });
+
+    const isHttps = /^https:\/\//i.test(tab.url || '');
+    const omnibox = h('div', { class: 'br-omnibox' },
+        h('span', {
+            class: 'br-lock' + (isHttps ? ' https' : ''),
+            title: tab.url ? (isHttps ? 'Sichere HTTPS-Verbindung' : 'Webseite') : 'Coden Suche & Browser'
+        }, ic(tab.url ? (isHttps ? 'lock' : 'public') : 'search')),
+        urlInput,
+        tab.url ? h('button', {
+            type: 'button',
+            class: 'br-omni-btn' + (isBookmarked ? ' starred' : ''),
+            title: isBookmarked ? 'Lesezeichen entfernen' : 'Lesezeichen hinzufügen',
+            onclick: () => {
+                if (isBookmarked) {
+                    state.bookmarks = state.bookmarks.filter(b => b.url !== tab.url);
+                    toast('Lesezeichen entfernt', { type: 'info' });
+                } else {
+                    state.bookmarks.push({ title: (tab.title || domain || tab.url).slice(0, 40), url: tab.url });
+                    toast('Lesezeichen gespeichert', { type: 'ok' });
+                }
+                saveBookmarks(state.bookmarks);
+                render();
+            }
+        }, ic(isBookmarked ? 'star' : 'star_outline')) : null
+    );
+
+    const viewModes = [
+        ['visual', 'visibility', 'Chrome-Ansicht (Proxy)'],
+        ['direct', 'web_asset', 'Direkt-Frame (Original)'],
+        ['reader', 'article', 'Leseansicht'],
+        ['overview', 'view_list', 'Text-Übersicht'],
+        ['interact', 'touch_app', 'Links & Formulare'],
+        ['log', 'history', 'Aktionsprotokoll']
+    ];
+
+    const menuPop = state.menuOpen ? h('div', { class: 'br-menu-pop', role: 'menu' },
+        page ? h('div', { class: 'br-menu-sec' },
+            h('div', { class: 'br-menu-lbl', text: 'Seitenansicht' }),
+            ...viewModes.map(([id, iconName, lbl]) =>
+                h('button', {
+                    type: 'button',
+                    class: 'br-menu-item' + (tab.subTab === id ? ' active' : ''),
+                    onclick: () => {
+                        state.menuOpen = false;
+                        tab.subTab = id;
+                        if (id === 'visual' && !tab.visualHtml) ensureVisualHtml(tab);
+                        else render();
+                    }
+                }, ic(iconName), h('span', { text: lbl }), tab.subTab === id ? ic('check') : null)
+            )
+        ) : null,
+        h('div', { class: 'br-menu-sec' },
+            page ? h('button', {
+                type: 'button',
+                class: 'br-menu-item',
+                onclick: () => {
+                    state.menuOpen = false;
+                    render();
+                    document.dispatchEvent(new CustomEvent('coden:compose', {
+                        detail: {
+                            text: `Fasse bitte diese Webseite aus dem Coden Browser zusammen (${page.url}):\nTitel: ${page.title}\n\n${(page.excerpt || '').slice(0, 1500)}`,
+                            send: true
+                        }
+                    }));
+                }
+            }, ic('summarize'), h('span', { text: 'Seite im Chat zusammenfassen' })) : null,
+            domain ? h('button', {
+                type: 'button',
+                class: 'br-menu-item',
+                onclick: () => {
+                    state.menuOpen = false;
+                    setDomainAlwaysAllowed(domain, !domainAllowed);
+                    toast(!domainAllowed ? `${domain} dauerhaft für Aktionen erlaubt.` : `Freigabe für ${domain} entfernt.`, { type: 'ok' });
+                    render();
+                }
+            }, ic(domainAllowed ? 'verified_user' : 'shield'), h('span', { text: domainAllowed ? `Freigabe aktiv (${domain})` : `Klick-Freigabe: Automatisch` })) : null,
+            tab.url ? h('a', {
+                class: 'br-menu-item',
+                href: tab.url,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                onclick: () => { state.menuOpen = false; }
+            }, ic('open_in_new'), h('span', { text: 'Im externen Tab öffnen' })) : null,
+            h('button', {
+                type: 'button',
+                class: 'br-menu-item',
+                onclick: () => {
+                    state.menuOpen = false;
+                    addNewTab();
+                }
+            }, ic('add'), h('span', { text: 'Neuer Tab' }))
+        )
+    ) : null;
 
     const addressForm = h('form', {
         class: 'br-nav-bar',
@@ -1067,6 +1171,7 @@ function render() {
             e.preventDefault();
             const raw = urlInput.value.trim();
             if (!raw) return;
+            state.menuOpen = false;
             if (isUrlLike(raw)) {
                 openInBrowser({ url: /^https?:\/\//i.test(raw) ? raw : 'https://' + raw }).catch(() => {});
             } else {
@@ -1119,30 +1224,28 @@ function render() {
             tab.mode = 'start'; tab.url = ''; tab.domain = ''; tab.title = 'Neuer Tab'; tab.error = ''; render();
         }
     }, ic('home')),
-    urlInput,
-    tab.url ? h('button', {
+    omnibox,
+    page ? h('button', {
         type: 'button',
-        class: 'br-nav-btn' + (isBookmarked ? ' starred' : ''),
-        title: isBookmarked ? 'Lesezeichen entfernen' : 'Als Lesezeichen speichern',
-        onclick: () => {
-            if (isBookmarked) {
-                state.bookmarks = state.bookmarks.filter(b => b.url !== tab.url);
-                toast('Lesezeichen entfernt', { type: 'info' });
-            } else {
-                state.bookmarks.push({ title: (tab.title || domain || tab.url).slice(0, 40), url: tab.url });
-                toast('Lesezeichen gespeichert', { type: 'ok' });
-            }
-            saveBookmarks(state.bookmarks);
-            render();
-        }
-    }, ic(isBookmarked ? 'star' : 'star_outline')) : null,
-    tab.url ? h('a', {
         class: 'br-nav-btn',
-        href: tab.url,
-        target: '_blank',
-        rel: 'noopener noreferrer',
-        title: 'Im externen Browser-Tab öffnen'
-    }, ic('open_in_new')) : null
+        title: 'Aktuelle Seite im Chat zusammenfassen',
+        onclick: () => document.dispatchEvent(new CustomEvent('coden:compose', {
+            detail: {
+                text: `Fasse bitte diese Webseite aus dem Coden Browser zusammen (${page.url}):\nTitel: ${page.title}\n\n${(page.excerpt || '').slice(0, 1500)}`,
+                send: true
+            }
+        }))
+    }, ic('summarize')) : null,
+    h('div', { class: 'br-menu-wrap' },
+        h('button', {
+            type: 'button',
+            class: 'br-nav-btn' + (state.menuOpen ? ' active' : ''),
+            title: 'Chrome-Menü & Ansichten',
+            'aria-expanded': String(state.menuOpen),
+            onclick: (e) => { e.stopPropagation(); state.menuOpen = !state.menuOpen; render(); }
+        }, ic('more_vert')),
+        menuPop
+    )
     );
 
     // 3. Lesezeichenleiste
@@ -1182,44 +1285,19 @@ function render() {
         )
     ) : null;
 
-    // 5. Ansichts-Subbar (nur bei geladener Webseite)
-    const toolbar = page ? h('div', { class: 'br-subbar' },
-        h('div', { class: 'br-tabs' },
-            ...[['visual', 'Visuell'], ['direct', 'Direkt'], ['reader', 'Leseansicht'], ['overview', 'Übersicht'], ['interact', 'Links & Formulare'], ['log', 'Protokoll']].map(([id, lbl]) =>
-                h('button', {
-                    type: 'button',
-                    class: tab.subTab === id ? 'active' : '',
-                    onclick: () => {
-                        tab.subTab = id;
-                        if (id === 'visual' && !tab.visualHtml) ensureVisualHtml(tab);
-                        else render();
-                    }
-                }, lbl)
-            )
-        ),
-        h('div', { class: 'br-sub-actions' },
-            domain ? h('button', {
-                type: 'button',
-                class: 'br-perm-chip' + (domainAllowed ? ' on' : ''),
-                title: domainAllowed ? `Klick-Freigabe für ${domain} zurücknehmen` : `Aktionen auf ${domain} immer erlauben`,
-                onclick: () => {
-                    setDomainAlwaysAllowed(domain, !domainAllowed);
-                    toast(!domainAllowed ? `${domain} dauerhaft für Aktionen erlaubt.` : `Freigabe für ${domain} entfernt.`, { type: 'ok' });
-                    render();
-                }
-            }, ic(domainAllowed ? 'verified_user' : 'shield'), h('span', { text: domainAllowed ? 'Immer erlaubt' : 'Lesen auto' })) : null,
-            h('button', {
-                type: 'button',
-                class: 'cd-btn sm',
-                title: 'Aktuelle Seite im Chat zusammenfassen',
-                onclick: () => document.dispatchEvent(new CustomEvent('coden:compose', {
-                    detail: {
-                        text: `Fasse bitte diese Webseite aus dem Coden Browser zusammen (${page.url}):\nTitel: ${page.title}\n\n${(page.excerpt || '').slice(0, 1500)}`,
-                        send: true
-                    }
-                }))
-            }, ic('summarize'), ' Zusammenfassen')
-        )
+    // 5. Schlanke Rückkehr-Leiste nur wenn ein Nebenmodus (Leseansicht/Übersicht/Links/Protokoll) aktiv ist
+    const isAltMode = page && tab.subTab !== 'visual' && tab.subTab !== 'direct';
+    const toolbar = isAltMode ? h('div', { class: 'br-alt-bar' },
+        h('span', { class: 'br-alt-label', text: `Ansicht: ${viewModes.find(m => m[0] === tab.subTab)?.[2] || tab.subTab}` }),
+        h('button', {
+            type: 'button',
+            class: 'cd-primary sm',
+            onclick: () => {
+                tab.subTab = 'visual';
+                if (!tab.visualHtml) ensureVisualHtml(tab);
+                else render();
+            }
+        }, ic('visibility'), ' Zurück zur Chrome-Ansicht')
     ) : null;
 
     // 6. Hauptbereich
@@ -1230,7 +1308,10 @@ function render() {
         body.append(h('div', { class: 'br-error' },
             ic('error'),
             h('p', { text: tab.error }),
-            tab.url ? h('a', { class: 'cd-btn sm', href: tab.url, target: '_blank', rel: 'noopener noreferrer' }, ic('open_in_new'), ' Extern öffnen') : null
+            h('div', { class: 'br-live-actions' },
+                tab.url ? h('button', { type: 'button', class: 'cd-primary sm', onclick: () => openInBrowser({ url: tab.url }).catch(() => {}) }, ic('refresh'), ' Erneut versuchen') : null,
+                tab.url ? h('a', { class: 'cd-btn sm', href: tab.url, target: '_blank', rel: 'noopener noreferrer' }, ic('open_in_new'), ' Extern öffnen') : null
+            )
         ));
     } else if (tab.mode === 'start') {
         body.append(renderStartPage(tab));
