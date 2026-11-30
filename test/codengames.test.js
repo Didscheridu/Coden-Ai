@@ -153,7 +153,11 @@ function createMockSupabase() {
   const layoutJs = fs.readFileSync(path.join(root, 'js/layout.js'), 'utf8');
   chk('index.html hat CodenGames Sidebar-Tab, CSS & Core-Script', idxHtml.includes('id="open-games-btn"') && idxHtml.includes('css/codengames.css') && idxHtml.includes('shared/games-core.js'), true);
   chk('layout.js registriert games-Route & Pop-up', layoutJs.includes("Router.register('games', GamesView)") && layoutJs.includes('mountGamesWelcomePopup()'), true);
-  chk('CSS blendet Sidebar in CodenGames komplett aus', cgCss.includes('body[data-view="games"] #main-sidebar') && cgCss.includes('.cg-welcome-popup'), true);
+  chk('CSS blendet Sidebar aus & füllt 100% Bildschirm auf jeder Größe', cgCss.includes('body[data-view="games"] #main-sidebar') && cgCss.includes('max-width: none !important') && cgCss.includes('width: 100vw !important') && cgCss.includes('.cg-welcome-popup'), true);
+  const bridgeJs = fs.readFileSync(path.join(root, 'games/coden-bridge.js'), 'utf8');
+  chk('Bridge hat iPad-Optimierung, Anti-Lag WebGL-Scaler & Bluetooth/LAN-WebRTC Kaskade',
+    bridgeJs.includes('IS_IPAD') && bridgeJs.includes('wrapWebGLRenderer') && bridgeJs.includes('navigator.bluetooth') && bridgeJs.includes('RTCPeerConnection') && bridgeJs.includes('BroadcastChannel'),
+    true);
 
   // ---------- 4. Backend-API (Firebase-Ausweichmodus im Memory-Test) ----------
   const T = {

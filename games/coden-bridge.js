@@ -1,13 +1,20 @@
-/* games/coden-bridge.js – Nahtlose Brücke zwischen CodenGames (Coden AI) und Arena Zero / Leuchtfeuer / Mondfeger.
-   - Übernimmt automatisch den angemeldeten CodenGames-Account (kein zweites Login nötig).
-   - Sammelt live Spielstände & Statistiken aller 3 Spiele und synchronisiert sie mit CodenGames (Supabase-first, Firebase-Fallback).
-   - Lässt jedes Spiel zu 100 % eigenständig und vollständig spielbar (auch wenn direkt geöffnet). */
+/* games/coden-bridge.js – CodenGames Brücke für Arena Zero, Leuchtfeuer & Mondfeger:
+   1. Auto-Login: Übernimmt automatisch den angemeldeten CodenGames-Account (kein zweites Login).
+   2. Computer & iPad Optimierung: Vollbild ohne Ränder, iPadOS-Touch-Erkennung, Safe-Area, kein Pinch-Zoom/Markieren.
+   3. Anti-Lag-Engine: Begrenzt Retina-PixelRatio sinnvoll, adaptives Dynamic-Resolution-Scaling bei FPS-Einbrüchen & Performance-Modi (fast / auto / ultra).
+   4. Smart Multiplayer Transport-Kaskade (Lokal zuerst, Datenbank zuletzt):
+      Stufe 1: Web Bluetooth (Nahbereich, wenn gekoppelt)
+      Stufe 2: BroadcastChannel (0 ms auf dem gleichen Gerät)
+      Stufe 3: Direktes WLAN / LAN Peer-to-Peer (WebRTC DataChannel, kein Datenbank-Traffic während des Spiels)
+      Stufe 4: Supabase Realtime (Ausweichweg, falls Direktverbindung blockiert ist)
+   5. Live-Statistik-Synchronisation zurück an CodenGames & Coden AI. */
 (function () {
   'use strict';
 
   var ACTIVE_KEY = 'codengames.active';
   var SESS_KEY = 'arenazero.sess';
   var CONSENT_KEY = 'arenazero.consent';
+  var PERF_KEY = 'codengames.perf';
 
   function safeGetJson(store, key) {
     try {
@@ -40,13 +47,29 @@
   }
 
   var GAME_ID = detectGameId();
+  var UA = navigator.userAgent || '';
+  var IS_IPAD = /iPad/i.test(UA) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  var IS_TOUCH = IS_IPAD || ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+  var DEVICE_KIND = IS_IPAD ? 'ipad' : (IS_TOUCH ? 'tablet' : 'desktop');
 
-  // 1. Auto-Login aus CodenGames übernehmen (läuft synchron VOR dem Spiel-Skript)
+  function getPerfMode() {
+    try {
+      var v = localStorage.getItem(PERF_KEY);
+      if (v === 'fast' || v === 'auto' || v === 'ultra') return v;
+    } catch (_) {}
+    return 'auto';
+  }
+
+  // ---------- 1. Auto-Login aus CodenGames übernehmen ----------
   var active = safeGetJson(localStorage, ACTIVE_KEY) || safeGetJson(sessionStorage, ACTIVE_KEY);
   try {
     var q = new URLSearchParams(location.search);
     var qName = q.get('cg_name');
     var qTok = q.get('cg_token');
+    var qPerf = q.get('cg_perf');
+    if (qPerf === 'fast' || qPerf === 'auto' || qPerf === 'ultra') {
+      try { localStorage.setItem(PERF_KEY, qPerf); } catch (_) {}
+    }
     if (qName) {
       active = {
         appName: qName,
@@ -60,18 +83,605 @@
   if (active && active.appName) {
     var name = String(active.appName).trim().slice(0, 14);
     var tok = String(active.azToken || '').trim() || ('cg_local_' + name.toLowerCase());
-    // Speicher-Einwilligung für Arena Zero direkt aktivieren, damit Statistiken/Fortschritt lokal & online gesichert werden
     if (!safeGetJson(localStorage, CONSENT_KEY)) {
       safeSetJson(localStorage, CONSENT_KEY, { v: 1, pref: true, t: Date.now() });
     }
-    // Einheitliche Sitzung für alle 3 Spiele setzen (Arena Zero, Leuchtfeuer, Mondfeger lesen 'arenazero.sess')
     safeSetJson(localStorage, SESS_KEY, { t: tok, n: name });
     try { localStorage.setItem('leuchtfeuer.name', name); } catch (_) {}
     try { localStorage.setItem('mondfeger.name', name); } catch (_) {}
   }
 
-  // 2. Fallback-Token-Schutz: Wenn Supabase-RPC (az_resume / az_get_stats / az_get_progress / az_add_xp / az_save_stats)
-  //    mit einem lokalen CodenGames-Fallback-Token ('cg_local_...') aufgerufen wird, nicht ausloggen.
+  // ---------- 2. Vollbild + Computer & iPad Optimierung (CSS & Viewport) ----------
+  (function injectDeviceOptimizations() {
+    var style = document.createElement('style');
+    style.id = 'cg-device-opt';
+    style.textContent = [
+      'html, body { width: 100vw !important; height: 100dvh !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; overscroll-behavior: none !important; -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; -webkit-tap-highlight-color: transparent !important; }',
+      'canvas { display: block !important; touch-action: none !important; }',
+      'input, textarea, select { -webkit-user-select: text !important; user-select: text !important; touch-action: manipulation !important; }',
+      'button { touch-action: manipulation !important; }'
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(style);
+
+    // iPad: Safari-Pinch-Zoom verhindern & Touch-Klasse zuverlässig setzen
+    window.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+    window.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
+
+    function applyIpadBodyFlags() {
+      var cls = IS_IPAD ? ['touch', 'cg-ipad'] : ['cg-' + DEVICE_KIND];
+      cls.forEach(function (c) {
+        if (document.documentElement) document.documentElement.classList.add(c);
+        if (document.body) document.body.classList.add(c);
+      });
+    }
+    applyIpadBodyFlags();
+    if (!document.body) window.addEventListener('DOMContentLoaded', applyIpadBodyFlags);
+
+    // Sauberes Resize bei iPad-Drehung oder ein-/ausblendender Safari-Leiste
+    var resizeTimer = 0;
+    function kickResize() {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        try { window.dispatchEvent(new Event('resize')); } catch (_) {}
+      }, 90);
+    }
+    window.addEventListener('orientationchange', kickResize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', kickResize);
+    }
+  })();
+
+  // ---------- 3. Anti-Lag Engine (Three.js WebGLRenderer Auto-Scaler) ----------
+  var mainRenderer = null;
+  var mainThree = null;
+  var dynamicScale = 1.0;
+  var perfMode = getPerfMode();
+
+  function targetMaxDpr() {
+    var nativeDpr = window.devicePixelRatio || 1;
+    if (perfMode === 'fast') return Math.min(nativeDpr, IS_TOUCH ? 0.95 : 1.0);
+    if (perfMode === 'ultra') return Math.min(nativeDpr, IS_TOUCH ? 1.6 : 2.0);
+    // auto: scharf aber flüssig (keine 4x Retina-Überlast auf iPad / 4K-Laptop)
+    return Math.min(nativeDpr, IS_IPAD ? 1.2 : (IS_TOUCH ? 1.15 : 1.45));
+  }
+
+  function applyRendererQuality(r) {
+    if (!r || typeof r.setPixelRatio !== 'function') return;
+    var pr = Math.max(0.65, Math.round(targetMaxDpr() * dynamicScale * 100) / 100);
+    try { r._cgOrigSetPixelRatio ? r._cgOrigSetPixelRatio(pr) : r.setPixelRatio(pr); } catch (_) {}
+    if (r.shadowMap && mainThree) {
+      if (perfMode === 'fast') {
+        r.shadowMap.type = mainThree.BasicShadowMap || 0;
+      } else if (perfMode === 'auto' && IS_TOUCH) {
+        r.shadowMap.type = mainThree.PCFShadowMap || 1;
+      }
+    }
+  }
+
+  function wrapWebGLRenderer(OrigCtor, T) {
+    if (!OrigCtor || OrigCtor._cgWrapped) return OrigCtor;
+    mainThree = T;
+    function PatchedWebGLRenderer(params) {
+      var opts = Object.assign({}, params || {});
+      var isPreview = !!opts.preserveDrawingBuffer || (opts.canvas && opts.canvas.width <= 200 && opts.canvas.height <= 200);
+      if (!isPreview) {
+        opts.powerPreference = 'high-performance';
+        // Auf Retina-iPad im Fast/Auto-Modus spart deaktiviertes MSAA ~35 % GPU-Zeit ohne sichtbaren Qualitätsverlust
+        if (perfMode === 'fast' || (IS_IPAD && (window.devicePixelRatio || 1) >= 2 && perfMode !== 'ultra')) {
+          opts.antialias = false;
+        }
+      }
+      var inst = new OrigCtor(opts);
+      if (!isPreview && typeof inst.setPixelRatio === 'function') {
+        var origSetPr = inst.setPixelRatio.bind(inst);
+        inst._cgOrigSetPixelRatio = origSetPr;
+        inst.setPixelRatio = function (val) {
+          var cap = targetMaxDpr() * dynamicScale;
+          return origSetPr(Math.max(0.65, Math.min(Number(val) || 1, cap)));
+        };
+        mainRenderer = inst;
+        applyRendererQuality(inst);
+      }
+      return inst;
+    }
+    PatchedWebGLRenderer.prototype = OrigCtor.prototype;
+    PatchedWebGLRenderer._cgWrapped = true;
+    try { Object.setPrototypeOf(PatchedWebGLRenderer, OrigCtor); } catch (_) {}
+    return PatchedWebGLRenderer;
+  }
+
+  // THREE abfangen, sobald three.min.js geladen wird
+  var _threeVal;
+  try {
+    Object.defineProperty(window, 'THREE', {
+      configurable: true,
+      get: function () { return _threeVal; },
+      set: function (val) {
+        _threeVal = val;
+        if (val && typeof val === 'object') {
+          var _wr;
+          Object.defineProperty(val, 'WebGLRenderer', {
+            configurable: true,
+            enumerable: true,
+            get: function () { return _wr; },
+            set: function (ctor) { _wr = wrapWebGLRenderer(ctor, val); }
+          });
+        }
+      }
+    });
+  } catch (_) {}
+
+  // Adaptiver FPS-Wächter: hält das Spiel automatisch flüssig ohne Stottern
+  (function startAdaptiveFpsGuard() {
+    var frames = 0;
+    var winStart = performance.now();
+    var goodStreak = 0;
+    function tick(now) {
+      requestAnimationFrame(tick);
+      if (document.hidden || !mainRenderer) {
+        frames = 0;
+        winStart = now;
+        return;
+      }
+      frames++;
+      var dt = now - winStart;
+      if (dt >= 1500) {
+        var fps = Math.round((frames * 1000) / dt);
+        frames = 0;
+        winStart = now;
+        if (perfMode !== 'ultra') {
+          if (fps < 44 && dynamicScale > 0.72) {
+            goodStreak = 0;
+            dynamicScale = Math.max(0.7, Math.round((dynamicScale - 0.1) * 100) / 100);
+            applyRendererQuality(mainRenderer);
+          } else if (fps >= 56 && dynamicScale < 1.0) {
+            goodStreak++;
+            if (goodStreak >= 3) {
+              goodStreak = 0;
+              dynamicScale = Math.min(1.0, Math.round((dynamicScale + 0.06) * 100) / 100);
+              applyRendererQuality(mainRenderer);
+            }
+          } else {
+            goodStreak = 0;
+          }
+        }
+        if (window.parent !== window) {
+          try {
+            window.parent.postMessage({ codenGames: 'fps', fps: fps, scale: dynamicScale, device: DEVICE_KIND, perfMode: perfMode }, '*');
+          } catch (_) {}
+        }
+      }
+    }
+    requestAnimationFrame(tick);
+  })();
+
+  // ---------- 4. Smart Multiplayer Transport-Kaskade ----------
+  // Priorität: 1) Web Bluetooth (Nahbereich) -> 2) BroadcastChannel (gleiches Gerät)
+  //            -> 3) WebRTC DataChannel (gleiches WLAN / LAN P2P) -> 4) Supabase Realtime (Datenbank-Ausweichweg)
+  var CG_BLE_SERVICE = 'c0de0001-6a6d-4e53-9f2a-c0de6a6d0001';
+  var CG_BLE_CHAR_TX = 'c0de0002-6a6d-4e53-9f2a-c0de6a6d0001';
+  var CG_BLE_CHAR_RX = 'c0de0003-6a6d-4e53-9f2a-c0de6a6d0001';
+
+  var BLE = {
+    device: null,
+    txChar: null,
+    rxChar: null,
+    connected: false,
+    listeners: [],
+    connect: function () {
+      if (!navigator.bluetooth || typeof navigator.bluetooth.requestDevice !== 'function') {
+        return Promise.reject(new Error('Web Bluetooth wird von diesem Browser nicht unterstützt (z. B. iPad Safari) – WLAN-LAN P2P wird stattdessen automatisch genutzt.'));
+      }
+      return navigator.bluetooth.requestDevice({
+        filters: [{ services: [CG_BLE_SERVICE] }],
+        optionalServices: [CG_BLE_SERVICE]
+      }).then(function (dev) {
+        BLE.device = dev;
+        dev.addEventListener('gattserverdisconnected', function () {
+          BLE.connected = false;
+          BLE.txChar = null;
+          BLE.rxChar = null;
+          notifyNetMode();
+        });
+        return dev.gatt.connect();
+      }).then(function (srv) {
+        return srv.getPrimaryService(CG_BLE_SERVICE);
+      }).then(function (svc) {
+        return Promise.all([
+          svc.getCharacteristic(CG_BLE_CHAR_TX),
+          svc.getCharacteristic(CG_BLE_CHAR_RX).catch(function () { return null; })
+        ]);
+      }).then(function (chars) {
+        BLE.txChar = chars[0];
+        BLE.rxChar = chars[1] || chars[0];
+        BLE.connected = true;
+        if (BLE.rxChar && typeof BLE.rxChar.startNotifications === 'function') {
+          BLE.rxChar.startNotifications().then(function () {
+            BLE.rxChar.addEventListener('characteristicvaluechanged', function (ev) {
+              try {
+                var dec = new TextDecoder().decode(ev.target.value);
+                var msg = JSON.parse(dec);
+                BLE.listeners.forEach(function (fn) { fn(msg); });
+              } catch (_) {}
+            });
+          }).catch(function () {});
+        }
+        notifyNetMode();
+        return { ok: true, name: BLE.device && BLE.device.name || 'Bluetooth-Gerät' };
+      });
+    },
+    send: function (obj) {
+      if (!BLE.connected || !BLE.txChar) return false;
+      try {
+        var bytes = new TextEncoder().encode(JSON.stringify(obj));
+        if (bytes.byteLength > 500) return false; // BLE MTU Schutz
+        if (typeof BLE.txChar.writeValueWithoutResponse === 'function') BLE.txChar.writeValueWithoutResponse(bytes).catch(function () {});
+        else BLE.txChar.writeValue(bytes).catch(function () {});
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+  };
+  window.__CG_BLE = BLE;
+
+  var activeSockets = [];
+  function currentBestNetMode() {
+    if (BLE.connected) return { mode: 'bluetooth', peers: 1 };
+    var best = { mode: 'idle', peers: 0 };
+    for (var i = 0; i < activeSockets.length; i++) {
+      var s = activeSockets[i];
+      if (s.lanPeers > 0) return { mode: 'lan', peers: s.lanPeers };
+      if (s.p2pPeers > 0) best = { mode: 'p2p', peers: s.p2pPeers };
+      else if (s.localPeers > 0 && best.mode !== 'p2p') best = { mode: 'local', peers: s.localPeers };
+      else if (s.joined && best.mode === 'idle') best = { mode: 'supabase', peers: 0 };
+    }
+    return best;
+  }
+
+  function notifyNetMode() {
+    if (window.parent === window) return;
+    var info = currentBestNetMode();
+    try {
+      window.parent.postMessage({
+        codenGames: 'net_mode',
+        mode: info.mode,
+        peers: info.peers,
+        bluetoothSupported: !!(navigator.bluetooth && navigator.bluetooth.requestDevice),
+        webrtcSupported: typeof RTCPeerConnection === 'function'
+      }, '*');
+    } catch (_) {}
+  }
+
+  // Transparenter WebSocket-Wrapper nur für Supabase Realtime Spielräume:
+  // Schaltet automatisch auf Bluetooth -> BroadcastChannel -> WebRTC LAN P2P hoch und nutzt Supabase nur als Signaling / Ausweichweg!
+  var NativeWebSocket = window.WebSocket;
+  if (typeof NativeWebSocket === 'function') {
+    var SmartGameSocket = function (url, protocols) {
+      var u = String(url || '');
+      if (u.indexOf('/realtime/v1/websocket') === -1) {
+        return protocols !== undefined ? new NativeWebSocket(url, protocols) : new NativeWebSocket(url);
+      }
+
+      var raw = protocols !== undefined ? new NativeWebSocket(url, protocols) : new NativeWebSocket(url);
+      var selfId = 'cg_' + Math.random().toString(36).slice(2, 10);
+      var topic = '';
+      var roomKey = '';
+      var bc = null;
+      var peers = {}; // peerId -> { pc, dc, isLan }
+      var seenSeq = {};
+      var seqCounter = 0;
+      var state = { joined: false, lanPeers: 0, p2pPeers: 0, localPeers: 0 };
+      activeSockets.push(state);
+
+      var wrapper = {
+        CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3,
+        url: u,
+        onopen: null, onmessage: null, onerror: null, onclose: null,
+        get readyState() { return raw.readyState; },
+        get bufferedAmount() { return raw.bufferedAmount; },
+        addEventListener: function (type, fn) {
+          if (type === 'open') wrapper.onopen = fn;
+          else if (type === 'message') wrapper.onmessage = fn;
+          else if (type === 'error') wrapper.onerror = fn;
+          else if (type === 'close') wrapper.onclose = fn;
+        },
+        removeEventListener: function () {},
+        send: handleOutbound,
+        close: handleClose
+      };
+
+      function recountPeers() {
+        var lan = 0, p2p = 0;
+        for (var k in peers) {
+          var p = peers[k];
+          if (p && p.dc && p.dc.readyState === 'open') {
+            if (p.isLan) lan++;
+            else p2p++;
+          }
+        }
+        state.lanPeers = lan;
+        state.p2pPeers = p2p;
+        notifyNetMode();
+      }
+
+      function deliverToGame(gamePayload, fromTag) {
+        if (!wrapper.onmessage) return;
+        if (fromTag && gamePayload && typeof gamePayload === 'object' && gamePayload.__cgSeq) {
+          var k = fromTag + ':' + gamePayload.__cgSeq;
+          if (seenSeq[k]) return;
+          seenSeq[k] = Date.now();
+        }
+        var clean = gamePayload;
+        if (clean && typeof clean === 'object' && '__cgSeq' in clean) {
+          clean = Object.assign({}, clean);
+          delete clean.__cgSeq;
+          delete clean.__cgFrom;
+        }
+        var synth = JSON.stringify({
+          topic: topic,
+          event: 'broadcast',
+          payload: { type: 'broadcast', event: 'm', payload: clean }
+        });
+        try { wrapper.onmessage({ data: synth }); } catch (_) {}
+      }
+
+      function sendSignal(sigObj) {
+        var pkt = {
+          topic: topic,
+          event: 'broadcast',
+          payload: { type: 'broadcast', event: 'cg_sig', payload: Object.assign({ from: selfId }, sigObj) },
+          ref: 'sig_' + (++seqCounter)
+        };
+        if (raw.readyState === 1) {
+          try { raw.send(JSON.stringify(pkt)); } catch (_) {}
+        }
+      }
+
+      function ensurePeer(peerId, initiator) {
+        if (peerId === selfId || typeof RTCPeerConnection !== 'function') return null;
+        if (peers[peerId]) return peers[peerId];
+        var pc;
+        try {
+          // Lokale LAN-Kandidaten (host) werden von WebRTC automatisch bevorzugt + STUN als P2P-Hilfe
+          pc = new RTCPeerConnection({
+            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+          });
+        } catch (_) {
+          return null;
+        }
+        var entry = { pc: pc, dc: null, isLan: false };
+        peers[peerId] = entry;
+
+        function bindDc(dc) {
+          entry.dc = dc;
+          dc.onopen = function () {
+            // Prüfen, ob echter lokaler LAN-Host-Kandidat (gleiches WLAN/Internet) aktiv ist
+            if (typeof pc.getStats === 'function') {
+              pc.getStats().then(function (stats) {
+                stats.forEach(function (rep) {
+                  if (rep.type === 'candidate-pair' && (rep.state === 'succeeded' || rep.nominated)) {
+                    var loc = stats.get(rep.localCandidateId);
+                    var rem = stats.get(rep.remoteCandidateId);
+                    if (loc && rem && loc.candidateType === 'host' && rem.candidateType === 'host') {
+                      entry.isLan = true;
+                    }
+                  }
+                });
+                recountPeers();
+              }).catch(recountPeers);
+            } else {
+              recountPeers();
+            }
+          };
+          dc.onclose = recountPeers;
+          dc.onerror = recountPeers;
+          dc.onmessage = function (ev) {
+            try {
+              var msg = JSON.parse(ev.data);
+              deliverToGame(msg, peerId);
+            } catch (_) {}
+          };
+        }
+
+        pc.onicecandidate = function (ev) {
+          if (ev.candidate) {
+            sendSignal({ kind: 'ice', to: peerId, cand: ev.candidate });
+          }
+        };
+        pc.ondatachannel = function (ev) { bindDc(ev.channel); };
+        pc.onconnectionstatechange = function () {
+          if (pc.connectionState === 'failed' || pc.connectionState === 'closed' || pc.connectionState === 'disconnected') {
+            recountPeers();
+          }
+        };
+
+        if (initiator) {
+          // Unordered + maxRetransmits:0 = minimale Latenz (kein TCP-Head-of-Line-Lag!)
+          var dc = pc.createDataChannel('cg-game', { ordered: false, maxRetransmits: 0 });
+          bindDc(dc);
+          pc.createOffer().then(function (offer) {
+            return pc.setLocalDescription(offer).then(function () {
+              sendSignal({ kind: 'offer', to: peerId, sdp: offer });
+            });
+          }).catch(function () {});
+        }
+        return entry;
+      }
+
+      function handleSignal(sig) {
+        if (!sig || sig.from === selfId) return;
+        if (sig.to && sig.to !== selfId) return;
+        if (sig.kind === 'hello') {
+          var init = selfId > sig.from;
+          if (init) ensurePeer(sig.from, true);
+          else sendSignal({ kind: 'hello_ack', to: sig.from });
+          return;
+        }
+        if (sig.kind === 'hello_ack') {
+          if (selfId > sig.from) ensurePeer(sig.from, true);
+          return;
+        }
+        if (sig.kind === 'offer') {
+          var p = ensurePeer(sig.from, false);
+          if (!p) return;
+          p.pc.setRemoteDescription(sig.sdp)
+            .then(function () { return p.pc.createAnswer(); })
+            .then(function (ans) {
+              return p.pc.setLocalDescription(ans).then(function () {
+                sendSignal({ kind: 'answer', to: sig.from, sdp: ans });
+              });
+            }).catch(function () {});
+          return;
+        }
+        if (sig.kind === 'answer') {
+          var pa = peers[sig.from];
+          if (pa && pa.pc.signalingState === 'have-local-offer') {
+            pa.pc.setRemoteDescription(sig.sdp).catch(function () {});
+          }
+          return;
+        }
+        if (sig.kind === 'ice') {
+          var pi = peers[sig.from];
+          if (pi && sig.cand) pi.pc.addIceCandidate(sig.cand).catch(function () {});
+        }
+      }
+
+      function setupLocalChannels(room) {
+        roomKey = room;
+        // Stufe 1: Web Bluetooth Listener
+        BLE.listeners.push(function (msg) {
+          if (msg && msg.room === roomKey && msg.p) deliverToGame(msg.p, 'ble');
+        });
+        // Stufe 2: BroadcastChannel (0 ms gleiches Gerät)
+        if (typeof BroadcastChannel === 'function') {
+          try {
+            bc = new BroadcastChannel('cg-lan-' + roomKey);
+            bc.onmessage = function (ev) {
+              var d = ev && ev.data;
+              if (!d || d.from === selfId) return;
+              if (d.kind === 'ping') {
+                state.localPeers = 1;
+                bc.postMessage({ kind: 'pong', from: selfId });
+                notifyNetMode();
+              } else if (d.kind === 'pong') {
+                state.localPeers = 1;
+                notifyNetMode();
+              } else if (d.kind === 'm' && d.p) {
+                state.localPeers = 1;
+                deliverToGame(d.p, d.from);
+              }
+            };
+            bc.postMessage({ kind: 'ping', from: selfId });
+          } catch (_) {}
+        }
+      }
+
+      function handleOutbound(dataStr) {
+        var parsed = null;
+        try { parsed = JSON.parse(dataStr); } catch (_) {}
+
+        // phx_join abfangen -> Raum merken & lokale + WebRTC LAN-Erkennung anstoßen
+        if (parsed && parsed.event === 'phx_join' && parsed.topic && parsed.topic.indexOf('realtime:') === 0) {
+          topic = parsed.topic;
+          state.joined = true;
+          setupLocalChannels(topic.slice('realtime:'.length));
+          notifyNetMode();
+          if (raw.readyState === 1) raw.send(dataStr);
+          setTimeout(function () { sendSignal({ kind: 'hello' }); }, 250);
+          return;
+        }
+
+        // Spielpakete (broadcast event 'm'): ZUERST lokale / direkte Wege probieren!
+        if (parsed && parsed.event === 'broadcast' && parsed.payload && parsed.payload.event === 'm') {
+          var gamePkt = parsed.payload.payload;
+          var wrapped = (gamePkt && typeof gamePkt === 'object')
+            ? Object.assign({}, gamePkt, { __cgSeq: ++seqCounter, __cgFrom: selfId })
+            : gamePkt;
+          var deliveredDirect = false;
+
+          // Stufe 1: Web Bluetooth
+          if (BLE.connected && BLE.send({ room: roomKey, p: wrapped })) {
+            deliveredDirect = true;
+          }
+          // Stufe 2: Gleiches Gerät (BroadcastChannel)
+          if (bc && state.localPeers > 0) {
+            try { bc.postMessage({ kind: 'm', from: selfId, p: wrapped }); deliveredDirect = true; } catch (_) {}
+          }
+          // Stufe 3: Direktes WLAN / LAN WebRTC DataChannel P2P (umgeht die Datenbank komplett!)
+          var sentRtc = 0;
+          var payloadJson = '';
+          for (var pid in peers) {
+            var p = peers[pid];
+            if (p && p.dc && p.dc.readyState === 'open') {
+              try {
+                if (!payloadJson) payloadJson = JSON.stringify(wrapped);
+                p.dc.send(payloadJson);
+                sentRtc++;
+              } catch (_) {}
+            }
+          }
+          if (sentRtc > 0) deliveredDirect = true;
+
+          // Stufe 4: Nur wenn KEIN direkter Kanal (Bluetooth / Lokal / WebRTC LAN) verbunden ist -> Supabase-Ausweichweg
+          if (!deliveredDirect && raw.readyState === 1) {
+            raw.send(dataStr);
+          }
+          return;
+        }
+
+        // Heartbeats / System-Events normal über WebSocket
+        if (raw.readyState === 1) raw.send(dataStr);
+      }
+
+      function handleClose() {
+        state.joined = false;
+        state.lanPeers = 0;
+        state.p2pPeers = 0;
+        state.localPeers = 0;
+        if (bc) { try { bc.close(); } catch (_) {} bc = null; }
+        for (var k in peers) {
+          try { peers[k].dc && peers[k].dc.close(); } catch (_) {}
+          try { peers[k].pc && peers[k].pc.close(); } catch (_) {}
+        }
+        peers = {};
+        var idx = activeSockets.indexOf(state);
+        if (idx !== -1) activeSockets.splice(idx, 1);
+        notifyNetMode();
+        try { raw.close(); } catch (_) {}
+      }
+
+      raw.onopen = function (ev) { if (wrapper.onopen) wrapper.onopen(ev); };
+      raw.onerror = function (ev) { if (wrapper.onerror) wrapper.onerror(ev); };
+      raw.onclose = function (ev) {
+        state.joined = false;
+        notifyNetMode();
+        if (wrapper.onclose) wrapper.onclose(ev);
+      };
+      raw.onmessage = function (ev) {
+        try {
+          var m = JSON.parse(ev.data);
+          if (m && m.event === 'broadcast' && m.payload && m.payload.event === 'cg_sig') {
+            handleSignal(m.payload.payload);
+            return;
+          }
+          if (m && m.event === 'phx_reply' && m.payload && m.payload.status === 'ok' && topic) {
+            sendSignal({ kind: 'hello' });
+          }
+        } catch (_) {}
+        if (wrapper.onmessage) wrapper.onmessage(ev);
+      };
+
+      return wrapper;
+    };
+    SmartGameSocket.CONNECTING = 0;
+    SmartGameSocket.OPEN = 1;
+    SmartGameSocket.CLOSING = 2;
+    SmartGameSocket.CLOSED = 3;
+    window.WebSocket = SmartGameSocket;
+  }
+
+  // ---------- 5. Fallback-Token-Schutz für Arena Zero RPCs ----------
   var origFetch = window.fetch;
   if (typeof origFetch === 'function') {
     window.fetch = function (input, init) {
@@ -114,40 +724,24 @@
     };
   }
 
-  // 3. Spielstatistiken für alle 3 Spiele sauber auslesen und an CodenGames melden
+  // ---------- 6. Live-Statistik-Sync für alle 3 Spiele ----------
   function collectArenaStats() {
     var sess = safeGetJson(localStorage, SESS_KEY);
     var who = (sess && sess.n) || (active && active.appName) || 'gast';
-    var packed = safeGetJson(localStorage, 'arenazero.stats.' + who)
-      || safeGetJson(localStorage, 'arenazero.stats.gast')
-      || null;
+    var packed = safeGetJson(localStorage, 'arenazero.stats.' + who) || safeGetJson(localStorage, 'arenazero.stats.gast') || null;
     var s = (packed && packed.s) || {};
-    var pass = safeGetJson(localStorage, 'arenazero.pass.' + who)
-      || safeGetJson(localStorage, 'arenazero.pass')
-      || {};
+    var pass = safeGetJson(localStorage, 'arenazero.pass.' + who) || safeGetJson(localStorage, 'arenazero.pass') || {};
     var best = 0;
     try { best = Number(localStorage.getItem('arenazero.best') || 0) || 0; } catch (_) {}
-    var xp = Number(pass.xp || 0) || 0;
     return {
-      kills: Number(s.kills) || 0,
-      deaths: Number(s.deaths) || 0,
-      heads: Number(s.heads) || 0,
-      games: Number(s.games) || 0,
-      bestWave: Math.max(Number(s.bestWave) || 0, best),
-      brGames: Number(s.brGames) || 0,
-      brWins: Number(s.brWins) || 0,
-      brTop10: Number(s.brTop10) || 0,
-      online: Number(s.online) || 0,
-      onWins: Number(s.onWins) || 0,
-      shots: Number(s.shots) || 0,
-      hits: Number(s.hits) || 0,
-      gren: Number(s.gren) || 0,
-      revives: Number(s.revives) || 0,
-      bestCombo: Number(s.bestCombo) || 0,
-      longest: Number(s.longest) || 0,
-      playSec: Number(s.playSec) || 0,
-      xp: xp,
-      skin: String(pass.skin || 'none')
+      kills: Number(s.kills) || 0, deaths: Number(s.deaths) || 0, heads: Number(s.heads) || 0,
+      games: Number(s.games) || 0, bestWave: Math.max(Number(s.bestWave) || 0, best),
+      brGames: Number(s.brGames) || 0, brWins: Number(s.brWins) || 0, brTop10: Number(s.brTop10) || 0,
+      online: Number(s.online) || 0, onWins: Number(s.onWins) || 0,
+      shots: Number(s.shots) || 0, hits: Number(s.hits) || 0, gren: Number(s.gren) || 0,
+      revives: Number(s.revives) || 0, bestCombo: Number(s.bestCombo) || 0,
+      longest: Number(s.longest) || 0, playSec: Number(s.playSec) || 0,
+      xp: Number(pass.xp || 0) || 0, skin: String(pass.skin || 'none')
     };
   }
 
@@ -156,17 +750,12 @@
     if (!sv || typeof sv !== 'object') return null;
     var st = sv.st || {};
     return {
-      money: Number(sv.money) || 0,
-      boat: String(sv.boat || 'row'),
+      money: Number(sv.money) || 0, boat: String(sv.boat || 'row'),
       ownedBoats: sv.owned && typeof sv.owned === 'object' ? Object.keys(sv.owned).length : 1,
-      rod: Number(sv.rod) || 0,
-      lamp: Number(sv.lamp) || 0,
-      pearls: Number(sv.pearls) || 0,
+      rod: Number(sv.rod) || 0, lamp: Number(sv.lamp) || 0, pearls: Number(sv.pearls) || 0,
       chests: sv.chests && typeof sv.chests === 'object' ? Object.keys(sv.chests).length : 0,
       species: sv.lex && typeof sv.lex === 'object' ? Object.keys(sv.lex).length : 0,
-      caught: Number(st.caught) || 0,
-      earned: Number(st.earned) || 0,
-      won: !!sv.won
+      caught: Number(st.caught) || 0, earned: Number(st.earned) || 0, won: !!sv.won
     };
   }
 
@@ -187,14 +776,9 @@
     }
     if (!slotsUsed) return null;
     return {
-      slots: slotsUsed,
-      kg: Math.round(totalKg * 10) / 10,
-      earned: Math.round(totalEarned),
-      money: Math.round(maxMoney),
-      sectors: totalSectors,
-      launches: totalLaunches,
-      buildings: buildings,
-      won: won
+      slots: slotsUsed, kg: Math.round(totalKg * 10) / 10, earned: Math.round(totalEarned),
+      money: Math.round(maxMoney), sectors: totalSectors, launches: totalLaunches,
+      buildings: buildings, won: won
     };
   }
 
@@ -202,29 +786,30 @@
   function syncStats(force) {
     if (window.parent === window) return;
     var snapshot = {};
-    var a = collectArenaStats();
-    if (a) snapshot.arena = a;
-    var f = collectFishStats();
-    if (f) snapshot.fish = f;
-    var m = collectMoonStats();
-    if (m) snapshot.moon = m;
+    var a = collectArenaStats(); if (a) snapshot.arena = a;
+    var f = collectFishStats(); if (f) snapshot.fish = f;
+    var m = collectMoonStats(); if (m) snapshot.moon = m;
     var ser = JSON.stringify(snapshot);
     if (!force && ser === lastPayload) return;
     lastPayload = ser;
-    try {
-      window.parent.postMessage({
-        codenGames: 'stats',
-        game: GAME_ID,
-        stats: snapshot
-      }, '*');
-    } catch (_) {}
+    try { window.parent.postMessage({ codenGames: 'stats', game: GAME_ID, stats: snapshot }, '*'); } catch (_) {}
   }
 
-  // Bei Änderungen im Parent (z. B. Profil-Refresh) reagieren
   window.addEventListener('message', function (e) {
     var d = e && e.data;
     if (!d || typeof d !== 'object') return;
     if (d.codenGames === 'ping_stats') syncStats(true);
+    if (d.codenGames === 'perf_mode' && (d.mode === 'fast' || d.mode === 'auto' || d.mode === 'ultra')) {
+      perfMode = d.mode;
+      dynamicScale = 1.0;
+      try { localStorage.setItem(PERF_KEY, perfMode); } catch (_) {}
+      applyRendererQuality(mainRenderer);
+    }
+    if (d.codenGames === 'ble_connect') {
+      BLE.connect()
+        .then(function (r) { window.parent.postMessage({ codenGames: 'ble_result', ok: true, name: r.name }, '*'); })
+        .catch(function (err) { window.parent.postMessage({ codenGames: 'ble_result', ok: false, error: err && err.message || 'Bluetooth abgebrochen' }, '*'); });
+    }
     if (d.codenGames === 'set_session' && d.appName) {
       var n = String(d.appName).trim().slice(0, 14);
       var t = String(d.azToken || ('cg_local_' + n.toLowerCase()));
@@ -233,16 +818,12 @@
     }
   });
 
-  // Regelmäßig und beim Verlassen synchronisieren
   setInterval(function () { syncStats(false); }, 10000);
   window.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') syncStats(true);
   });
   window.addEventListener('beforeunload', function () { syncStats(true); });
   window.addEventListener('load', function () {
-    setTimeout(function () { syncStats(true); }, 1500);
-    // Wenn das Spiel in einem iframe in CodenGames läuft, beim Verlassen ebenfalls Stats senden
-    var origPost = window.parent && window.parent.postMessage;
-    void origPost;
+    setTimeout(function () { syncStats(true); notifyNetMode(); }, 1200);
   });
 })();

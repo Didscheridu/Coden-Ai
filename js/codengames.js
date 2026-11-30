@@ -286,8 +286,41 @@ function broadcastChannelPing(topicKey) {
     } catch (_) {}
 }
 
+const PERF_KEY = 'codengames.perf';
+const IS_IPAD = /iPad/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+const IS_TOUCH_DEV = IS_IPAD || ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+const BLE_SUPPORTED = !!(navigator.bluetooth && typeof navigator.bluetooth.requestDevice === 'function');
+
+function getPerfMode() {
+    try {
+        const v = localStorage.getItem(PERF_KEY);
+        if (v === 'fast' || v === 'auto' || v === 'ultra') return v;
+    } catch (_) {}
+    return 'auto';
+}
+function setPerfMode(mode) {
+    if (!['fast', 'auto', 'ultra'].includes(mode)) return;
+    try { localStorage.setItem(PERF_KEY, mode); } catch (_) {}
+    const frame = st?.stageEl?.querySelector('iframe');
+    if (frame?.contentWindow) {
+        try { frame.contentWindow.postMessage({ codenGames: 'perf_mode', mode }, '*'); } catch (_) {}
+    }
+}
+
+function netBadgeInfo(mode, peers = 0) {
+    if (mode === 'bluetooth') return { text: 'Bluetooth Direkt', cls: 'ble', icon: 'bluetooth_connected' };
+    if (mode === 'lan') return { text: `LAN Direkt (${peers})`, cls: 'ok', icon: 'wifi' };
+    if (mode === 'p2p') return { text: `P2P Direkt (${peers})`, cls: 'ok', icon: 'hub' };
+    if (mode === 'local') return { text: 'Lokal (0 ms)', cls: 'ok', icon: 'devices' };
+    if (mode === 'supabase') return { text: 'Supabase Relay', cls: '', icon: 'cloud' };
+    return { text: 'Lokal/LAN bereit', cls: 'ok', icon: 'wifi' };
+}
+
 function closeStage(skipRefresh = false) {
     if (!st) return;
+    if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+    }
     if (st.stageEl) {
         st.stageEl.remove();
         st.stageEl = null;
@@ -313,18 +346,60 @@ function launchGame(gameId) {
     st.activeGame = gameId;
     apiJson('/games/presence', { method: 'POST', body: { game: gameId } }).catch(() => {});
 
-    const qs = new URLSearchParams({ cg_name: st.profile.appName, cg_token: st.azToken || '' });
+    const perf = getPerfMode();
+    const qs = new URLSearchParams({ cg_name: st.profile.appName, cg_token: st.azToken || '', cg_perf: perf });
     const iframe = h('iframe', {
         src: `${g.url}?${qs.toString()}`,
         title: g.name,
-        allow: 'fullscreen; autoplay; clipboard-write; gamepad; pointer-lock'
+        allow: 'fullscreen; autoplay; clipboard-write; gamepad; pointer-lock; bluetooth'
     });
     iframe.addEventListener('load', () => {
         try { iframe.focus(); iframe.contentWindow.focus(); } catch (_) {}
     });
 
+    const netPill = h('span', { class: 'cg-stage-pill ok', id: 'cg-stage-net' }, ic('wifi'), h('span', { text: 'Lokal/LAN bereit' }));
+    const fpsPill = h('span', { class: 'cg-stage-pill', id: 'cg-stage-fps', text: perf === 'fast' ? '60 FPS Modus' : (perf === 'ultra' ? 'Ultra' : 'Auto FPS') });
+    const perfCycle = ['auto', 'fast', 'ultra'];
+    const perfLabels = { auto: 'Auto', fast: 'Flüssig', ultra: 'Ultra' };
+    const perfBtn = h('button', {
+        type: 'button',
+        class: 'cg-stage-btn',
+        title: 'Grafik- & Anti-Lag-Modus umschalten',
+        onclick: () => {
+            const cur = getPerfMode();
+            const next = perfCycle[(perfCycle.indexOf(cur) + 1) % perfCycle.length];
+            setPerfMode(next);
+            perfBtn.lastChild.textContent = perfLabels[next];
+            toast(`Leistungsmodus: ${perfLabels[next]}`, { type: 'info' });
+        }
+    }, ic('speed'), h('span', { text: perfLabels[perf] }));
+
+    const bleBtn = BLE_SUPPORTED ? h('button', {
+        type: 'button',
+        class: 'cg-stage-btn',
+        title: 'Nahbereich über Web Bluetooth verbinden (ohne Datenbank)',
+        onclick: () => {
+            try { iframe.contentWindow?.postMessage({ codenGames: 'ble_connect' }, '*'); } catch (_) {}
+        }
+    }, ic('bluetooth_searching'), h('span', { text: 'Bluetooth' })) : null;
+
+    const fsBtn = document.fullscreenEnabled ? h('button', {
+        type: 'button',
+        class: 'cg-stage-btn',
+        title: 'Vollbild umschalten',
+        onclick: () => {
+            if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+            else st?.stageEl?.requestFullscreen?.().catch(() => {});
+        }
+    }, ic('fullscreen')) : null;
+
     const stage = h('div', { class: 'cg-stage', id: 'cg-game-stage' },
         h('div', { class: 'cg-stage-bar' },
+            netPill,
+            fpsPill,
+            perfBtn,
+            bleBtn,
+            fsBtn,
             h('button', {
                 type: 'button',
                 class: 'cg-stage-exit',
@@ -632,11 +707,56 @@ function renderGamesView() {
         )
     );
 
+    const curPerf = getPerfMode();
+    const optBar = h('section', { class: 'cg-opt-bar', 'aria-label': 'Gerät, Leistung und Nahbereich-Verbindung' },
+        h('div', { class: 'cg-opt-group' },
+            h('span', { class: 'cg-pill ok' }, ic(IS_IPAD ? 'tablet_mac' : (IS_TOUCH_DEV ? 'tablet' : 'computer')), IS_IPAD ? 'iPad optimiert' : (IS_TOUCH_DEV ? 'Touch optimiert' : 'Computer optimiert')),
+            h('span', { class: 'cg-opt-label' }, ic('speed'), 'Anti-Lag:'),
+            h('div', { class: 'cg-seg', role: 'group', 'aria-label': 'Leistungsmodus' },
+                ...[['fast', 'Flüssig (60 FPS)'], ['auto', 'Auto'], ['ultra', 'Ultra']].map(([k, lbl]) => h('button', {
+                    type: 'button',
+                    class: curPerf === k ? 'active' : '',
+                    onclick: () => {
+                        setPerfMode(k);
+                        toast(`Leistungsmodus auf „${lbl}“ gesetzt.`, { type: 'info' });
+                        renderMain();
+                    }
+                }, lbl))
+            )
+        ),
+        h('div', { class: 'cg-opt-group' },
+            h('span', { class: 'cg-opt-label', title: 'Multiplayer verbindet zuerst direkt (Bluetooth / gleiches WLAN via WebRTC P2P) und nutzt die Datenbank nur als Ausweichweg' },
+                ic('wifi'),
+                BLE_SUPPORTED ? '1. Bluetooth → 2. WLAN-LAN P2P → 3. Datenbank' : '1. WLAN-LAN P2P Direkt → 2. Datenbank'
+            ),
+            h('button', {
+                type: 'button',
+                class: 'cg-btn sm',
+                onclick: async () => {
+                    if (!BLE_SUPPORTED) {
+                        toast('Web Bluetooth ist auf diesem Browser (z. B. iPad Safari) nicht verfügbar – im gleichen WLAN verbinden sich eure Geräte automatisch direkt per LAN P2P (ohne Datenbank)!', { type: 'info' });
+                        return;
+                    }
+                    try {
+                        const dev = await navigator.bluetooth.requestDevice({
+                            filters: [{ services: ['c0de0001-6a6d-4e53-9f2a-c0de6a6d0001'] }],
+                            optionalServices: ['c0de0001-6a6d-4e53-9f2a-c0de6a6d0001']
+                        });
+                        toast(`Bluetooth-Gerät gefunden: ${dev.name || 'Nahbereich-Peer'}`, { type: 'success' });
+                    } catch (err) {
+                        if (err?.name !== 'NotFoundError') toast(err?.message || 'Bluetooth-Suche abgebrochen – WLAN-LAN P2P & Datenbank bleiben aktiv.', { type: 'info' });
+                    }
+                }
+            }, ic('bluetooth_searching'), 'Bluetooth prüfen')
+        )
+    );
+
     return h('div', { class: 'cg-scroll' },
         hero,
+        optBar,
         h('div', { class: 'cg-section-head' },
             h('h2', {}, ic('sports_esports'), 'Spielebibliothek'),
-            h('span', { class: 'cg-pill', text: '3 Spiele · Auto-Login aktiv' })
+            h('span', { class: 'cg-pill', text: '3 Spiele · Vollbild · Auto-Login aktiv' })
         ),
         grid,
         quickRow
@@ -1494,12 +1614,32 @@ export const GamesView = {
         document.getElementById('open-sidebar-btn')?.classList.add('hidden');
         document.title = 'CodenGames · Coden AI';
 
-        // PostMessage-Listener für alle 3 Spiele (Zurück-Button & Live-Statistik-Sync)
+        // PostMessage-Listener für alle 3 Spiele (Zurück-Button, Live-Statistik-Sync, FPS & Transport-Modus)
         st.msgListener = (e) => {
             const d = e && e.data;
             if (!d || typeof d !== 'object') return;
             if (d.az === 'back' || d.lf === 'back' || d.mf === 'back') {
                 closeStage();
+                return;
+            }
+            if (d.codenGames === 'fps') {
+                const el = document.getElementById('cg-stage-fps');
+                if (el && Number.isFinite(d.fps)) {
+                    el.textContent = `${d.fps} FPS${d.scale && d.scale < 0.99 ? ' · Auto-Scale' : ''}`;
+                }
+                return;
+            }
+            if (d.codenGames === 'net_mode') {
+                const el = document.getElementById('cg-stage-net');
+                if (el) {
+                    const info = netBadgeInfo(d.mode, d.peers || 0);
+                    el.className = 'cg-stage-pill' + (info.cls ? ' ' + info.cls : '');
+                    el.replaceChildren(ic(info.icon), h('span', { text: info.text }));
+                }
+                return;
+            }
+            if (d.codenGames === 'ble_result') {
+                toast(d.ok ? `Bluetooth verbunden: ${d.name}` : (d.error || 'Bluetooth nicht verbunden – WLAN-LAN P2P aktiv.'), { type: d.ok ? 'success' : 'info' });
                 return;
             }
             if (d.codenGames === 'stats' && d.stats && st?.profile) {
