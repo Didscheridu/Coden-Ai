@@ -16,7 +16,7 @@ app.use(apiApp);
 
 // Serve only public frontend directories and root web assets
 const root = path.join(__dirname, '..');
-for (const dir of ['css', 'js', 'images', 'kit', 'shared']) {
+for (const dir of ['css', 'js', 'images', 'kit', 'shared', 'games']) {
   app.use(`/${dir}`, express.static(path.join(root, dir)));
 }
 

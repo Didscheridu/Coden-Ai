@@ -455,8 +455,9 @@ api.post('/live-token', requireAuth, rateLimit('live', 5, 300), async (req, res)
 const { projectsRouter } = require('../server/projects');
 const { studyRouter } = require('../server/study');
 const { serversRouter } = require('../server/servers');
+const { gamesRouter } = require('../server/games');
 const needsDb = (req, res, next) => { ensureSchema().then(() => next(), next); };
-api.use('/account', needsDb); api.use('/contact', needsDb); api.use('/byok', needsDb); api.use('/buddy', needsDb); api.use('/mcp', needsDb); api.use('/servers', needsDb); api.use('/projects', needsDb); api.use('/apps', needsDb); api.use('/data', needsDb); api.use('/runs', needsDb); api.use('/usage', needsDb); api.use('/push', needsDb); api.use('/research', needsDb); api.use('/tasks', needsDb); api.use('/artifacts', needsDb);
+api.use('/account', needsDb); api.use('/contact', needsDb); api.use('/byok', needsDb); api.use('/buddy', needsDb); api.use('/mcp', needsDb); api.use('/servers', needsDb); api.use('/projects', needsDb); api.use('/apps', needsDb); api.use('/data', needsDb); api.use('/runs', needsDb); api.use('/usage', needsDb); api.use('/push', needsDb); api.use('/research', needsDb); api.use('/tasks', needsDb); api.use('/artifacts', needsDb); api.use('/games', needsDb);
 app.use('/a', needsDb); app.use('/s', needsDb);
 
 // ---------- KI-Bilder für den normalen Chat (Cloudflare Flux) ----------
@@ -477,6 +478,7 @@ api.use('/projects', projectsRouter(requireAuth));
 api.use('/designs', needsDb, designsRouter(requireAuth, { makeImage: makeChatImage }));
 api.use('/study', needsDb, studyRouter(requireAuth));
 api.use('/servers', serversRouter(requireAuth));
+api.use('/games', gamesRouter({ requireAuth, requireOwner }));
 api.use('/runs', runsRouter(requireAuth));
 api.use('/usage', usageRouter(requireAuth, requireOwner));
 api.use('/push', pushRouter(requireAuth));

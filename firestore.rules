@@ -1187,5 +1187,50 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at']);
       allow delete: if isNumId(msgId) && (isOwner(existing().uid) || isAdmin());
     }
+
+    // ---------- CodenGames (Firebase-Ausweich-Datenbank, primär läuft CodenGames über Supabase) ----------
+    match /cg_profiles/{uid} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isSignedIn() && (isOwner(uid) || isAdmin())
+        && incoming().uid == uid
+        && isStr(incoming().app_name, 3, 14);
+      allow delete: if isAdmin();
+    }
+
+    match /cg_friendships/{pairId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isSignedIn()
+        && (incoming().requester_uid == request.auth.uid || incoming().addressee_uid == request.auth.uid || isAdmin())
+        && incoming().status in ['pending', 'accepted'];
+      allow delete: if isSignedIn()
+        && (existing().requester_uid == request.auth.uid || existing().addressee_uid == request.auth.uid || isAdmin());
+    }
+
+    match /cg_servers/{serverId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && (incoming().owner_uid == request.auth.uid || incoming().is_official == true || isAdmin());
+      allow update: if isSignedIn() && (existing().owner_uid == request.auth.uid || existing().is_official == true || request.auth.uid in incoming().member_uids || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    match /cg_channels/{channelId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    match /cg_messages/{msgId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && incoming().sender_uid == request.auth.uid && isStr(incoming().body, 1, 1200);
+      allow delete: if isSignedIn() && (existing().sender_uid == request.auth.uid || isAdmin());
+    }
+
+    match /cg_dms/{dmId} {
+      allow get, list: if isSignedIn()
+        && (resource == null || existing().sender_uid == request.auth.uid || existing().recipient_uid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && incoming().sender_uid == request.auth.uid && isStr(incoming().body, 1, 1200);
+      allow update: if isSignedIn() && (existing().recipient_uid == request.auth.uid || isAdmin());
+      allow delete: if isAdmin();
+    }
   }
 }

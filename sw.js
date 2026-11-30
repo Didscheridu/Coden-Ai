@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v9'; // v9: Chrome 1:1 Navigation, Gratis Humanizer-API & clean UI polish
+const SHELL_CACHE = 'coden-shell-v10'; // v10: CodenGames Gaming Hub, Discord Community & Supabase-first DB
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [

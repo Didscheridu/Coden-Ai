@@ -19,7 +19,8 @@
     lernstand: { label: 'Lernstand gelesen', icon: 'insights', desc: 'Schwachstellen aus Quiz und Karteikarten' },
     handschrift: { label: 'Handschrift nachgesehen', icon: 'draw', desc: 'trainierte Handschriften des Nutzers' },
     research: { label: 'Research-Bibliothek', icon: 'travel_explore', desc: 'gespeicherte Research-Berichte (danach mit <research_read id="…"/> lesen)' },
-    morgenbrief: { label: 'Morgenbrief gelesen', icon: 'wb_twilight', desc: 'den letzten Morgenbrief (erledigte Hausaufgaben, Lernzettel, Tagesplan)' }
+    morgenbrief: { label: 'Morgenbrief gelesen', icon: 'wb_twilight', desc: 'den letzten Morgenbrief (erledigte Hausaufgaben, Lernzettel, Tagesplan)' },
+    codengames: { label: 'CodenGames-Spielstatus gelesen', icon: 'sports_esports', desc: 'Spielprofil (App-Name), Statistiken, Highscores, XP/Level, Rangliste und Fortschritt in CodenGames (Arena Zero, Leuchtfeuer, Mondfeger) sowie Freunde' }
   };
   const ALIASES = {
     schule: 'schule', school: 'schule', stundenplan: 'schule', lernstudio: 'schule', 'lern-studio': 'schule', hausaufgaben: 'schule', arbeiten: 'schule',
@@ -29,7 +30,8 @@
     lernstand: 'lernstand', schwachstellen: 'lernstand',
     handschrift: 'handschrift', handwriting: 'handschrift',
     research: 'research', berichte: 'research',
-    morgenbrief: 'morgenbrief', brief: 'morgenbrief', nachtteam: 'morgenbrief', 'nacht-team': 'morgenbrief'
+    morgenbrief: 'morgenbrief', brief: 'morgenbrief', nachtteam: 'morgenbrief', 'nacht-team': 'morgenbrief',
+    codengames: 'codengames', games: 'codengames', spiele: 'codengames', spielstatus: 'codengames', spielstand: 'codengames', gaming: 'codengames', arena_zero: 'codengames', arenazero: 'codengames', leuchtfeuer: 'codengames', mondfeger: 'codengames', highscore: 'codengames', rangliste: 'codengames'
   };
   const topicOf = (raw) => {
     const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
@@ -66,7 +68,7 @@
   const mentionsPast = (text) => PAST_REF.test(String(text || '').slice(0, 2000));
 
   // Katalog für den Systemprompt. counts: { schule: '3 Arbeiten', notizbuecher: 12, … } – fehlt ein Eintrag, ist das Thema leer.
-  function catalog(counts = {}, { pastRef = false, chatMemory = true } = {}) {
+  function catalog(counts = {}, { pastRef = false, chatMemory = true, gamesRef = false } = {}) {
     const rows = [];
     for (const [id, t] of Object.entries(TOPICS)) {
       if (id === 'chats' && !chatMemory) continue;
@@ -81,7 +83,7 @@ Du bekommst Infos über den Nutzer NICHT automatisch. Konzentriere dich auf sein
 <context_read topic="THEMA"/> (optional q="Stichwort") – ans ENDE deiner Antwort, danach sofort aufhören. Du bekommst die Daten als nächste Nachricht.
 Verfügbare Themen:
 ${rows.join('\n')}
-Regeln: Lade nie ein Thema, das mit der aktuellen Frage nichts zu tun hat (Frage zu GitHub, Code, Apps oder Konnektoren → KEIN schule/notizbuecher/morgenbrief). Erwähne diese Themen nicht von dir aus. Erfinde nichts über den Nutzer – wenn du etwas über ihn brauchst, lade es.${pastRef ? '\nDer Nutzer bezieht sich gerade auf ein früheres Gespräch → nutze <context_read topic="chats" q="Stichwort"/>.' : ''}`;
+Regeln: Lade nie ein Thema, das mit der aktuellen Frage nichts zu tun hat (Frage zu GitHub, Code, Apps oder Konnektoren → KEIN schule/notizbuecher/morgenbrief). Erwähne diese Themen nicht von dir aus. Erfinde nichts über den Nutzer – wenn du etwas über ihn brauchst, lade es.${pastRef ? '\nDer Nutzer bezieht sich gerade auf ein früheres Gespräch → nutze <context_read topic="chats" q="Stichwort"/>.' : ''}${gamesRef ? '\nDer Nutzer fragt gerade nach CodenGames oder seinem Spielstatus → nutze <context_read topic="codengames"/>.' : ''}`;
   }
 
   // Ergebnis als Daten-Nachricht für das Modell
