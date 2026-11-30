@@ -28,6 +28,7 @@ const { accountRouter } = require('../server/account');
 const { contactRouter } = require('../server/contact');
 const { Meter, limitGate, usageRouter } = require('../server/usage');
 const { verifyBatch } = require('../server/sandbox');
+const users = require('../server/users');
 const meterFor = (req) => new Meter(req.user, req.body?.tier);
 
 // Eigene Modelle (Bring your own Key) laufen über den Key des Nutzers und zählen nicht gegen die Coden-Limits.
@@ -75,6 +76,7 @@ api.get('/spotify/config', (req, res) => {
 
 // ---------- Wer bin ich? ----------
 api.get('/me', requireAuth, (req, res) => {
+  users.touchUser(req.user).catch(() => {});
   res.json({ uid: req.user.uid, email: req.user.email, emailVerified: !!req.user.emailVerified, isOwner: req.user.isOwner });
 });
 
@@ -360,6 +362,36 @@ api.post('/admin/command', requireAuth, requireOwner, async (req, res) => {
     : { ...cur, ...patch, updatedAt: db.nowIso() };
   await db.setDoc('system_state/global', next); sysCache = { at: 0, doc: null };
   res.json({ ok: true });
+});
+
+// ---------- Owner: Alle Coden-Nutzer anzeigen & bannen / entbannen ----------
+api.get('/admin/users', requireAuth, requireOwner, async (req, res) => {
+  const force = req.query?.refresh === '1';
+  const data = await users.listAllUsers({ force });
+  res.json(data);
+});
+
+api.post('/admin/users/:uid/ban', requireAuth, requireOwner, async (req, res) => {
+  const targetUid = String(req.params.uid || '').trim();
+  if (!targetUid) return res.status(400).json({ error: 'Nutzer-UID fehlt.' });
+  if (targetUid === req.user.uid) return res.status(400).json({ error: 'Du kannst dich nicht selbst bannen.' });
+  try {
+    const doc = await users.banUser(targetUid, {
+      reason: req.body?.reason || '',
+      email: req.body?.email || '',
+      bannedBy: req.user.email || req.user.uid
+    });
+    res.json({ ok: true, ban: doc });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message || 'Konnte Nutzer nicht bannen.' });
+  }
+});
+
+api.delete('/admin/users/:uid/ban', requireAuth, requireOwner, async (req, res) => {
+  const targetUid = String(req.params.uid || '').trim();
+  if (!targetUid) return res.status(400).json({ error: 'Nutzer-UID fehlt.' });
+  await users.unbanUser(targetUid);
+  res.json({ ok: true, uid: targetUid });
 });
 
 // Blockiert normale Nutzer bei Wartungsmodus / gesperrten Modellen (serverseitig)

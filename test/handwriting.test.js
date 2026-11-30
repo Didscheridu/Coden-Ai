@@ -210,6 +210,17 @@ const chk = (name, got, want) => {
     chk('Extra-Seiten: Rechenwege + alles, was nicht aufs Blatt passte', [extraTxt.startsWith('# Lösungen'), extraTxt.includes('Aufgabe 1 a)\n3x=9 |:3'), extraTxt.includes('Scheitel S(1|2)'), extraTxt.includes('x=3\n3x=9') ], [true, true, true, false]);
     chk('Extra-Seiten: nichts übrig → leer', SV.extraPagesText([{ nr: '1', answer: 'x', work: '', placed: true }]), '');
 
+    // 14. Übersichtliche Handschrift & variabler Wortabstand zwischen 0.9 und 1.0
+    const spaced = E.layoutRich('# Mathe\nAufgabe 1\na) ab ab ab ab ab ab ab ab\n- ab ab ab ab ab ab', rich, { width: 420, paper: 'karo', wordLib: 0 });
+    const wfs = spaced.wordGapFactors || [];
+    const allInRange = wfs.length >= 10 && wfs.every(v => v >= 0.9 && v <= 1.0);
+    const uniqueCount = new Set(wfs.map(v => Math.round(v * 1000))).size;
+    const noAdjacentFixed = wfs.every((v, idx) => idx === 0 || Math.abs(v - wfs[idx - 1]) >= 0.01);
+    chk('Wortabstand: nicht fest, sondern variabel zwischen 0.9 und 1.0', [allInRange, uniqueCount >= 4, noAdjacentFixed], [true, true, true]);
+    const tight = E.layoutRich('ab ab\nab ab', rich, { width: 420, paper: 'karo', wordLib: 0 });
+    const structured = E.layoutRich('# Titel\nAufgabe 1\nab ab', rich, { width: 420, paper: 'karo', wordLib: 0 });
+    chk('Übersichtlichkeit: Überschrift & Aufgabe bekommen automatischen Abstand', structured.height > tight.height, true);
+
     console.log(fails ? `\n${fails} Fehler` : '\nAlle Handschrift-Tests grün');
     process.exit(fails ? 1 : 0);
 })();

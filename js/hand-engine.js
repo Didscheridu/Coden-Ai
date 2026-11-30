@@ -31,7 +31,16 @@ export function makeRng(seed = 1) {
 }
 
 // ---------- Profil prüfen (Import, Server, Speicher) ----------
-const STYLE_DEFAULT = { ink: '#1b1f2a', sw: 0.095, gap: 0.06, wgap: 1.05, extra: 0.12, wobble: 0.09, tilt: 0.5, axis: 0.72 };
+const STYLE_DEFAULT = { ink: '#1b1f2a', sw: 0.095, gap: 0.06, wgap: 1.0, extra: 0.12, wobble: 0.09, tilt: 0.5, axis: 0.72 };
+
+// Variabler Wortabstand zwischen 0.9 und 1.0 (nie starr gleich bei aufeinanderfolgenden Wörtern)
+export function wordGapFactor(rng, prev = -1) {
+    let wf = 0.9 + rng() * 0.1;
+    if (prev >= 0 && Math.abs(wf - prev) < 0.025) {
+        wf = 0.9 + ((wf - 0.9 + 0.05) % 0.1);
+    }
+    return Math.min(1, Math.max(0.9, wf));
+}
 const LIMITS = { chars: 400, variants: 16, words: 300, strokes: 24, points: 160000 };
 
 function cleanVariant(raw, budget) {
@@ -446,9 +455,10 @@ export function layoutRich(rawText, rich, opts = {}) {
     let base = firstBase - pitch; let lineCount = 0;
 
     const drift = () => {
-        const tilt = rng.gauss(prep.style.tilt * 0.6 * 0.35) * Math.PI / 180;
-        const amp = prep.style.wobble * k * 1.1 * 0.25;
-        const p1 = rng() * TAU, p2 = rng() * TAU, l1 = rng.range(4.4, 8.1) * grid, l2 = rng.range(1.6, 2.8) * grid;
+        // Ruhigere Grundlinie für deutlich übersichtlichere, gut lesbare Handschrift
+        const tilt = rng.gauss(prep.style.tilt * 0.45 * 0.35) * Math.PI / 180;
+        const amp = prep.style.wobble * k * 0.85 * 0.25;
+        const p1 = rng() * TAU, p2 = rng() * TAU, l1 = rng.range(4.6, 8.2) * grid, l2 = rng.range(1.8, 3.0) * grid;
         return (x) => Math.tan(tilt) * x + amp * (0.65 * Math.sin(TAU * x / l1 + p1) + 0.35 * Math.sin(TAU * x / l2 + p2));
     };
     const emit = (box, ox, by, d, x0) => {
@@ -464,16 +474,24 @@ export function layoutRich(rawText, rich, opts = {}) {
         }
     };
     const newLine = (slots = 1) => { base += pitch * slots; lineCount++; return base; };
+    const wordGapFactors = [];
+    let prevWf = -1;
 
-    // Absatz mit Umbruch; align: left|center; Rückgabe: Liste der Zeilen-Spannen
-    const paragraph = (chars, { indent = 0, align = 'left', size = 1, hlAll = null, maxW = xRight - xLeft, left = xLeft, at = null, step = pitch } = {}) => {
+    // Absatz mit Umbruch; align: left|center; hanging: Einzug für Folgezeilen (Aufzählungen / Teilaufgaben)
+    const paragraph = (chars, { indent = 0, hanging = 0, align = 'left', size = 1, hlAll = null, maxW = xRight - xLeft, left = xLeft, at = null, step = pitch } = {}) => {
         const kk = k * size;
         const toks = tokensOf(chars).map(t => ({ ...t, hl: t.hl || hlAll, box: hand.tokenBox(t.text, kk) }));
-        const spaceW = () => prep.style.wgap * kk * (1 + rng.u(0.08));
+        const spaceW = () => {
+            const wf = wordGapFactor(rng, prevWf);
+            prevWf = wf;
+            wordGapFactors.push(wf);
+            return prep.style.wgap * kk * wf;
+        };
         const rows = []; let row = [], rw = 0;
         for (const t of toks) {
+            const rowIndent = rows.length === 0 ? indent : (indent + hanging);
             const add = (row.length ? spaceW() : 0);
-            if (row.length && rw + add + t.box.w > maxW - indent) { rows.push(row); row = []; rw = 0; }
+            if (row.length && rw + add + t.box.w > maxW - rowIndent) { rows.push(row); row = []; rw = 0; }
             t.gapBefore = row.length ? add : 0;
             row.push(t); rw += t.gapBefore + t.box.w;
         }
@@ -481,8 +499,9 @@ export function layoutRich(rawText, rich, opts = {}) {
         const spans = [];
         rows.forEach((r, ri) => {
             const by = at != null ? at + ri * step : newLine();
+            const rowIndent = ri === 0 ? indent : (indent + hanging);
             const total = r.reduce((a, t) => a + t.gapBefore + t.box.w, 0);
-            let x = left + (ri === 0 ? indent : indent) + (align === 'center' ? Math.max(0, (maxW - indent - total) / 2) : 0);
+            let x = left + rowIndent + (align === 'center' ? Math.max(0, (maxW - rowIndent - total) / 2) : 0);
             const x0 = x; const d = drift();
             let hlStart = null, hlColor = null;
             const flushHl = (xe) => { if (hlStart != null) marks.push({ x0: hlStart - 0.12 * kk, x1: xe + 0.12 * kk, y0: by - 1.12 * kk, y1: by + 0.3 * kk, color: hlColor, d, ox: x0 }); hlStart = null; };
@@ -499,10 +518,22 @@ export function layoutRich(rawText, rich, opts = {}) {
         return spans;
     };
 
+    let prevBlank = true;
+    const ensureGap = (slots = 0.5) => {
+        if (!fit && lineCount > 0 && !prevBlank) {
+            base += pitch * slots;
+        }
+    };
+
     for (let i = 0; i < lines.length; i++) {
         const raw = lines[i];
-        if (!raw.trim()) { if (lineCount) newLine(); else base += 0; continue; }
+        if (!raw.trim()) {
+            if (lineCount && !prevBlank) newLine(0.85);
+            prevBlank = true;
+            continue;
+        }
         if (isTableRow(raw)) {
+            ensureGap(0.5);
             const rows = [];
             let header = false;
             while (i < lines.length && (isTableRow(lines[i]) || isSepRow(lines[i]))) {
@@ -512,26 +543,42 @@ export function layoutRich(rawText, rich, opts = {}) {
             }
             i--;
             table(rows, header);
+            if (!fit) base += pitch * 0.35;
+            prevBlank = true;
             continue;
         }
         const head = raw.match(/^\s*(#{1,3})\s+(.*)$/);
         if (head) {
             const lvl = head[1].length;
+            ensureGap(lvl === 1 ? 0.75 : 0.55);
             const spans = paragraph(inlineMarks(head[2].replace(/==/g, '')), lvl === 1 ? { align: 'center', hlAll: HL.gelb } : {});
             if (lvl === 2) for (const sp of spans) lineItems.push({ pts: [sp.x0, sp.by + 0.32 * k, sp.x1, sp.by + 0.32 * k], w: swPx, straight: true });
+            if (!fit && lvl === 1) base += pitch * 0.35;
+            prevBlank = false;
             continue;
         }
         if (/^\s*(-{3,}|_{3,}|\*{3,})\s*$/.test(raw)) {
+            ensureGap(0.3);
             const by = newLine();
             lineItems.push({ pts: [xLeft, by - 0.5 * k, xRight, by - 0.5 * k], w: swPx, straight: true });
+            prevBlank = true;
             continue;
         }
         const lead = (raw.match(/^\s*/) || [''])[0].length;
         let body = raw.slice(lead);
         let indent = Math.min(lead, 12) * 0.35 * k;
+        let hanging = 0;
+        const isTaskHead = /^(aufgabe|teil|übung|beispiel|lösung|ergebnis|antwort|merke)\b/i.test(body);
+        if (isTaskHead) ensureGap(0.5);
         const bullet = body.match(/^([-*•])\s+/);
-        if (bullet) body = '• ' + body.slice(bullet[0].length);
-        paragraph(inlineMarks(body), { indent });
+        if (bullet) {
+            body = '• ' + body.slice(bullet[0].length);
+            hanging = 1.2 * k;
+        } else if (/^([a-z]\)|\d+[.)])\s+/i.test(body)) {
+            hanging = 1.5 * k;
+        }
+        paragraph(inlineMarks(body), { indent, hanging });
+        prevBlank = false;
     }
 
     function table(rows, header) {
@@ -541,7 +588,7 @@ export function layoutRich(rawText, rich, opts = {}) {
         const measure = (kv) => rows.map(r => Array.from({ length: nCol }, (_, c) => {
             const toks = tokensOf(inlineMarks(r[c] || ''));
             const words = toks.map(t => hand.tokenBox(t.text, kv).w);
-            return { words, sum: words.reduce((a, b) => a + b, 0) + Math.max(0, words.length - 1) * prep.style.wgap * kv, longest: Math.max(0, ...words) };
+            return { words, sum: words.reduce((a, b) => a + b, 0) + Math.max(0, words.length - 1) * prep.style.wgap * 0.95 * kv, longest: Math.max(0, ...words) };
         }));
         let m = measure(kk);
         const pad = 0.45 * k;
@@ -604,7 +651,7 @@ export function layoutRich(rawText, rich, opts = {}) {
     const height = fit ? base + 0.8 * k : Math.max(opts.minHeight || 0, Math.ceil((base + pitch * 0.9) / grid) * grid + grid, grid * 6);
     return {
         width, height, grid, pitch, k, paper, mathe, firstBase, maxX: strokes.reduce((m, s) => { for (let i = 0; i < s.p.length; i += 3) if (s.p[i] > m) m = s.p[i]; return m; }, 0),
-        strokes, marks, lineCount,
+        strokes, marks, lineCount, wordGapFactors,
         usedTrained: hand.usedTrained, usedFallback: hand.usedFallback, usedWords: hand.usedWords,
         missing: [...hand.missing]
     };

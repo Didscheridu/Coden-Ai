@@ -10,6 +10,7 @@ import { apiJson as rawApiJson } from './backend.js';
 import { auth } from './auth.js';
 import { Router } from './router.js';
 import { toast } from './toast.js';
+import { handleBanAction } from './owner.js';
 
 const apiJson = (path, options) => {
     if (options && options.body != null && typeof options.body === 'object' && typeof options.body !== 'string') {
@@ -1531,8 +1532,13 @@ function renderProfileView() {
 // ---------- TAB 6: OWNER-DASHBOARD (NUR FÜR OWNER) ----------
 async function loadOwnerDashboard() {
     try {
-        st.ownerData = await apiJson('/games/admin/overview');
-        st.storage = st.ownerData.storage;
+        const [ov, allUsers] = await Promise.all([
+            apiJson('/games/admin/overview'),
+            apiJson('/admin/users?refresh=1').catch(() => null)
+        ]);
+        st.ownerData = ov;
+        st.allCodenUsers = allUsers;
+        st.storage = ov.storage;
         renderMain();
     } catch (e) {
         toast(e.message || 'Owner-Daten konnten nicht geladen werden.', { type: 'warn' });
@@ -1741,17 +1747,65 @@ function renderOwnerView() {
         )
     );
 
+    const codenUsers = st.allCodenUsers?.users || [];
+    const filteredCodenUsers = codenUsers.filter(u => !q || (u.displayName || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q) || (u.gameAppName || '').toLowerCase().includes(q) || (u.uid || '').toLowerCase().includes(q));
+    const codenUsersTable = h('div', { class: 'cg-table-wrap', style: 'margin-bottom:22px' },
+        h('table', { class: 'cg-table' },
+            h('thead', {}, h('tr', {},
+                h('th', { text: 'Coden-Nutzer' }),
+                h('th', { text: 'E-Mail' }),
+                h('th', { text: 'Bereiche' }),
+                h('th', { text: 'Zuletzt aktiv' }),
+                h('th', { text: 'Status' }),
+                h('th', { text: 'Bannen' })
+            )),
+            h('tbody', {},
+                filteredCodenUsers.length
+                    ? filteredCodenUsers.map((u) => h('tr', { class: u.banned ? 'own-row-banned' : '' },
+                        h('td', {},
+                            h('strong', { text: u.displayName || 'Nutzer' }),
+                            u.gameAppName && u.gameAppName !== u.displayName ? h('div', { style: 'font-size:11px;color:#3fd6b4', text: `Games: ${u.gameAppName}` }) : null
+                        ),
+                        h('td', { style: 'color:var(--text-secondary)', text: u.email || '–' }),
+                        h('td', { style: 'font-size:12px;color:var(--text-secondary)', text: (u.sources || ['Coden AI']).join(' · ') }),
+                        h('td', { text: fmtRel(u.lastSeen) }),
+                        h('td', {},
+                            u.isOwner
+                                ? h('span', { class: 'cg-pill ok', text: 'Owner' })
+                                : (u.banned
+                                    ? h('span', { class: 'cg-pill danger', title: u.banReason || '', text: u.banReason ? `Gebannt: ${u.banReason}` : 'Gebannt' })
+                                    : h('span', { class: 'cg-pill ok', text: 'Aktiv' }))
+                        ),
+                        h('td', {},
+                            u.isOwner
+                                ? h('span', { style: 'font-size:12px;color:var(--text-muted)', text: 'Geschützt' })
+                                : h('button', {
+                                    type: 'button',
+                                    class: 'cg-btn sm ' + (u.banned ? 'pri' : 'danger'),
+                                    onclick: () => handleBanAction(u, () => loadOwnerDashboard())
+                                }, ic(u.banned ? 'lock_open' : 'block'), u.banned ? 'Entbannen' : 'Bannen')
+                        )
+                    ))
+                    : h('tr', {}, h('td', { colspan: '6', style: 'text-align:center;color:var(--text-muted);padding:18px', text: 'Keine Coden-Nutzer gefunden.' }))
+            )
+        )
+    );
+
     return h('div', { class: 'cg-scroll' },
         h('div', { class: 'cg-section-head' },
-            h('h2', {}, ic('shield_person'), 'Owner-Dashboard · Alle Spielerdaten'),
+            h('h2', {}, ic('shield_person'), 'Owner-Dashboard · Alle Coden-Nutzer & Spielerdaten'),
             h('button', { type: 'button', class: 'cg-btn sm', onclick: () => loadOwnerDashboard() }, ic('refresh'), 'Neu laden')
         ),
         kpis,
         dbCard,
         stdbCard,
         h('div', { class: 'cg-section-head' },
-            h('h2', { text: `Spielerliste (${filtered.length})` }),
+            h('h2', {}, ic('manage_accounts'), `Alle Coden-Nutzer (${filteredCodenUsers.length})`),
             searchIn
+        ),
+        codenUsersTable,
+        h('div', { class: 'cg-section-head' },
+            h('h2', { text: `CodenGames Spielerliste (${filtered.length})` })
         ),
         playersTable,
         modCard

@@ -2,6 +2,7 @@
 // (Signatur über Googles öffentliche Schlüssel) und bindet das Token per AsyncLocalStorage an Firestore-Anfragen.
 const { createRemoteJWKSet, jwtVerify } = require('jose');
 const { runWithDbContext } = require('./firestore');
+const users = require('./users');
 
 const PROJECT_ID = () => process.env.FIREBASE_PROJECT_ID || 'coden-4561f';
 const JWKS_URL = () => process.env.FIREBASE_JWKS_URL || 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -31,7 +32,25 @@ async function requireAuth(req, res, next) {
       // Owner nur mit bestätigter E-Mail (Google-Login oder angeklickter Bestätigungslink)
       isOwner: !!adminEmail() && payload.email_verified === true && email === adminEmail()
     };
-    runWithDbContext({ token, uid: req.user.uid, email: req.user.email, isOwner: req.user.isOwner }, () => next());
+    runWithDbContext({ token, uid: req.user.uid, email: req.user.email, isOwner: req.user.isOwner }, async () => {
+      try {
+        if (!req.user.isOwner) {
+          const ban = await users.getBanInfo(req.user.uid);
+          if (ban) {
+            return res.status(403).json({
+              error: ban.reason
+                ? `Dein Konto wurde vom Administrator gesperrt. Grund: ${ban.reason}`
+                : 'Dein Konto wurde vom Administrator gesperrt.',
+              banned: true,
+              reason: ban.reason || ''
+            });
+          }
+        }
+        next();
+      } catch (_) {
+        next();
+      }
+    });
   } catch (e) {
     res.status(401).json({ error: 'Ungültiges oder abgelaufenes Login.' });
   }
