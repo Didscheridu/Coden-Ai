@@ -1,0 +1,106 @@
+// db/spacetimedb/src/index.ts – Offizielles SpacetimeDB-Modul für CodenGames
+// Speichert Spielerprofile, Spielstände (Arena Zero, Leuchtfeuer, Mondfeger),
+// Community-Chats und überträgt Echtzeit-Multiplayer-Pakete (Live-Übertragung).
+//
+// Deployment (einmalig auf https://spacetimedb.com):
+//   spacetime login
+//   spacetime publish codengames --server maincloud
+import { schema, table, t } from 'spacetimedb/server';
+
+const CgProfile = table(
+  { name: 'cg_profiles', public: true },
+  {
+    uid: t.string().primaryKey(),
+    app_name: t.string(),
+    avatar_color: t.string(),
+    status_text: t.string(),
+    current_game: t.string(),
+    stats_json: t.string(),
+    updated_at: t.string()
+  }
+);
+
+const CgLivePacket = table(
+  { name: 'cg_live_packets', public: true },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    room: t.string().index('btree'),
+    sender: t.string(),
+    payload_json: t.string(),
+    created_ms: t.u64()
+  }
+);
+
+const CgMessage = table(
+  { name: 'cg_messages', public: true },
+  {
+    id: t.string().primaryKey(),
+    channel_id: t.string().index('btree'),
+    sender_name: t.string(),
+    sender_color: t.string(),
+    body: t.string(),
+    game_tag: t.string(),
+    created_at: t.string()
+  }
+);
+
+const spacetimedb = schema(CgProfile, CgLivePacket, CgMessage);
+export default spacetimedb;
+
+export const upsert_profile = spacetimedb.reducer(
+  {
+    uid: t.string(),
+    app_name: t.string(),
+    avatar_color: t.string(),
+    status_text: t.string(),
+    current_game: t.string(),
+    stats_json: t.string(),
+    updated_at: t.string()
+  },
+  (ctx, args) => {
+    const existing = ctx.db.cg_profiles.uid.find(args.uid);
+    if (existing) ctx.db.cg_profiles.uid.update(args);
+    else ctx.db.cg_profiles.insert(args);
+  }
+);
+
+export const save_stats = spacetimedb.reducer(
+  { uid: t.string(), stats_json: t.string(), current_game: t.string(), updated_at: t.string() },
+  (ctx, args) => {
+    const existing = ctx.db.cg_profiles.uid.find(args.uid);
+    if (!existing) return;
+    ctx.db.cg_profiles.uid.update({
+      ...existing,
+      stats_json: args.stats_json,
+      current_game: args.current_game,
+      updated_at: args.updated_at
+    });
+  }
+);
+
+export const send_live_packet = spacetimedb.reducer(
+  { room: t.string(), sender: t.string(), payload_json: t.string(), created_ms: t.u64() },
+  (ctx, args) => {
+    ctx.db.cg_live_packets.insert({ id: 0n, ...args });
+    // Alte Live-Pakete (> 12 Sekunden) sauber aufräumen, damit der Raum leicht bleibt
+    const cutoff = args.created_ms > 12000n ? args.created_ms - 12000n : 0n;
+    for (const row of ctx.db.cg_live_packets.room.filter(args.room)) {
+      if (row.created_ms < cutoff) ctx.db.cg_live_packets.id.delete(row.id);
+    }
+  }
+);
+
+export const post_message = spacetimedb.reducer(
+  {
+    id: t.string(),
+    channel_id: t.string(),
+    sender_name: t.string(),
+    sender_color: t.string(),
+    body: t.string(),
+    game_tag: t.string(),
+    created_at: t.string()
+  },
+  (ctx, args) => {
+    ctx.db.cg_messages.insert(args);
+  }
+);

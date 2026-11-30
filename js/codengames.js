@@ -2,9 +2,9 @@
 // - Vollbild-Gaming-Hub (blendet Coden AI Sidebar komplett aus)
 // - Einmaliger App-Name mit dem angemeldeten Coden-AI-Account (kein zweites Login)
 // - Alle 3 entpackten Spiele: Arena Zero, Leuchtfeuer, Mondfeger (mit Auto-Login & Live-Statistik-Sync)
-// - CodenGames Discord (Server, Kanäle, Live-Chat mit Supabase Realtime Broadcast + DMs)
+// - CodenGames Chats (Server, Kanäle, Live-Chat mit Supabase Realtime Broadcast + DMs)
 // - Freunde, Spielersuche, Profile & Bestenlisten
-// - Owner-Dashboard (alle Spielerdaten, Statistiken, DB-Status Supabase/Firebase, Moderation)
+// - Owner-Dashboard (alle Spielerdaten, Statistiken, DB-Status Supabase/SpacetimeDB/Firebase, Moderation)
 // - Kleines Pop-up in den unteren ~25% bei neuem Chat mit "Jetzt spielen"-Button
 import { apiJson as rawApiJson } from './backend.js';
 import { auth } from './auth.js';
@@ -41,6 +41,26 @@ const h = (tag, attrs = {}, ...kids) => {
     return el;
 };
 const ic = (name) => h('span', { class: 'material-symbols-outlined', 'aria-hidden': 'true', text: name });
+const renderLoader = (label = 'Lädt …') => h('div', { class: 'cg-loader', role: 'status', 'aria-live': 'polite' },
+    h('span', { class: 'cg-spinner', 'aria-hidden': 'true' }),
+    h('span', { text: label })
+);
+function setBtnLoading(btn, loading, busyLabel = 'Lädt …') {
+    if (!btn) return;
+    if (loading) {
+        if (!btn._cgOrigNodes) btn._cgOrigNodes = Array.from(btn.childNodes);
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        btn.replaceChildren(h('span', { class: 'cg-spinner sm', 'aria-hidden': 'true' }), h('span', { text: busyLabel }));
+    } else {
+        btn.disabled = false;
+        btn.classList.remove('is-loading');
+        if (btn._cgOrigNodes) {
+            btn.replaceChildren(...btn._cgOrigNodes);
+            btn._cgOrigNodes = null;
+        }
+    }
+}
 
 const fmtRel = (iso) => {
     if (!iso) return '–';
@@ -168,7 +188,7 @@ export function mountGamesWelcomePopup() {
                 h('span', { text: 'CodenGames' }),
                 h('span', { class: 'cg-pop-badge', text: 'Neu' })
             ),
-            h('div', { class: 'cg-pop-sub', text: 'Arena Zero · Leuchtfeuer · Mondfeger + Gaming-Discord' })
+            h('div', { class: 'cg-pop-sub', text: 'Arena Zero · Leuchtfeuer · Mondfeger + Gaming-Chats' })
         ),
         h('button', {
             type: 'button',
@@ -212,17 +232,20 @@ function resetState() {
         host: null,
         mounted: false,
         tab: 'games', // games | discord | friends | leaderboard | profile | owner
+        loadingTab: false,
+        loadingLabel: '',
         profile: null,
         azToken: '',
         isOwner: false,
         storage: null,
+        spacetimedb: null,
         incomingRequests: 0,
         unreadDms: 0,
         // Aktives Spiel
         activeGame: null,
         stageEl: null,
         msgListener: null,
-        // Discord
+        // Chats (Server, Kanäle, DMs)
         servers: [],
         activeServerId: 'official_lounge',
         serverDetail: null,
@@ -312,8 +335,16 @@ function netBadgeInfo(mode, peers = 0) {
     if (mode === 'lan') return { text: `LAN Direkt (${peers})`, cls: 'ok', icon: 'wifi' };
     if (mode === 'p2p') return { text: `P2P Direkt (${peers})`, cls: 'ok', icon: 'hub' };
     if (mode === 'local') return { text: 'Lokal (0 ms)', cls: 'ok', icon: 'devices' };
+    if (mode === 'spacetimedb') return { text: 'SpacetimeDB Live', cls: 'stdb', icon: 'bolt' };
     if (mode === 'supabase') return { text: 'Supabase Relay', cls: '', icon: 'cloud' };
     return { text: 'Lokal/LAN bereit', cls: 'ok', icon: 'wifi' };
+}
+
+function dismissStageLoader() {
+    const loader = document.getElementById('cg-stage-loader');
+    if (!loader || loader.classList.contains('fade')) return;
+    loader.classList.add('fade');
+    setTimeout(() => { try { loader.remove(); } catch (_) {} }, 320);
 }
 
 function closeStage(skipRefresh = false) {
@@ -348,6 +379,10 @@ function launchGame(gameId) {
 
     const perf = getPerfMode();
     const qs = new URLSearchParams({ cg_name: st.profile.appName, cg_token: st.azToken || '', cg_perf: perf });
+    if (st.spacetimedb?.configured && st.spacetimedb.url && st.spacetimedb.module) {
+        qs.set('cg_stdb_url', st.spacetimedb.url);
+        qs.set('cg_stdb_mod', st.spacetimedb.module);
+    }
     const iframe = h('iframe', {
         src: `${g.url}?${qs.toString()}`,
         title: g.name,
@@ -355,7 +390,20 @@ function launchGame(gameId) {
     });
     iframe.addEventListener('load', () => {
         try { iframe.focus(); iframe.contentWindow.focus(); } catch (_) {}
+        // Kurze Übergangspause, damit das Spiel fertig gerendert ist (ohne Login-Aufblitzen)
+        setTimeout(dismissStageLoader, 240);
     });
+    // Sicherheits-Fallback, falls das Spiel schon bereit ist
+    setTimeout(dismissStageLoader, 6000);
+
+    const stageLoader = h('div', { class: 'cg-stage-loader', id: 'cg-stage-loader', role: 'status', 'aria-live': 'polite' },
+        h('img', { class: 'cg-stage-loader-thumb', src: g.thumb, alt: '' }),
+        h('div', { class: 'cg-stage-loader-title', text: g.name }),
+        h('div', { class: 'cg-stage-loader-sub' },
+            h('span', { class: 'cg-spinner sm', 'aria-hidden': 'true' }),
+            h('span', { text: `${g.name} wird gestartet …` })
+        )
+    );
 
     const netPill = h('span', { class: 'cg-stage-pill ok', id: 'cg-stage-net' }, ic('wifi'), h('span', { text: 'Lokal/LAN bereit' }));
     const fpsPill = h('span', { class: 'cg-stage-pill', id: 'cg-stage-fps', text: perf === 'fast' ? '60 FPS Modus' : (perf === 'ultra' ? 'Ultra' : 'Auto FPS') });
@@ -394,6 +442,7 @@ function launchGame(gameId) {
     }, ic('fullscreen')) : null;
 
     const stage = h('div', { class: 'cg-stage', id: 'cg-game-stage' },
+        stageLoader,
         h('div', { class: 'cg-stage-bar' },
             netPill,
             fpsPill,
@@ -435,7 +484,7 @@ function renderShell() {
         }, ic('arrow_back')),
         h('div', { class: 'cg-rail-sep' }),
         railBtn('games', 'sports_esports', 'Spiele'),
-        railBtn('discord', 'forum', 'Discord', st.unreadDms),
+        railBtn('discord', 'forum', 'Chats', st.unreadDms),
         railBtn('friends', 'group', 'Freunde', st.incomingRequests),
         railBtn('leaderboard', 'leaderboard', 'Rangliste'),
         railBtn('profile', 'person', 'Profil'),
@@ -473,11 +522,26 @@ async function switchTab(tab) {
     if (st.pollTimer) { clearInterval(st.pollTimer); st.pollTimer = null; }
     closeRealtime();
     st.tab = tab;
+    const loadLabels = {
+        discord: 'Chats werden geladen …',
+        friends: 'Freundesliste wird geladen …',
+        leaderboard: 'Bestenliste wird geladen …',
+        owner: 'Owner-Dashboard wird geladen …'
+    };
+    st.loadingTab = !!loadLabels[tab];
+    st.loadingLabel = loadLabels[tab] || '';
     renderShell();
-    if (tab === 'discord') await loadDiscord();
-    else if (tab === 'friends') await loadFriends();
-    else if (tab === 'leaderboard') await loadLeaderboard();
-    else if (tab === 'owner' && st.isOwner) await loadOwnerDashboard();
+    try {
+        if (tab === 'discord') await loadDiscord();
+        else if (tab === 'friends') await loadFriends();
+        else if (tab === 'leaderboard') await loadLeaderboard();
+        else if (tab === 'owner' && st.isOwner) await loadOwnerDashboard();
+    } finally {
+        if (st) {
+            st.loadingTab = false;
+            renderMain();
+        }
+    }
 }
 
 function renderOnboarding() {
@@ -527,7 +591,7 @@ function renderOnboarding() {
             errEl.textContent = '';
             const check = Core().validateAppName(nameIn.value);
             if (!check.ok) { errEl.textContent = check.error; return; }
-            submitBtn.disabled = true;
+            setBtnLoading(submitBtn, true, 'Konto wird eingerichtet …');
             try {
                 const res = await apiJson('/games/me', {
                     method: 'PUT',
@@ -546,7 +610,7 @@ function renderOnboarding() {
             } catch (err) {
                 errEl.textContent = err.message || 'Konnte App-Name nicht speichern.';
             } finally {
-                submitBtn.disabled = false;
+                setBtnLoading(submitBtn, false);
             }
         }
     },
@@ -589,6 +653,10 @@ function renderMain() {
     const main = document.getElementById('cg-main');
     if (!main || !st) return;
     main.replaceChildren();
+    if (st.loadingTab) {
+        main.append(renderLoader(st.loadingLabel || 'Lädt …'));
+        return;
+    }
     if (st.tab === 'games') main.append(renderGamesView());
     else if (st.tab === 'discord') main.append(renderDiscordView());
     else if (st.tab === 'friends') main.append(renderFriendsView());
@@ -605,6 +673,9 @@ function renderGamesView() {
     const dbBadge = st.storage?.activeBackend === 'firebase'
         ? h('span', { class: 'cg-pill warn', title: st.storage.lastSupabaseError || 'Firebase Ausweich-Datenbank aktiv' }, ic('database'), 'Firebase-Fallback')
         : h('span', { class: 'cg-pill ok' }, ic('database'), 'Supabase aktiv');
+    const stdbBadge = st.spacetimedb?.configured
+        ? h('span', { class: 'cg-pill stdb', title: `SpacetimeDB Live: ${st.spacetimedb.url} (${st.spacetimedb.module})` }, ic('bolt'), 'SpacetimeDB Live')
+        : null;
 
     const askCodenBtn = h('button', {
         type: 'button',
@@ -626,7 +697,8 @@ function renderGamesView() {
                 h('div', { class: 'cg-hero-title' },
                     h('span', { text: p.appName }),
                     h('span', { class: 'cg-pill ok', text: `Level ${lvl.level}` }),
-                    dbBadge
+                    dbBadge,
+                    stdbBadge
                 ),
                 h('div', { class: 'cg-hero-meta' },
                     h('span', { text: `${p.totalScore || 0} Gesamtpunkte` }),
@@ -643,7 +715,7 @@ function renderGamesView() {
                 type: 'button',
                 class: 'cg-btn pri',
                 onclick: () => switchTab('discord')
-            }, ic('forum'), h('span', { text: 'CodenGames Discord' }))
+            }, ic('forum'), h('span', { text: 'CodenGames Chats' }))
         )
     );
 
@@ -693,9 +765,9 @@ function renderGamesView() {
 
     const quickRow = h('div', { class: 'cg-grid-2' },
         h('div', { class: 'cg-card' },
-            h('h3', {}, ic('forum'), 'Gaming-Community & Discord'),
-            h('p', { style: 'font-size:13.5px;color:var(--text-secondary);margin-bottom:12px', text: 'Schreibe im CodenGames Discord mit anderen Spielern, teile Koop-Raumcodes für Leuchtfeuer & Mondfeger oder starte deinen eigenen Clan-Server.' }),
-            h('button', { type: 'button', class: 'cg-btn pri sm', onclick: () => switchTab('discord') }, ic('forum'), 'Community öffnen')
+            h('h3', {}, ic('forum'), 'Gaming-Community & Chats'),
+            h('p', { style: 'font-size:13.5px;color:var(--text-secondary);margin-bottom:12px', text: 'Schreibe in den CodenGames Chats mit anderen Spielern, teile Koop-Raumcodes für Leuchtfeuer & Mondfeger oder starte deinen eigenen Clan-Server.' }),
+            h('button', { type: 'button', class: 'cg-btn pri sm', onclick: () => switchTab('discord') }, ic('forum'), 'Chats öffnen')
         ),
         h('div', { class: 'cg-card' },
             h('h3', {}, ic('group'), 'Freunde & Rangliste'),
@@ -708,6 +780,9 @@ function renderGamesView() {
     );
 
     const curPerf = getPerfMode();
+    const netRouteText = st.spacetimedb?.configured
+        ? (BLE_SUPPORTED ? '1. Bluetooth → 2. WLAN-LAN P2P → 3. SpacetimeDB Live → 4. Supabase' : '1. WLAN-LAN P2P → 2. SpacetimeDB Live → 3. Supabase')
+        : (BLE_SUPPORTED ? '1. Bluetooth → 2. WLAN-LAN P2P → 3. SpacetimeDB / Datenbank' : '1. WLAN-LAN P2P Direkt → 2. SpacetimeDB / Datenbank');
     const optBar = h('section', { class: 'cg-opt-bar', 'aria-label': 'Gerät, Leistung und Nahbereich-Verbindung' },
         h('div', { class: 'cg-opt-group' },
             h('span', { class: 'cg-pill ok' }, ic(IS_IPAD ? 'tablet_mac' : (IS_TOUCH_DEV ? 'tablet' : 'computer')), IS_IPAD ? 'iPad optimiert' : (IS_TOUCH_DEV ? 'Touch optimiert' : 'Computer optimiert')),
@@ -725,9 +800,9 @@ function renderGamesView() {
             )
         ),
         h('div', { class: 'cg-opt-group' },
-            h('span', { class: 'cg-opt-label', title: 'Multiplayer verbindet zuerst direkt (Bluetooth / gleiches WLAN via WebRTC P2P) und nutzt die Datenbank nur als Ausweichweg' },
+            h('span', { class: 'cg-opt-label', title: 'Multiplayer verbindet zuerst direkt (Bluetooth / gleiches WLAN via WebRTC P2P) und nutzt sonst SpacetimeDB Live oder Supabase' },
                 ic('wifi'),
-                BLE_SUPPORTED ? '1. Bluetooth → 2. WLAN-LAN P2P → 3. Datenbank' : '1. WLAN-LAN P2P Direkt → 2. Datenbank'
+                netRouteText
             ),
             h('button', {
                 type: 'button',
@@ -763,7 +838,7 @@ function renderGamesView() {
     );
 }
 
-// ---------- TAB 2: CODENGAMES DISCORD ----------
+// ---------- TAB 2: CODENGAMES CHATS ----------
 async function loadDiscord() {
     try {
         const [srvs, dms] = await Promise.all([
@@ -808,21 +883,25 @@ async function selectServer(serverId) {
 async function selectChannel(channelId) {
     st.discordMode = 'server';
     st.activeChannelId = channelId;
+    const msgBox = document.getElementById('cg-msg-list');
+    if (msgBox && !st.loadingTab) msgBox.replaceChildren(renderLoader('Nachrichten werden geladen …'));
     const res = await apiJson('/games/channels/' + encodeURIComponent(channelId) + '/messages');
     st.messages = res.messages || [];
     connectChannelRealtime('ch-' + channelId, () => refreshActiveChat(true));
-    renderMain();
+    if (!st.loadingTab) renderMain();
     scrollChatBottom();
 }
 
 async function selectDm(appName) {
     st.discordMode = 'dm';
+    const msgBox = document.getElementById('cg-msg-list');
+    if (msgBox && !st.loadingTab) msgBox.replaceChildren(renderLoader('Chat wird geladen …'));
     const res = await apiJson('/games/dms/' + encodeURIComponent(appName));
     st.activeDmPeer = res.peer;
     st.messages = res.messages || [];
     const pairTopic = 'dm-' + [st.profile.appName.toLowerCase(), appName.toLowerCase()].sort().join('_');
     connectChannelRealtime(pairTopic, () => refreshActiveChat(true));
-    renderMain();
+    if (!st.loadingTab) renderMain();
     scrollChatBottom();
     refreshGamesNavBadge();
 }
@@ -1289,12 +1368,20 @@ function renderFriendsView() {
 
 // ---------- TAB 4: BESTENLISTE ----------
 async function loadLeaderboard() {
+    if (!st) return;
+    st.loadingTab = true;
+    st.loadingLabel = 'Bestenliste wird geladen …';
+    renderMain();
     try {
         const res = await apiJson(`/games/leaderboard?game=${encodeURIComponent(st.lbGame)}&scope=${encodeURIComponent(st.lbScope)}`);
         st.leaderboard = res.leaderboard || [];
-        renderMain();
     } catch (e) {
         toast(e.message || 'Bestenliste konnte nicht geladen werden.', { type: 'warn' });
+    } finally {
+        if (st) {
+            st.loadingTab = false;
+            renderMain();
+        }
     }
 }
 
@@ -1476,7 +1563,7 @@ async function inspectPlayerModal(uid) {
 function renderOwnerView() {
     const od = st.ownerData;
     if (!od) {
-        return h('div', { class: 'cg-scroll' }, h('p', { text: 'Lade Owner-Übersicht …' }));
+        return renderLoader('Owner-Übersicht wird geladen …');
     }
     const q = (st.ownerQuery || '').toLowerCase();
     const filtered = (od.players || []).filter(p => !q || p.appName.toLowerCase().includes(q) || (p.email || '').toLowerCase().includes(q) || p.uid.toLowerCase().includes(q));
@@ -1490,7 +1577,22 @@ function renderOwnerView() {
     });
 
     const isSb = od.storage?.activeBackend === 'supabase';
-    const dbCard = h('div', { class: 'cg-card', style: 'margin-bottom:18px' },
+    const sbProbeBtn = h('button', {
+        type: 'button', class: 'cg-btn sm',
+        onclick: async () => {
+            setBtnLoading(sbProbeBtn, true, 'Prüfe …');
+            try {
+                const r = await apiJson('/games/admin/probe-supabase', { method: 'POST' });
+                st.storage = r.storage;
+                await loadOwnerDashboard();
+                toast(r.storage.activeBackend === 'supabase' ? 'Supabase verbunden!' : 'Fallback auf Firebase aktiv.', { type: 'info' });
+            } finally {
+                setBtnLoading(sbProbeBtn, false);
+            }
+        }
+    }, ic('refresh'), 'Supabase prüfen');
+
+    const dbCard = h('div', { class: 'cg-card', style: 'margin-bottom:14px' },
         h('div', { style: 'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px' },
             h('div', {},
                 h('h3', { style: 'margin-bottom:4px' }, ic('database'), 'Datenbank-Status (Primär: Supabase · Ausweich: Firebase)'),
@@ -1501,15 +1603,7 @@ function renderOwnerView() {
                 )
             ),
             h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
-                h('button', {
-                    type: 'button', class: 'cg-btn sm',
-                    onclick: async () => {
-                        const r = await apiJson('/games/admin/probe-supabase', { method: 'POST' });
-                        st.storage = r.storage;
-                        await loadOwnerDashboard();
-                        toast(r.storage.activeBackend === 'supabase' ? 'Supabase verbunden!' : 'Fallback auf Firebase aktiv.', { type: 'info' });
-                    }
-                }, ic('refresh'), 'Supabase prüfen'),
+                sbProbeBtn,
                 od.supabaseSql ? h('button', {
                     type: 'button', class: 'cg-btn sm pri',
                     onclick: async () => {
@@ -1521,6 +1615,54 @@ function renderOwnerView() {
         !isSb && od.supabaseSql ? h('details', { style: 'margin-top:10px' },
             h('summary', { style: 'cursor:pointer;font-size:12.5px;color:#3fd6b4', text: 'SQL-Setup für Supabase-Tabellen anzeigen (db/codengames-supabase.sql)' }),
             h('pre', { class: 'cg-code-box', text: od.supabaseSql })
+        ) : null
+    );
+
+    const stdb = od.storage?.spacetimedb || st.spacetimedb || {};
+    const stdbActive = !!stdb.configured && stdb.ready !== false;
+    const stdbProbeBtn = h('button', {
+        type: 'button', class: 'cg-btn sm',
+        onclick: async () => {
+            setBtnLoading(stdbProbeBtn, true, 'Prüfe …');
+            try {
+                const r = await apiJson('/games/admin/probe-spacetimedb', { method: 'POST' });
+                st.storage = r.storage;
+                st.spacetimedb = { configured: !!r.spacetimedb?.configured, url: r.spacetimedb?.url, module: r.spacetimedb?.module };
+                await loadOwnerDashboard();
+                toast(r.spacetimedb?.ready ? 'SpacetimeDB Live verbunden!' : (r.spacetimedb?.lastError || 'SpacetimeDB noch nicht konfiguriert.'), { type: r.spacetimedb?.ready ? 'success' : 'info' });
+            } finally {
+                setBtnLoading(stdbProbeBtn, false);
+            }
+        }
+    }, ic('bolt'), 'SpacetimeDB prüfen');
+
+    const stdbCard = h('div', { class: 'cg-card', style: 'margin-bottom:18px' },
+        h('div', { style: 'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px' },
+            h('div', {},
+                h('h3', { style: 'margin-bottom:4px' }, ic('bolt'), 'SpacetimeDB Live-Datenbank (Spiele & Live-Übertragung)'),
+                h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--text-secondary)' },
+                    h('span', {
+                        class: 'cg-pill ' + (stdbActive ? 'stdb' : 'warn'),
+                        text: stdb.configured ? (stdb.ready === false ? 'SpacetimeDB nicht erreichbar' : 'SpacetimeDB Live aktiv') : 'SpacetimeDB bereit (Modul-Env fehlt)'
+                    }),
+                    h('span', { text: `${stdb.url || 'https://maincloud.spacetimedb.com'}${stdb.module ? ' / ' + stdb.module : ''}` }),
+                    stdb.lastError ? h('span', { style: 'color:#f59e0b', text: `Hinweis: ${stdb.lastError}` }) : null
+                )
+            ),
+            h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+                stdbProbeBtn,
+                od.spacetimedbModule ? h('button', {
+                    type: 'button', class: 'cg-btn sm pri',
+                    onclick: async () => {
+                        try { await navigator.clipboard.writeText(od.spacetimedbModule); toast('SpacetimeDB-Modulcode kopiert! (db/spacetimedb/src/index.ts)', { type: 'success' }); } catch (_) {}
+                    }
+                }, ic('content_copy'), 'Modul-Code kopieren') : null
+            )
+        ),
+        od.spacetimedbModule ? h('details', { style: 'margin-top:10px' },
+            h('summary', { style: 'cursor:pointer;font-size:12.5px;color:#c084fc', text: 'SpacetimeDB Setup-Anleitung & Modul (db/spacetimedb/src/index.ts) anzeigen' }),
+            h('p', { style: 'font-size:12.5px;color:var(--text-secondary);margin-top:8px;line-height:1.5', text: '1. spacetime login  2. spacetime publish --project-path db/spacetimedb codengames  3. In Vercel SPACETIMEDB_URL=https://maincloud.spacetimedb.com und SPACETIMEDB_MODULE=codengames setzen.' }),
+            h('pre', { class: 'cg-code-box', text: od.spacetimedbModule })
         ) : null
     );
 
@@ -1591,6 +1733,7 @@ function renderOwnerView() {
         ),
         kpis,
         dbCard,
+        stdbCard,
         h('div', { class: 'cg-section-head' },
             h('h2', { text: `Spielerliste (${filtered.length})` }),
             searchIn
@@ -1614,12 +1757,20 @@ export const GamesView = {
         document.getElementById('open-sidebar-btn')?.classList.add('hidden');
         document.title = 'CodenGames · Coden AI';
 
-        // PostMessage-Listener für alle 3 Spiele (Zurück-Button, Live-Statistik-Sync, FPS & Transport-Modus)
+        // PostMessage-Listener für alle 3 Spiele (Zurück-Button, Live-Statistik-Sync, FPS, Ready & Transport-Modus)
         st.msgListener = (e) => {
             const d = e && e.data;
             if (!d || typeof d !== 'object') return;
             if (d.az === 'back' || d.lf === 'back' || d.mf === 'back') {
                 closeStage();
+                return;
+            }
+            if (d.codenGames === 'ready') {
+                setTimeout(dismissStageLoader, 160);
+                return;
+            }
+            if (d.codenGames === 'account_hint') {
+                toast(`Du spielst automatisch mit deinem CodenGames-Konto (${d.appName || st?.profile?.appName || ''}).`, { type: 'info' });
                 return;
             }
             if (d.codenGames === 'fps') {
@@ -1650,7 +1801,7 @@ export const GamesView = {
         };
         window.addEventListener('message', st.msgListener);
 
-        host.replaceChildren(h('div', { class: 'cg-app', style: 'align-items:center;justify-content:center;color:var(--text-secondary)' }, 'CodenGames wird geladen …'));
+        host.replaceChildren(h('div', { class: 'cg-app' }, renderLoader('CodenGames wird geladen …')));
 
         const me = await apiJson('/games/me');
         if (!st?.mounted) return;
@@ -1658,6 +1809,7 @@ export const GamesView = {
         st.azToken = me.azToken || '';
         st.isOwner = !!me.isOwner;
         st.storage = me.storage;
+        st.spacetimedb = me.spacetimedb || me.storage?.spacetimedb || null;
         st.incomingRequests = me.incomingRequests || 0;
         st.unreadDms = me.unreadDms || 0;
 

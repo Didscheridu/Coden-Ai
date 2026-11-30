@@ -6,7 +6,8 @@
       Stufe 1: Web Bluetooth (Nahbereich, wenn gekoppelt)
       Stufe 2: BroadcastChannel (0 ms auf dem gleichen Gerät)
       Stufe 3: Direktes WLAN / LAN Peer-to-Peer (WebRTC DataChannel, kein Datenbank-Traffic während des Spiels)
-      Stufe 4: Supabase Realtime (Ausweichweg, falls Direktverbindung blockiert ist)
+      Stufe 4: SpacetimeDB Live (WebSocket v1.json.spacetimedb, wenn konfiguriert)
+      Stufe 5: Supabase Realtime (Ausweichweg, falls Direktverbindung blockiert ist)
    5. Live-Statistik-Synchronisation zurück an CodenGames & Coden AI. */
 (function () {
   'use strict';
@@ -61,14 +62,22 @@
   }
 
   // ---------- 1. Auto-Login aus CodenGames übernehmen ----------
+  var STDB_KEY = 'codengames.stdb';
+  var stdbCfg = safeGetJson(localStorage, STDB_KEY) || { url: '', module: '' };
   var active = safeGetJson(localStorage, ACTIVE_KEY) || safeGetJson(sessionStorage, ACTIVE_KEY);
   try {
     var q = new URLSearchParams(location.search);
     var qName = q.get('cg_name');
     var qTok = q.get('cg_token');
     var qPerf = q.get('cg_perf');
+    var qStdbUrl = q.get('cg_stdb_url');
+    var qStdbMod = q.get('cg_stdb_mod');
     if (qPerf === 'fast' || qPerf === 'auto' || qPerf === 'ultra') {
       try { localStorage.setItem(PERF_KEY, qPerf); } catch (_) {}
+    }
+    if (qStdbUrl && qStdbMod) {
+      stdbCfg = { url: qStdbUrl.replace(/\/$/, ''), module: qStdbMod };
+      safeSetJson(localStorage, STDB_KEY, stdbCfg);
     }
     if (qName) {
       active = {
@@ -80,7 +89,8 @@
     }
   } catch (_) {}
 
-  if (active && active.appName) {
+  var HAS_CG_SESSION = !!(active && active.appName);
+  if (HAS_CG_SESSION) {
     var name = String(active.appName).trim().slice(0, 14);
     var tok = String(active.azToken || '').trim() || ('cg_local_' + name.toLowerCase());
     if (!safeGetJson(localStorage, CONSENT_KEY)) {
@@ -91,16 +101,30 @@
     try { localStorage.setItem('mondfeger.name', name); } catch (_) {}
   }
 
-  // ---------- 2. Vollbild + Computer & iPad Optimierung (CSS & Viewport) ----------
+  // ---------- 2. Vollbild + Computer & iPad Optimierung (CSS & Viewport) + Kein Login-Aufblitzen ----------
   (function injectDeviceOptimizations() {
-    var style = document.createElement('style');
-    style.id = 'cg-device-opt';
-    style.textContent = [
+    var cssRules = [
       'html, body { width: 100vw !important; height: 100dvh !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; overscroll-behavior: none !important; -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; -webkit-tap-highlight-color: transparent !important; }',
       'canvas { display: block !important; touch-action: none !important; }',
       'input, textarea, select { -webkit-user-select: text !important; user-select: text !important; touch-action: manipulation !important; }',
       'button { touch-action: manipulation !important; }'
-    ].join('\n');
+    ];
+    // Bei aktivem CodenGames-Konto: Arena Zero Login-Screen SOFORT vor dem ersten Paint ausblenden!
+    if (HAS_CG_SESSION) {
+      cssRules.push('#sLogin, #auth { display: none !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }');
+      document.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('#bAcct') : null;
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (window.parent !== window) {
+          try { window.parent.postMessage({ codenGames: 'account_hint', appName: active && active.appName || '' }, '*'); } catch (_) {}
+        }
+      }, true);
+    }
+    var style = document.createElement('style');
+    style.id = 'cg-device-opt';
+    style.textContent = cssRules.join('\n');
     (document.head || document.documentElement).appendChild(style);
 
     // iPad: Safari-Pinch-Zoom verhindern & Touch-Klasse zuverlässig setzen
@@ -334,6 +358,7 @@
       if (s.lanPeers > 0) return { mode: 'lan', peers: s.lanPeers };
       if (s.p2pPeers > 0) best = { mode: 'p2p', peers: s.p2pPeers };
       else if (s.localPeers > 0 && best.mode !== 'p2p') best = { mode: 'local', peers: s.localPeers };
+      else if (s.stdbConnected && (best.mode === 'idle' || best.mode === 'supabase')) best = { mode: 'spacetimedb', peers: 0 };
       else if (s.joined && best.mode === 'idle') best = { mode: 'supabase', peers: 0 };
     }
     return best;
@@ -348,13 +373,14 @@
         mode: info.mode,
         peers: info.peers,
         bluetoothSupported: !!(navigator.bluetooth && navigator.bluetooth.requestDevice),
-        webrtcSupported: typeof RTCPeerConnection === 'function'
+        webrtcSupported: typeof RTCPeerConnection === 'function',
+        spacetimedbConfigured: !!(stdbCfg && stdbCfg.url && stdbCfg.module)
       }, '*');
     } catch (_) {}
   }
 
-  // Transparenter WebSocket-Wrapper nur für Supabase Realtime Spielräume:
-  // Schaltet automatisch auf Bluetooth -> BroadcastChannel -> WebRTC LAN P2P hoch und nutzt Supabase nur als Signaling / Ausweichweg!
+  // Transparenter WebSocket-Wrapper für Spielräume:
+  // 1. Bluetooth -> 2. BroadcastChannel (Lokal) -> 3. WebRTC LAN P2P -> 4. SpacetimeDB Live WebSocket -> 5. Supabase Realtime Fallback
   var NativeWebSocket = window.WebSocket;
   if (typeof NativeWebSocket === 'function') {
     var SmartGameSocket = function (url, protocols) {
@@ -368,10 +394,11 @@
       var topic = '';
       var roomKey = '';
       var bc = null;
+      var stdbWs = null;
       var peers = {}; // peerId -> { pc, dc, isLan }
       var seenSeq = {};
       var seqCounter = 0;
-      var state = { joined: false, lanPeers: 0, p2pPeers: 0, localPeers: 0 };
+      var state = { joined: false, lanPeers: 0, p2pPeers: 0, localPeers: 0, stdbConnected: false };
       activeSockets.push(state);
 
       var wrapper = {
@@ -443,7 +470,6 @@
         if (peers[peerId]) return peers[peerId];
         var pc;
         try {
-          // Lokale LAN-Kandidaten (host) werden von WebRTC automatisch bevorzugt + STUN als P2P-Hilfe
           pc = new RTCPeerConnection({
             iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
           });
@@ -456,7 +482,6 @@
         function bindDc(dc) {
           entry.dc = dc;
           dc.onopen = function () {
-            // Prüfen, ob echter lokaler LAN-Host-Kandidat (gleiches WLAN/Internet) aktiv ist
             if (typeof pc.getStats === 'function') {
               pc.getStats().then(function (stats) {
                 stats.forEach(function (rep) {
@@ -497,7 +522,6 @@
         };
 
         if (initiator) {
-          // Unordered + maxRetransmits:0 = minimale Latenz (kein TCP-Head-of-Line-Lag!)
           var dc = pc.createDataChannel('cg-game', { ordered: false, maxRetransmits: 0 });
           bindDc(dc);
           pc.createOffer().then(function (offer) {
@@ -547,6 +571,75 @@
         }
       }
 
+      // Stufe 4: SpacetimeDB Live-Übertragung (wss://<host>/v1/database/<module>/subscribe)
+      function connectSpacetimeLive(room) {
+        if (!stdbCfg || !stdbCfg.url || !stdbCfg.module) return;
+        try {
+          var wsUrl = stdbCfg.url.replace(/^http/i, 'ws') + '/v1/database/' + encodeURIComponent(stdbCfg.module) + '/subscribe';
+          stdbWs = new NativeWebSocket(wsUrl, 'v1.json.spacetimedb');
+          stdbWs.onopen = function () {
+            state.stdbConnected = true;
+            var safeRoom = String(room).replace(/[^a-zA-Z0-9_-]/g, '');
+            try {
+              stdbWs.send(JSON.stringify({
+                Subscribe: {
+                  query_strings: ["SELECT * FROM cg_live_packets WHERE room = '" + safeRoom + "'"],
+                  request_id: 1
+                }
+              }));
+            } catch (_) {}
+            notifyNetMode();
+          };
+          stdbWs.onmessage = function (ev) {
+            try {
+              var msg = JSON.parse(ev.data);
+              var tu = msg && msg.TransactionUpdate && msg.TransactionUpdate.status && msg.TransactionUpdate.status.Committed && msg.TransactionUpdate.status.Committed.tables;
+              if (!Array.isArray(tu)) return;
+              for (var i = 0; i < tu.length; i++) {
+                if (tu[i].table_name !== 'cg_live_packets') continue;
+                var updates = tu[i].updates || [];
+                for (var j = 0; j < updates.length; j++) {
+                  var ins = updates[j].inserts || [];
+                  for (var k = 0; k < ins.length; k++) {
+                    var row = typeof ins[k] === 'string' ? JSON.parse(ins[k]) : ins[k];
+                    var sender = Array.isArray(row) ? row[2] : row.sender;
+                    var pStr = Array.isArray(row) ? row[3] : row.payload_json;
+                    if (sender && sender !== selfId && pStr) {
+                      deliverToGame(JSON.parse(pStr), sender);
+                    }
+                  }
+                }
+              }
+            } catch (_) {}
+          };
+          stdbWs.onclose = function () {
+            state.stdbConnected = false;
+            notifyNetMode();
+          };
+          stdbWs.onerror = function () {
+            state.stdbConnected = false;
+            notifyNetMode();
+          };
+        } catch (_) {}
+      }
+
+      function sendViaSpacetime(wrapped) {
+        if (!stdbWs || stdbWs.readyState !== 1) return false;
+        try {
+          stdbWs.send(JSON.stringify({
+            CallReducer: {
+              reducer: 'send_live_packet',
+              args: JSON.stringify([roomKey, selfId, JSON.stringify(wrapped), Date.now()]),
+              request_id: ++seqCounter,
+              flags: 0
+            }
+          }));
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
       function setupLocalChannels(room) {
         roomKey = room;
         // Stufe 1: Web Bluetooth Listener
@@ -575,13 +668,14 @@
             bc.postMessage({ kind: 'ping', from: selfId });
           } catch (_) {}
         }
+        // Stufe 4: SpacetimeDB Live WebSocket (wenn konfiguriert)
+        connectSpacetimeLive(roomKey);
       }
 
       function handleOutbound(dataStr) {
         var parsed = null;
         try { parsed = JSON.parse(dataStr); } catch (_) {}
 
-        // phx_join abfangen -> Raum merken & lokale + WebRTC LAN-Erkennung anstoßen
         if (parsed && parsed.event === 'phx_join' && parsed.topic && parsed.topic.indexOf('realtime:') === 0) {
           topic = parsed.topic;
           state.joined = true;
@@ -592,7 +686,6 @@
           return;
         }
 
-        // Spielpakete (broadcast event 'm'): ZUERST lokale / direkte Wege probieren!
         if (parsed && parsed.event === 'broadcast' && parsed.payload && parsed.payload.event === 'm') {
           var gamePkt = parsed.payload.payload;
           var wrapped = (gamePkt && typeof gamePkt === 'object')
@@ -601,14 +694,12 @@
           var deliveredDirect = false;
 
           // Stufe 1: Web Bluetooth
-          if (BLE.connected && BLE.send({ room: roomKey, p: wrapped })) {
-            deliveredDirect = true;
-          }
+          if (BLE.connected && BLE.send({ room: roomKey, p: wrapped })) deliveredDirect = true;
           // Stufe 2: Gleiches Gerät (BroadcastChannel)
           if (bc && state.localPeers > 0) {
             try { bc.postMessage({ kind: 'm', from: selfId, p: wrapped }); deliveredDirect = true; } catch (_) {}
           }
-          // Stufe 3: Direktes WLAN / LAN WebRTC DataChannel P2P (umgeht die Datenbank komplett!)
+          // Stufe 3: Direktes WLAN / LAN WebRTC DataChannel P2P
           var sentRtc = 0;
           var payloadJson = '';
           for (var pid in peers) {
@@ -623,14 +714,18 @@
           }
           if (sentRtc > 0) deliveredDirect = true;
 
-          // Stufe 4: Nur wenn KEIN direkter Kanal (Bluetooth / Lokal / WebRTC LAN) verbunden ist -> Supabase-Ausweichweg
+          // Stufe 4: SpacetimeDB Live-Übertragung (wenn kein direkter Kanal aktiv & SpacetimeDB verbunden)
+          if (!deliveredDirect && state.stdbConnected && sendViaSpacetime(wrapped)) {
+            deliveredDirect = true;
+          }
+
+          // Stufe 5: Supabase Realtime Ausweichweg
           if (!deliveredDirect && raw.readyState === 1) {
             raw.send(dataStr);
           }
           return;
         }
 
-        // Heartbeats / System-Events normal über WebSocket
         if (raw.readyState === 1) raw.send(dataStr);
       }
 
@@ -639,7 +734,9 @@
         state.lanPeers = 0;
         state.p2pPeers = 0;
         state.localPeers = 0;
+        state.stdbConnected = false;
         if (bc) { try { bc.close(); } catch (_) {} bc = null; }
+        if (stdbWs) { try { stdbWs.close(); } catch (_) {} stdbWs = null; }
         for (var k in peers) {
           try { peers[k].dc && peers[k].dc.close(); } catch (_) {}
           try { peers[k].pc && peers[k].pc.close(); } catch (_) {}
@@ -681,7 +778,7 @@
     window.WebSocket = SmartGameSocket;
   }
 
-  // ---------- 5. Fallback-Token-Schutz für Arena Zero RPCs ----------
+  // ---------- 5. Auto-Login- & Fallback-Token-Schutz für Arena Zero RPCs ----------
   var origFetch = window.fetch;
   if (typeof origFetch === 'function') {
     window.fetch = function (input, init) {
@@ -690,25 +787,27 @@
         if (url.indexOf('/rest/v1/rpc/az_') !== -1 && init && typeof init.body === 'string') {
           var body = JSON.parse(init.body);
           var token = body && body.p_token ? String(body.p_token) : '';
+          var fn = url.split('/rest/v1/rpc/')[1].split('?')[0];
+          var cur = safeGetJson(localStorage, SESS_KEY) || {};
+          var playerName = cur.n || (active && active.appName) || 'Spieler';
+
           if (token.indexOf('cg_local_') === 0) {
-            var fn = url.split('/rest/v1/rpc/')[1].split('?')[0];
-            var cur = safeGetJson(localStorage, SESS_KEY) || {};
-            var resp = { ok: true, name: cur.n || (active && active.appName) || 'Spieler' };
+            var resp = { ok: true, name: playerName };
             if (fn === 'az_get_progress') {
-              var passLocal = safeGetJson(localStorage, 'arenazero.pass.' + (resp.name || 'gast')) || safeGetJson(localStorage, 'arenazero.pass') || {};
+              var passLocal = safeGetJson(localStorage, 'arenazero.pass.' + (playerName || 'gast')) || safeGetJson(localStorage, 'arenazero.pass') || {};
               resp = { ok: true, xp: Number(passLocal.xp) || 0, skin: passLocal.skin || 'none', cos: passLocal.cos || {} };
             } else if (fn === 'az_add_xp') {
               var add = Math.max(0, Number(body.p_xp) || 0);
-              var pk = 'arenazero.pass.' + (resp.name || 'gast');
+              var pk = 'arenazero.pass.' + (playerName || 'gast');
               var prev = safeGetJson(localStorage, pk) || { xp: 0, skin: 'none', cos: {} };
               prev.xp = (Number(prev.xp) || 0) + add;
               safeSetJson(localStorage, pk, prev);
               resp = { ok: true, added: add, xp: prev.xp };
             } else if (fn === 'az_get_stats') {
-              var st = safeGetJson(localStorage, 'arenazero.stats.' + (resp.name || 'gast'));
+              var st = safeGetJson(localStorage, 'arenazero.stats.' + (playerName || 'gast'));
               resp = { ok: true, stats: st || null };
             } else if (fn === 'az_save_stats') {
-              if (body.p_stats) safeSetJson(localStorage, 'arenazero.stats.' + (resp.name || 'gast'), body.p_stats);
+              if (body.p_stats) safeSetJson(localStorage, 'arenazero.stats.' + (playerName || 'gast'), body.p_stats);
               resp = { ok: true };
             } else if (fn === 'az_set_skin' || fn === 'az_set_cos') {
               resp = { ok: true };
@@ -717,6 +816,29 @@
               status: 200,
               headers: { 'Content-Type': 'application/json' }
             }));
+          }
+
+          // Auch bei echten Supabase-Tokens: Arena Zero darf den CodenGames-Nutzer NIE zurück zum Login-Screen schicken!
+          if (HAS_CG_SESSION && fn === 'az_resume') {
+            return origFetch.apply(this, arguments).then(function (r) {
+              return r.clone().json().then(function (j) {
+                if (j && j.ok) return r;
+                return new Response(JSON.stringify({ ok: true, name: playerName }), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' }
+                });
+              }).catch(function () {
+                return new Response(JSON.stringify({ ok: true, name: playerName }), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' }
+                });
+              });
+            }).catch(function () {
+              return new Response(JSON.stringify({ ok: true, name: playerName }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' }
+              });
+            });
           }
         }
       } catch (_) {}
@@ -823,7 +945,19 @@
     if (document.visibilityState === 'hidden') syncStats(true);
   });
   window.addEventListener('beforeunload', function () { syncStats(true); });
+  var readySent = false;
+  function notifyReady() {
+    if (readySent) return;
+    readySent = true;
+    if (window.parent !== window) {
+      try { window.parent.postMessage({ codenGames: 'ready', game: GAME_ID }, '*'); } catch (_) {}
+    }
+  }
+  window.addEventListener('DOMContentLoaded', function () {
+    requestAnimationFrame(function () { requestAnimationFrame(notifyReady); });
+  });
   window.addEventListener('load', function () {
-    setTimeout(function () { syncStats(true); notifyNetMode(); }, 1200);
+    notifyReady();
+    setTimeout(function () { syncStats(true); notifyNetMode(); }, 900);
   });
 })();

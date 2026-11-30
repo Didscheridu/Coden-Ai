@@ -94,7 +94,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 300,
-      "includeFiles": "{kit/**,firebase-applet-config.json,db/codengames-supabase.sql}"
+      "includeFiles": "{kit/**,firebase-applet-config.json,db/codengames-supabase.sql,db/spacetimedb/**}"
     }
   },
   "crons": [
