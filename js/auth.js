@@ -61,20 +61,35 @@ async function applyUser(fbUser) {
     auth.currentUser = null;
   } else {
     let isOwner = false;
+    let bannedMsg = '';
     try {
       const res = await fetch('/api/me', {
         headers: { Authorization: `Bearer ${await fbUser.getIdToken()}` }
       });
-      if (res.ok) isOwner = (await res.json()).isOwner === true;
+      if (res.ok) {
+        isOwner = (await res.json()).isOwner === true;
+      } else if (res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        if (errData?.banned) {
+          bannedMsg = errData.error || 'Dein Konto wurde vom Administrator gesperrt.';
+        }
+      }
     } catch (_) { /* offline: kein Owner */ }
     if (seq !== applySeq) return;
-    auth.currentUser = {
-      uid: fbUser.uid,
-      email: fbUser.email,
-      emailVerified: !!fbUser.emailVerified,
-      isOwner,
-      getIdToken: (force) => fbUser.getIdToken(force)
-    };
+    if (bannedMsg) {
+      auth.currentUser = null;
+      signOut(fbAuth).catch(() => {});
+      const errEl = typeof document !== 'undefined' ? document.getElementById('auth-error-msg') : null;
+      if (errEl) { errEl.textContent = bannedMsg; errEl.style.display = 'block'; }
+    } else {
+      auth.currentUser = {
+        uid: fbUser.uid,
+        email: fbUser.email,
+        emailVerified: !!fbUser.emailVerified,
+        isOwner,
+        getIdToken: (force) => fbUser.getIdToken(force)
+      };
+    }
   }
   if (seq !== applySeq) return;
   authInitialized = true;

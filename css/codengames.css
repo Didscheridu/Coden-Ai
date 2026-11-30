@@ -449,6 +449,23 @@ body:not([data-view="chat"]) .cg-welcome-popup {
     color: #f59e0b;
     border-color: rgba(245, 158, 11, 0.28);
 }
+.cg-pill.danger {
+    background: rgba(248, 113, 113, 0.16);
+    color: #f87171;
+    border-color: rgba(248, 113, 113, 0.35);
+}
+body:not(.is-owner) .sb-owner-only {
+    display: none !important;
+}
+.own-page {
+    padding: 24px clamp(16px, 3vw, 36px) 48px;
+    width: 100%;
+    max-width: 1220px;
+    margin: 0 auto;
+}
+.own-row-banned {
+    background: rgba(248, 113, 113, 0.06);
+}
 
 /* ---------- 6. Spiele-Hub ---------- */
 .cg-hero {

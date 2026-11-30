@@ -427,6 +427,49 @@ function createMockSupabase() {
     readData.j.settings.sidebarCollapsed === undefined &&
     readData.j.settings.dictationMode === undefined, true);
 
+  // ---------- 8. Owner-Tab: Alle Coden-Nutzer sehen & Bannen / Entbannen ----------
+  // Alle drei Nutzer über /me registrieren
+  await call('/me', null, T.anna);
+  await call('/me', null, T.ben);
+  await call('/me', null, T.owner);
+
+  chk('Normaler Nutzer bekommt 403 bei /api/admin/users', (await call('/admin/users', null, T.anna)).s, 403);
+  const allUsers = await call('/admin/users?refresh=1', null, T.owner);
+  chk('Owner sieht alle Coden-Nutzer inkl. Anna, Ben & Owner',
+    allUsers.s === 200 && allUsers.j.totals.total >= 3 &&
+    allUsers.j.users.some(u => u.uid === 'uid_anna' && u.email === 'anna@test.de') &&
+    allUsers.j.users.some(u => u.uid === 'uid_ben' && u.email === 'ben@test.de'), true);
+
+  chk('Owner kann sich nicht selbst bannen (400)', (await call('/admin/users/uid_owner/ban', { reason: 'test' }, T.owner, 'POST')).s, 400);
+  const banRes = await call('/admin/users/uid_ben/ban', { reason: 'Spam im Chat', email: 'ben@test.de' }, T.owner, 'POST');
+  chk('Owner bannt Nutzer Ben erfolgreich', banRes.s === 200 && banRes.j.ok === true, true);
+
+  // Gebannter Nutzer wird überall sofort mit 403 + banned:true blockiert (Coden AI & CodenGames)
+  const benMe = await call('/me', null, T.ben);
+  const benGames = await call('/games/me', null, T.ben);
+  chk('Gebannter Nutzer wird auf /api/me & /api/games/me sofort mit 403 gesperrt',
+    benMe.s === 403 && benMe.j.banned === true && benMe.j.error.includes('Spam im Chat') &&
+    benGames.s === 403 && benGames.j.banned === true, true);
+
+  const afterBanList = await call('/admin/users?refresh=1', null, T.owner);
+  chk('Owner-Nutzerliste zeigt Ben als gebannt mit Grund',
+    afterBanList.s === 200 && afterBanList.j.totals.banned === 1 &&
+    afterBanList.j.users.some(u => u.uid === 'uid_ben' && u.banned === true && u.banReason === 'Spam im Chat'), true);
+
+  // Entbannen stellt Zugriff sofort wieder her
+  const unbanRes = await call('/admin/users/uid_ben/ban', null, T.owner, 'DELETE');
+  chk('Owner entbannt Ben erfolgreich', unbanRes.s === 200 && unbanRes.j.ok === true, true);
+  const benBack = await call('/me', null, T.ben);
+  chk('Entbannter Nutzer kann Coden sofort wieder nutzen (200)', benBack.s === 200, true);
+
+  // Frontend-Verdrahtung des Owner-Tabs prüfen
+  const ownIdxHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const ownLayJs = fs.readFileSync(path.join(root, 'js/layout.js'), 'utf8');
+  chk('Owner-Tab (#/owner) in Sidebar & Layout registriert + nur für Owner sichtbar',
+    ownIdxHtml.includes('id="open-owner-btn"') && ownIdxHtml.includes('sb-owner-only') &&
+    ownLayJs.includes("Router.register('owner', OwnerView)") &&
+    fs.existsSync(path.join(root, 'js/owner.js')), true);
+
   await finish();
 })();
 

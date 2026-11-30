@@ -16,6 +16,7 @@ import { DesignView, designCard, listDesigns } from './design.js';
 import { BriefView } from './brief.js';
 import { BrowserView } from './browser-ui.js';
 import { GamesView, mountGamesWelcomePopup, refreshGamesNavBadge } from './codengames.js';
+import { OwnerView } from './owner.js';
 
 const $ = (id) => document.getElementById(id);
 let getSessions = () => [];
@@ -138,10 +139,11 @@ export const Layout = {
             Router.register('morgenbrief', BriefView);
             Router.register('browser', BrowserView);
             Router.register('games', GamesView);
+            Router.register('owner', OwnerView);
             const nav = (id, path) => $(id)?.addEventListener('click', (e) => { e.preventDefault(); Router.go(path); });
             // Bereiche mit Tabs: Klick führt zum zuletzt benutzten Tab (z. B. Erstellen → Design)
             const hubNav = (id, hubId) => $(id)?.addEventListener('click', (e) => { e.preventDefault(); Router.go(lastTab(hubId)); });
-            hubNav('open-apps-btn', 'erstellen'); hubNav('open-study-btn', 'lernen'); hubNav('open-projects-btn', 'wissen'); nav('open-artifacts-btn', 'artefakte'); nav('open-mcp-btn', 'verbindungen'); nav('open-buddy-btn', 'buddy'); nav('open-games-btn', 'games'); nav('open-humanizer-btn', 'humanizer'); nav('open-research-btn', 'research'); nav('open-design-btn', 'design'); nav('open-brief-btn', 'morgenbrief'); nav('open-browser-btn', 'browser');
+            hubNav('open-apps-btn', 'erstellen'); hubNav('open-study-btn', 'lernen'); hubNav('open-projects-btn', 'wissen'); nav('open-artifacts-btn', 'artefakte'); nav('open-mcp-btn', 'verbindungen'); nav('open-buddy-btn', 'buddy'); nav('open-games-btn', 'games'); nav('open-owner-btn', 'owner'); nav('open-humanizer-btn', 'humanizer'); nav('open-research-btn', 'research'); nav('open-design-btn', 'design'); nav('open-brief-btn', 'morgenbrief'); nav('open-browser-btn', 'browser');
             $('we-all')?.addEventListener('click', () => Router.go('artefakte'));
             // "Neu" und Chats in der Seitenleiste führen immer zurück in den Chat
             $('sb-new')?.addEventListener('click', () => Router.go('chat'));
