@@ -79,10 +79,15 @@ api.get('/me', requireAuth, (req, res) => {
 });
 
 // ---------- Nutzerdaten (Chats + Einstellungen) ----------
-// Geheimnisse (eigene API-Keys, E-Mail-Passwort) werden NIE in Firestore gespeichert.
+// Geheimnisse (eigene API-Keys, E-Mail-Passwort) & rein gerätelokale UI-Felder werden NIE in Firestore gespeichert.
+const LOCAL_ONLY_SETTING_KEYS = [
+  'tourDone', 'dictationMode', 'sidebarCollapsed', 'splitRatio',
+  'lastActiveView', 'audioMuted', 'panelWidth', 'scrollPos', 'codengamesPerf'
+];
 function stripSecrets(settings) {
   const s = { ...(settings && typeof settings === 'object' ? settings : {}) };
   delete s.apiKey;
+  for (const k of LOCAL_ONLY_SETTING_KEYS) delete s[k];
   if (s.emailConfig && typeof s.emailConfig === 'object') {
     s.emailConfig = {
       provider: String(s.emailConfig.provider || 'gmail').slice(0, 32),
@@ -90,7 +95,7 @@ function stripSecrets(settings) {
       password: ''
     };
   }
-  const priority = ['study', 'humanizer', 'tourDone', 'browserAllowedDomains', 'dictationMode', 'learningProfile', 'weakTopics', 'tutorMode', 'aiPrefs', 'userName', 'persona', 'customPersona', 'fontSize', 'theme', 'instructions', 'memoryOn', 'memoryItems', 'assistants', 'skills', 'webSearch', 'researchDepth', 'designBrand', 'emailConfig'];
+  const priority = ['study', 'humanizer', 'browserAllowedDomains', 'learningProfile', 'weakTopics', 'tutorMode', 'aiPrefs', 'userName', 'persona', 'customPersona', 'fontSize', 'theme', 'instructions', 'memoryOn', 'memoryItems', 'assistants', 'skills', 'webSearch', 'researchDepth', 'designBrand', 'emailConfig'];
   const keys = [...new Set([...priority.filter(k => k in s), ...Object.keys(s)])].slice(0, 40);
   const trimmed = {};
   for (const k of keys) trimmed[k] = s[k];
@@ -101,6 +106,43 @@ const sanitizeSessionId = (id, idx) => {
   const cleaned = String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
   return cleaned || `chat_${idx}`;
 };
+
+function normalizeSessionForDb(raw, uid, i, now) {
+  const r = raw || {};
+  const msgs = Array.isArray(r.messages) ? r.messages.slice(-1000).map((m) => {
+    if (!m || typeof m !== 'object') return m;
+    const out = { text: String(m.text ?? '').slice(0, 120000), isUser: !!m.isUser };
+    if (typeof m.displayHTML === 'string' && m.displayHTML && m.displayHTML !== out.text) {
+      out.displayHTML = m.displayHTML.slice(0, 120000);
+    }
+    if (m.think && typeof m.think === 'object') {
+      const th = {
+        ...(Number.isFinite(m.think.secs) ? { secs: m.think.secs } : {}),
+        ...(Array.isArray(m.think.steps) && m.think.steps.length ? { steps: m.think.steps.slice(0, 12).map(x => String(x).slice(0, 180)) } : {}),
+        ...(typeof m.think.text === 'string' && m.think.text.trim() ? { text: m.think.text.slice(0, 800) } : {})
+      };
+      if (Object.keys(th).length) out.think = th;
+    }
+    return out;
+  }) : [];
+  return {
+    id: sanitizeSessionId(r.id, i),
+    uid,
+    title: String(r.title || 'Neuer Chat').slice(0, 200),
+    messages: msgs,
+    pinned: !!r.pinned,
+    unread: !!r.unread,
+    projectId: r.projectId || null,
+    assistantId: r.assistantId || null,
+    orderIndex: Number.isFinite(r.orderIndex) ? r.orderIndex : i,
+    createdAt: r.createdAt || now,
+    updatedAt: r.updatedAt || now
+  };
+}
+
+function sessionFingerprint(s) {
+  return JSON.stringify([s.title || '', s.messages || [], !!s.pinned, !!s.unread, s.projectId || null, s.assistantId || null, s.orderIndex ?? 0]);
+}
 
 api.get('/data', requireAuth, async (req, res) => {
   const uid = req.user.uid;
@@ -173,38 +215,76 @@ api.get('/data', requireAuth, async (req, res) => {
 });
 
 api.put('/data', requireAuth, rateLimit('data', 30, 60), async (req, res) => {
-  const { sessions, settings } = req.body || {};
+  const body = req.body || {};
+  const uid = req.user.uid;
+  const now = db.nowIso();
+
+  // Delta-Modus: Client schickt NUR geänderte/gelöschte Chats -> 1 statt 300 Firestore-Writes!
+  if (body.delta === true) {
+    const upsertRaw = Array.isArray(body.upsertSessions) ? body.upsertSessions : [];
+    const deleteIds = Array.isArray(body.deleteIds) ? body.deleteIds.map((id, i) => sanitizeSessionId(id, i)).slice(0, 300) : [];
+    const sessionOrder = Array.isArray(body.sessionOrder) ? body.sessionOrder.map((id, i) => sanitizeSessionId(id, i)).slice(0, 300) : null;
+    const hasSettings = body.settings && typeof body.settings === 'object';
+    const serialized = JSON.stringify(upsertRaw);
+    if (serialized.length > 3_000_000) return res.status(413).json({ error: 'Zu viele Daten.' });
+
+    const upserts = upsertRaw.slice(0, 300).map((raw, i) => normalizeSessionForDb(raw, uid, i, now));
+
+    if (neon.isConfigured()) {
+      const existingRow = (await neon.select('user_data', { uid }).catch(() => []))[0] || null;
+      const byId = new Map((Array.isArray(existingRow?.sessions) ? existingRow.sessions : []).map(s => [s.id, s]));
+      for (const delId of deleteIds) byId.delete(delId);
+      for (const s of upserts) byId.set(s.id, s);
+      const merged = sessionOrder
+        ? [...sessionOrder.map(id => byId.get(id)).filter(Boolean), ...[...byId.values()].filter(s => !sessionOrder.includes(s.id))]
+        : [...byId.values()];
+      const nextSettings = hasSettings ? stripSecrets(body.settings) : (existingRow?.settings || {});
+      await neon.upsert('user_data', {
+        uid,
+        sessions: JSON.stringify(merged.slice(0, 300)),
+        settings: JSON.stringify(nextSettings),
+        updated_at: now
+      }, ['uid']);
+      return res.json({ ok: true, backend: 'neon', delta: true, written: upserts.length, deleted: deleteIds.length });
+    }
+
+    for (const s of upserts) {
+      await db.setDoc(`user_data/${uid}/sessions/${s.id}`, s);
+    }
+    for (const delId of deleteIds) {
+      await db.deleteDoc(`user_data/${uid}/sessions/${delId}`).catch(() => {});
+    }
+    if (hasSettings || sessionOrder) {
+      const prevDoc = cleanDoc(await db.getDoc(`user_data/${uid}`).catch(() => null));
+      await db.setDoc(`user_data/${uid}`, {
+        uid,
+        settings: hasSettings ? stripSecrets(body.settings) : (prevDoc.settings || {}),
+        sessionOrder: sessionOrder || prevDoc.sessionOrder || [],
+        updatedAt: now
+      });
+    }
+    return res.json({ ok: true, delta: true, written: upserts.length, deleted: deleteIds.length });
+  }
+
+  // Klassischer Vollabgleich (abwärtskompatibel) – schreibt in Firestore trotzdem NUR geänderte Chats!
+  const { sessions, settings } = body;
   if (!Array.isArray(sessions) || typeof settings !== 'object' || settings === null) {
     return res.status(400).json({ error: 'Ungültige Daten.' });
   }
   const serialized = JSON.stringify(sessions);
   if (serialized.length > 3_000_000) return res.status(413).json({ error: 'Zu viele Daten.' });
 
-  const uid = req.user.uid;
-  const now = db.nowIso();
   const cleanSettings = stripSecrets(settings);
   const keptIds = [];
   const seen = new Set();
 
   const limitedSessions = sessions.slice(0, 300).map((raw, i) => {
-    const r = raw || {};
-    let id = sanitizeSessionId(r.id, i);
-    while (seen.has(id)) id = `${id.slice(0, 110)}_${i}`;
-    seen.add(id);
-    keptIds.push(id);
-    return {
-      id,
-      uid,
-      title: String(r.title || 'Neuer Chat').slice(0, 200),
-      messages: Array.isArray(r.messages) ? r.messages.slice(-1000) : [],
-      pinned: !!r.pinned,
-      unread: !!r.unread,
-      projectId: r.projectId || null,
-      assistantId: r.assistantId || null,
-      orderIndex: i,
-      createdAt: r.createdAt || now,
-      updatedAt: r.updatedAt || now
-    };
+    const s = normalizeSessionForDb(raw, uid, i, now);
+    while (seen.has(s.id)) s.id = `${s.id.slice(0, 110)}_${i}`;
+    seen.add(s.id);
+    keptIds.push(s.id);
+    s.orderIndex = i;
+    return s;
   });
 
   if (neon.isConfigured()) {
@@ -217,14 +297,21 @@ api.put('/data', requireAuth, rateLimit('data', 30, 60), async (req, res) => {
     return res.json({ ok: true, backend: 'neon' });
   }
 
+  const existing = await db.listDocs(`user_data/${uid}/sessions`, { limit: 300 }).catch(() => []);
+  const existingById = new Map(existing.map(d => [d._id || d.id, d]));
+
+  let written = 0;
   for (const s of limitedSessions) {
+    const prev = existingById.get(s.id);
+    if (prev && sessionFingerprint(prev) === sessionFingerprint(s)) continue;
     await db.setDoc(`user_data/${uid}/sessions/${s.id}`, s);
+    written++;
   }
 
   // Entferne gelöschte Chats aus der Subcollection
-  const existing = await db.listDocs(`user_data/${uid}/sessions`, { limit: 300 }).catch(() => []);
   for (const old of existing) {
-    if (!seen.has(old._id)) await db.deleteDoc(`user_data/${uid}/sessions/${old._id}`).catch(() => {});
+    const oid = old._id || old.id;
+    if (oid && !seen.has(oid)) await db.deleteDoc(`user_data/${uid}/sessions/${oid}`).catch(() => {});
   }
 
   await db.setDoc(`user_data/${uid}`, {
@@ -234,7 +321,7 @@ api.put('/data', requireAuth, rateLimit('data', 30, 60), async (req, res) => {
     updatedAt: now
   });
 
-  res.json({ ok: true });
+  res.json({ ok: true, written });
 });
 
 // ---------- Globaler Systemzustand (Firestore system_state/global) ----------
@@ -276,13 +363,12 @@ api.post('/admin/command', requireAuth, requireOwner, async (req, res) => {
 });
 
 // Blockiert normale Nutzer bei Wartungsmodus / gesperrten Modellen (serverseitig)
-// Systemzustand (Sperren, Wartung) kurz zwischenspeichern: jede Chat-Anfrage und jede Abfrage der App
-// würde sonst einen Firestore-Lesezugriff kosten. Ist die Datenbank nicht erreichbar, gilt der letzte bekannte Stand.
+// Systemzustand (Sperren, Wartung) 60 s zwischenspeichern: bei 100+ Nutzern kaum Firestore-Lesezugriffe.
 let sysCache = { at: 0, doc: null };
 async function systemState() {
-  if (sysCache.doc && Date.now() - sysCache.at < 30_000) return sysCache.doc;
+  if (sysCache.doc && Date.now() - sysCache.at < 60_000) return sysCache.doc;
   try { sysCache = { at: Date.now(), doc: cleanDoc(await db.getDoc('system_state/global')) }; }
-  catch (e) { console.warn('[system] Zustand nicht lesbar:', e.message); sysCache = { at: Date.now() - 20_000, doc: sysCache.doc || cleanDoc(null) }; }
+  catch (e) { console.warn('[system] Zustand nicht lesbar:', e.message); sysCache = { at: Date.now() - 45_000, doc: sysCache.doc || cleanDoc(null) }; }
   return sysCache.doc;
 }
 async function enforceSystemState(req, res, next) {

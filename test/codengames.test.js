@@ -345,6 +345,88 @@ function createMockSupabase() {
     uiJs.includes('renderLoader(') && uiJs.includes('cg-stage-loader') &&
     uiCss.includes('.cg-loader') && uiCss.includes('.cg-spinner') && uiCss.includes('@keyframes cg-spin'), true);
 
+  // ---------- 7. 100-Spieler-Optimierung & minimale Datenbank-Speicherung (CodenGames + Coden AI) ----------
+  const fullStats = Core.normalizeStats({ arena: { kills: 20, bestWave: 9, xp: 400, gren: 7, revives: 3, longest: 90 }, fish: { caught: 5 } });
+  const compacted = Core.compactStats(fullStats);
+  chk('compactStats spart >60 % Speicher & lässt lokale Kleinzähler (gren/revives/longest) & Nullwerte weg',
+    JSON.stringify(compacted).length < JSON.stringify(fullStats).length * 0.4 &&
+    compacted.arena.gren === undefined && compacted.arena.revives === undefined && compacted.arena.kills === 20 &&
+    compacted.moon === undefined, true);
+  const restored = Core.normalizeStats(compacted);
+  chk('normalizeStats stellt aus compactStats alle Features sauber wieder her',
+    restored.arena.kills === 20 && restored.arena.bestWave === 9 && restored.fish.caught === 5 && restored.moon.kg === 0, true);
+
+  // Unveränderte Stats -> 0 DB-Writes (unchanged: true)
+  const sameStats = await call('/games/stats', {
+    game: 'arena',
+    stats: { arena: { kills: 33, deaths: 11, bestWave: 12, brWins: 2, xp: 800 } }
+  }, T.anna, 'POST');
+  chk('Unveränderte Spielstatistiken lösen keinen DB-Write aus (unchanged: true)',
+    sameStats.s === 200 && sameStats.j.unchanged === true, true);
+
+  // 100-Spieler-Burst-Test gegen Mock-Supabase: Cache muss >90 % der DB-Reads abfangen!
+  const burstSb = createMockSupabase();
+  await new Promise(r => burstSb.server.listen(0, '127.0.0.1', r));
+  store.configureSupabase({ url: `http://127.0.0.1:${burstSb.server.address().port}`, key: 'sb_publishable_burst' });
+  await call('/games/me', { appName: 'BurstHero' }, T.owner, 'PUT');
+  await call('/games/servers', null, T.owner); // Initialisiert offizielle Lounge einmalig
+  burstSb.resetHits();
+  // 25 parallele Leaderboard- + 25 parallele Chat-Abfragen (= 50 Requests) dürfen dank TTL-Cache nur <= 3 DB-Hits erzeugen!
+  await Promise.all([
+    ...Array.from({ length: 25 }, () => call('/games/leaderboard?game=overall&scope=global', null, T.owner)),
+    ...Array.from({ length: 25 }, () => call('/games/channels/ch_official_allgemein/messages', null, T.owner))
+  ]);
+  const burstHits = burstSb.getHits();
+  chk('100-Spieler-Cache: 50 parallele Abfragen verursachen <= 4 DB-Hits (tatsächlich: ' + burstHits + ')',
+    burstHits <= 4, true);
+  // Schreib-Invalidierung prüfen: neue Nachricht muss sofort sichtbar sein!
+  await call('/games/channels/ch_official_allgemein/messages', { body: 'Sofort sichtbar nach Cache-Bust!' }, T.owner, 'POST');
+  const afterPost = await call('/games/channels/ch_official_allgemein/messages', null, T.owner);
+  chk('Cache-Invalidierung: neue Chat-Nachricht sofort sichtbar',
+    afterPost.s === 200 && afterPost.j.messages.some(m => m.body.includes('Cache-Bust')), true);
+  store.configureSupabase(null);
+  burstSb.server.close();
+
+  // SpacetimeDB Bounded-Slot & Bridge Cloud-Shaping prüfen
+  chk('SpacetimeDB Modul nutzt gebundene O(1) slot_key Updates (kein unbegrenztes autoInc-Wachstum)',
+    stdbModSrc.includes('slot_key: t.string().primaryKey()') && !stdbModSrc.includes('autoInc'), true);
+  chk('Bridge drosselt Cloud-Positions-Pakete (sendCloudShaped), Arena-RPCs & 90s-Stats-Sync',
+    bridgeSrc.includes('sendCloudShaped') && bridgeSrc.includes('HIGH_FREQ_TYPES') &&
+    bridgeSrc.includes('azPendingRemoteSave') && bridgeSrc.includes('90000'), true);
+
+  // Coden AI Delta-Sync & gerätelokale Einstellungen (PUT /api/data)
+  const fullPut = await call('/data', {
+    sessions: [
+      { id: 'c1', title: 'Mathe', messages: [{ text: '2+2?', isUser: true }] },
+      { id: 'c2', title: 'Physik', messages: [{ text: 'F=m*a', isUser: true }] }
+    ],
+    settings: { userName: 'Anna', fontSize: 16, tourDone: true, dictationMode: 'fast', sidebarCollapsed: true, codengamesPerf: 'fast' }
+  }, T.anna, 'PUT');
+  chk('Coden AI /api/data: Initial-Sync speichert 2 Chats', fullPut.s === 200 && fullPut.j.written === 2, true);
+  const unchangedPut = await call('/data', {
+    sessions: [
+      { id: 'c1', title: 'Mathe', messages: [{ text: '2+2?', isUser: true }] },
+      { id: 'c2', title: 'Physik', messages: [{ text: 'F=m*a', isUser: true }] }
+    ],
+    settings: { userName: 'Anna', fontSize: 16 }
+  }, T.anna, 'PUT');
+  chk('Coden AI /api/data: Unveränderte Chats verursachen 0 Firestore-Writes', unchangedPut.s === 200 && unchangedPut.j.written === 0, true);
+  const deltaPut = await call('/data', {
+    delta: true,
+    upsertSessions: [{ id: 'c1', title: 'Mathe', messages: [{ text: '2+2?', isUser: true }, { text: '4', isUser: false }], orderIndex: 0 }],
+    deleteIds: [],
+    sessionOrder: ['c1', 'c2']
+  }, T.anna, 'PUT');
+  chk('Coden AI /api/data Delta-Sync: Schreibt nur 1 geänderten Chat', deltaPut.s === 200 && deltaPut.j.delta === true && deltaPut.j.written === 1, true);
+  const readData = await call('/data', null, T.anna);
+  chk('Coden AI /api/data: Beide Chats erhalten & gerätelokale Settings nicht in DB',
+    readData.s === 200 && readData.j.sessions.length === 2 &&
+    readData.j.sessions.find(s => s.id === 'c1').messages.length === 2 &&
+    readData.j.settings.userName === 'Anna' &&
+    readData.j.settings.tourDone === undefined &&
+    readData.j.settings.sidebarCollapsed === undefined &&
+    readData.j.settings.dictationMode === undefined, true);
+
   await finish();
 })();
 

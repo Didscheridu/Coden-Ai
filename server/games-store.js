@@ -13,6 +13,96 @@ const DEFAULT_SB_KEY = 'sb_publishable_NH0XlSfPSDTX316Pj2lOMQ__eJjp5gq';
 const SB_TIMEOUT_MS = 4500;
 const FALLBACK_COOLDOWN_MS = 30_000;
 
+// ---------- 100-Spieler-Schutz: Write-Invalidated In-Memory TTL Cache & Live-Präsenz ----------
+// Vermeidet wiederholte Voll-Scans auf Supabase/Firestore bei 100+ gleichzeitigen Spielern.
+const CACHE_TTL = {
+  profile: 15_000,
+  profilesAll: 20_000,
+  servers: 60_000,
+  channels: 60_000,
+  messages: 4_000,
+  friendships: 15_000,
+  dms: 6_000,
+  official: 600_000
+};
+const readCache = new Map(); // key -> { val, exp }
+const inFlight = new Map();  // key -> Promise (Single-Flight verhindert Thundering-Herd bei 100 gleichzeitigen Requests)
+const livePresence = new Map(); // uid -> { lastSeen, currentGame, dbAt }
+let cacheStats = { hits: 0, misses: 0 };
+
+function cacheGet(key) {
+  const hit = readCache.get(key);
+  if (!hit) return undefined;
+  if (Date.now() > hit.exp) {
+    readCache.delete(key);
+    return undefined;
+  }
+  cacheStats.hits++;
+  return hit.val;
+}
+function cacheSet(key, val, ttlMs) {
+  if (readCache.size > 600) {
+    // Älteste Einträge sauber kappen, damit RAM strikt begrenzt bleibt
+    const now = Date.now();
+    for (const [k, v] of readCache.entries()) {
+      if (v.exp <= now || readCache.size > 450) readCache.delete(k);
+    }
+  }
+  readCache.set(key, { val, exp: Date.now() + ttlMs });
+  return val;
+}
+function cacheDelPrefix(prefix) {
+  for (const k of readCache.keys()) {
+    if (k === prefix || k.startsWith(prefix)) readCache.delete(k);
+  }
+}
+function clearAllCache() {
+  readCache.clear();
+  inFlight.clear();
+  livePresence.clear();
+  cacheStats = { hits: 0, misses: 0 };
+}
+function cached(key, ttlMs, fn) {
+  const hit = cacheGet(key);
+  if (hit !== undefined) return Promise.resolve(hit);
+  if (inFlight.has(key)) {
+    cacheStats.hits++;
+    return inFlight.get(key);
+  }
+  cacheStats.misses++;
+  const p = Promise.resolve().then(fn).then((val) => {
+    inFlight.delete(key);
+    return cacheSet(key, val, ttlMs);
+  }, (err) => {
+    inFlight.delete(key);
+    throw err;
+  });
+  inFlight.set(key, p);
+  return p;
+}
+function touchPresenceMemory(uid, currentGame = undefined, markDbWritten = false) {
+  if (!uid) return null;
+  const nowIso = db.nowIso();
+  const prev = livePresence.get(uid) || { lastSeen: nowIso, currentGame: '', dbAt: 0 };
+  const next = {
+    lastSeen: nowIso,
+    currentGame: currentGame !== undefined ? String(currentGame || '') : prev.currentGame,
+    dbAt: markDbWritten ? Date.now() : prev.dbAt
+  };
+  livePresence.set(uid, next);
+  if (livePresence.size > 1500) {
+    const oldestKey = livePresence.keys().next().value;
+    if (oldestKey) livePresence.delete(oldestKey);
+  }
+  return next;
+}
+function getPresenceOverlay(uid) {
+  return livePresence.get(uid) || null;
+}
+function getCacheStats() {
+  return { ...cacheStats, entries: readCache.size, presenceEntries: livePresence.size };
+}
+
 let testOverride = null; // { url, key, fetchImpl, disableAutoSkip }
 let sbState = {
   activeBackend: 'supabase',
@@ -46,6 +136,7 @@ function configureSupabase(opts) {
 }
 
 function resetStoreState() {
+  clearAllCache();
   sbState = {
     activeBackend: 'supabase',
     tablesReady: null,
@@ -103,6 +194,7 @@ function markSupabaseOk() {
 }
 
 function markSupabaseFallback(errMsg) {
+  clearAllCache();
   sbState.activeBackend = 'firebase';
   sbState.tablesReady = false;
   sbState.lastError = String(errMsg || 'Supabase nicht erreichbar').slice(0, 240);
@@ -272,7 +364,7 @@ function profileToSbRow(p) {
     current_game: p.currentGame || '',
     az_token: p.azToken || '',
     az_pass_enc: '',
-    stats: Core.normalizeStats(p.stats),
+    stats: Core.compactStats(p.stats),
     created_at: p.createdAt || db.nowIso(),
     last_seen: p.lastSeen || db.nowIso(),
     updated_at: p.updatedAt || db.nowIso()
@@ -351,33 +443,32 @@ function rowToFriendship(r) {
 
 // ---------- Profile ----------
 async function getProfileByUid(uid) {
-  return withFallback(
+  return cached(`prof:uid:${uid}`, CACHE_TTL.profile, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_profiles', { query: `uid=eq.${encodeURIComponent(uid)}&limit=1` });
       return rows && rows[0] ? rowToProfile(rows[0]) : null;
     },
     async () => rowToProfile(await db.getDoc(`cg_profiles/${uid}`, { preferAdmin: true }))
-  );
+  ));
 }
 
 async function getProfileByAppName(appName) {
   const lower = String(appName || '').trim().toLowerCase();
   if (!lower) return null;
-  return withFallback(
+  return cached(`prof:name:${lower}`, CACHE_TTL.profile, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_profiles', { query: `app_name_lower=eq.${encodeURIComponent(lower)}&limit=1` });
       return rows && rows[0] ? rowToProfile(rows[0]) : null;
     },
     async () => {
-      const all = await db.listDocs('cg_profiles', { limit: 500, preferAdmin: true }).catch(() => []);
-      const hit = all.find(d => String(d.app_name_lower || d.appNameLower || '').toLowerCase() === lower);
-      return rowToProfile(hit || null);
+      const all = await listAllProfiles();
+      return all.find(d => d.appNameLower === lower) || null;
     }
-  );
+  ));
 }
 
 async function listAllProfiles() {
-  return withFallback(
+  return cached('prof:all', CACHE_TTL.profilesAll, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_profiles', { query: 'order=last_seen.desc&limit=500' });
       return (rows || []).map(rowToProfile);
@@ -386,7 +477,7 @@ async function listAllProfiles() {
       const docs = await db.listDocs('cg_profiles', { limit: 500, preferAdmin: true }).catch(() => []);
       return docs.map(rowToProfile).sort((a, b) => String(b.lastSeen).localeCompare(String(a.lastSeen)));
     }
-  );
+  ));
 }
 
 async function saveProfile(profile) {
@@ -405,6 +496,10 @@ async function saveProfile(profile) {
       return rowToProfile(row);
     }
   );
+  cacheSet(`prof:uid:${saved.uid}`, saved, CACHE_TTL.profile);
+  if (saved.appNameLower) cacheSet(`prof:name:${saved.appNameLower}`, saved, CACHE_TTL.profile);
+  cacheDelPrefix('prof:all');
+  touchPresenceMemory(saved.uid, saved.currentGame, true);
   if (spacetime.isConfigured()) {
     spacetime.syncProfile(saved).catch(() => {});
   }
@@ -428,23 +523,21 @@ async function getFriendship(uidA, uidB) {
 }
 
 async function listFriendshipsForUser(uid) {
-  return withFallback(
+  return cached(`fr:u:${uid}`, CACHE_TTL.friendships, () => withFallback(
     async () => {
       const u = encodeURIComponent(uid);
       const rows = await sbRequest('GET', 'cg_friendships', { query: `or=(requester_uid.eq.${u},addressee_uid.eq.${u})&limit=300` });
       return (rows || []).map(rowToFriendship);
     },
     async () => {
-      const docs = await db.listDocs('cg_friendships', { limit: 500, preferAdmin: true }).catch(() => []);
-      return docs
-        .map(rowToFriendship)
-        .filter(f => f && (f.requesterUid === uid || f.addresseeUid === uid));
+      const all = await listAllFriendships();
+      return all.filter(f => f && (f.requesterUid === uid || f.addresseeUid === uid));
     }
-  );
+  ));
 }
 
 async function listAllFriendships() {
-  return withFallback(
+  return cached('fr:all', CACHE_TTL.friendships, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_friendships', { query: 'limit=1000' });
       return (rows || []).map(rowToFriendship);
@@ -453,7 +546,7 @@ async function listAllFriendships() {
       const docs = await db.listDocs('cg_friendships', { limit: 1000, preferAdmin: true }).catch(() => []);
       return docs.map(rowToFriendship);
     }
-  );
+  ));
 }
 
 async function saveFriendship(f) {
@@ -465,7 +558,7 @@ async function saveFriendship(f) {
     created_at: f.createdAt || db.nowIso(),
     updated_at: f.updatedAt || db.nowIso()
   };
-  return withFallback(
+  const saved = await withFallback(
     async () => {
       const rows = await sbRequest('POST', 'cg_friendships', {
         query: 'on_conflict=id',
@@ -479,11 +572,13 @@ async function saveFriendship(f) {
       return rowToFriendship(row);
     }
   );
+  cacheDelPrefix('fr:');
+  return saved;
 }
 
 async function deleteFriendship(uidA, uidB) {
   const id = pairKeyOf(uidA, uidB);
-  return withFallback(
+  const ok = await withFallback(
     async () => {
       await sbRequest('DELETE', 'cg_friendships', { query: `id=eq.${encodeURIComponent(id)}` });
       return true;
@@ -493,9 +588,11 @@ async function deleteFriendship(uidA, uidB) {
       return true;
     }
   );
+  cacheDelPrefix('fr:');
+  return ok;
 }
 
-// ---------- Community Discord (Server, Kanäle, Nachrichten) ----------
+// ---------- Community Chats (Server, Kanäle, Nachrichten) ----------
 const OFFICIAL_SERVER_ID = 'official_lounge';
 const OFFICIAL_CHANNELS = [
   { id: 'ch_official_allgemein', name: 'allgemein', topic: 'Willkommen in der CodenGames Community! Tausch dich mit anderen Spielern aus.' },
@@ -506,17 +603,19 @@ const OFFICIAL_CHANNELS = [
 ];
 
 async function ensureOfficialServer() {
+  const memo = cacheGet('srv:official_ready');
+  if (memo) return memo;
   const existing = await getServerById(OFFICIAL_SERVER_ID);
   if (existing) {
     const chs = await listChannels(OFFICIAL_SERVER_ID);
-    if (chs.length >= OFFICIAL_CHANNELS.length) return existing;
+    if (chs.length >= OFFICIAL_CHANNELS.length) return cacheSet('srv:official_ready', existing, CACHE_TTL.official);
     const have = new Set(chs.map(c => c.id));
     for (const c of OFFICIAL_CHANNELS) {
       if (!have.has(c.id)) {
         await saveChannel({ id: c.id, serverId: OFFICIAL_SERVER_ID, name: c.name, topic: c.topic, kind: 'text', createdAt: db.nowIso() });
       }
     }
-    return existing;
+    return cacheSet('srv:official_ready', existing, CACHE_TTL.official);
   }
   const now = db.nowIso();
   const srv = await saveServer({
@@ -534,11 +633,11 @@ async function ensureOfficialServer() {
   for (const c of OFFICIAL_CHANNELS) {
     await saveChannel({ id: c.id, serverId: OFFICIAL_SERVER_ID, name: c.name, topic: c.topic, kind: 'text', createdAt: now });
   }
-  return srv;
+  return cacheSet('srv:official_ready', srv, CACHE_TTL.official);
 }
 
 async function listAllServers() {
-  return withFallback(
+  return cached('srv:all', CACHE_TTL.servers, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_servers', { query: 'order=created_at.asc&limit=200' });
       return (rows || []).map(rowToServer);
@@ -547,17 +646,17 @@ async function listAllServers() {
       const docs = await db.listDocs('cg_servers', { limit: 200, preferAdmin: true }).catch(() => []);
       return docs.map(rowToServer).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     }
-  );
+  ));
 }
 
 async function getServerById(id) {
-  return withFallback(
+  return cached(`srv:id:${id}`, CACHE_TTL.servers, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_servers', { query: `id=eq.${encodeURIComponent(id)}&limit=1` });
       return rows && rows[0] ? rowToServer(rows[0]) : null;
     },
     async () => rowToServer(await db.getDoc(`cg_servers/${id}`, { preferAdmin: true }))
-  );
+  ));
 }
 
 async function getServerByInvite(code) {
@@ -588,7 +687,7 @@ async function saveServer(srv) {
     member_uids: Array.isArray(srv.memberUids) ? [...new Set(srv.memberUids)] : [],
     created_at: srv.createdAt || db.nowIso()
   };
-  return withFallback(
+  const saved = await withFallback(
     async () => {
       const rows = await sbRequest('POST', 'cg_servers', {
         query: 'on_conflict=id',
@@ -602,10 +701,13 @@ async function saveServer(srv) {
       return rowToServer(row);
     }
   );
+  cacheDelPrefix('srv:all');
+  cacheSet(`srv:id:${saved.id}`, saved, CACHE_TTL.servers);
+  return saved;
 }
 
 async function listChannels(serverId) {
-  return withFallback(
+  return cached(`ch:srv:${serverId}`, CACHE_TTL.channels, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_channels', { query: `server_id=eq.${encodeURIComponent(serverId)}&order=created_at.asc&limit=50` });
       return (rows || []).map(rowToChannel);
@@ -617,17 +719,17 @@ async function listChannels(serverId) {
         .filter(c => c && c.serverId === serverId)
         .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     }
-  );
+  ));
 }
 
 async function getChannelById(channelId) {
-  return withFallback(
+  return cached(`ch:id:${channelId}`, CACHE_TTL.channels, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_channels', { query: `id=eq.${encodeURIComponent(channelId)}&limit=1` });
       return rows && rows[0] ? rowToChannel(rows[0]) : null;
     },
     async () => rowToChannel(await db.getDoc(`cg_channels/${channelId}`, { preferAdmin: true }))
-  );
+  ));
 }
 
 async function saveChannel(ch) {
@@ -639,7 +741,7 @@ async function saveChannel(ch) {
     kind: ch.kind || 'text',
     created_at: ch.createdAt || db.nowIso()
   };
-  return withFallback(
+  const saved = await withFallback(
     async () => {
       const rows = await sbRequest('POST', 'cg_channels', {
         query: 'on_conflict=id',
@@ -653,10 +755,13 @@ async function saveChannel(ch) {
       return rowToChannel(row);
     }
   );
+  cacheDelPrefix(`ch:srv:${saved.serverId}`);
+  cacheSet(`ch:id:${saved.id}`, saved, CACHE_TTL.channels);
+  return saved;
 }
 
 async function listMessages(channelId, { limit = 80 } = {}) {
-  return withFallback(
+  return cached(`msg:ch:${channelId}:${limit}`, CACHE_TTL.messages, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_messages', {
         query: `channel_id=eq.${encodeURIComponent(channelId)}&order=created_at.desc&limit=${limit}`
@@ -671,11 +776,11 @@ async function listMessages(channelId, { limit = 80 } = {}) {
         .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
         .slice(-limit);
     }
-  );
+  ));
 }
 
 async function listRecentMessagesGlobal(limit = 60) {
-  return withFallback(
+  return cached(`msg:global:${limit}`, CACHE_TTL.messages, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_messages', { query: `order=created_at.desc&limit=${limit}` });
       return (rows || []).map(rowToMessage);
@@ -687,7 +792,7 @@ async function listRecentMessagesGlobal(limit = 60) {
         .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
         .slice(0, limit);
     }
-  );
+  ));
 }
 
 async function createMessage(msg) {
@@ -715,6 +820,8 @@ async function createMessage(msg) {
       return rowToMessage(row);
     }
   );
+  cacheDelPrefix(`msg:ch:${saved.channelId}`);
+  cacheDelPrefix('msg:global:');
   if (spacetime.isConfigured()) {
     spacetime.syncMessage(saved).catch(() => {});
   }
@@ -722,7 +829,7 @@ async function createMessage(msg) {
 }
 
 async function deleteMessage(id) {
-  return withFallback(
+  const ok = await withFallback(
     async () => {
       await sbRequest('DELETE', 'cg_messages', { query: `id=eq.${encodeURIComponent(id)}` });
       return true;
@@ -732,12 +839,14 @@ async function deleteMessage(id) {
       return true;
     }
   );
+  cacheDelPrefix('msg:');
+  return ok;
 }
 
 // ---------- Direktnachrichten (DMs) ----------
 async function listDmsForPair(uidA, uidB, limit = 80) {
   const pk = pairKeyOf(uidA, uidB);
-  return withFallback(
+  return cached(`dm:pair:${pk}:${limit}`, CACHE_TTL.dms, () => withFallback(
     async () => {
       const rows = await sbRequest('GET', 'cg_dms', {
         query: `pair_key=eq.${encodeURIComponent(pk)}&order=created_at.desc&limit=${limit}`
@@ -752,11 +861,11 @@ async function listDmsForPair(uidA, uidB, limit = 80) {
         .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
         .slice(-limit);
     }
-  );
+  ));
 }
 
 async function listDmsForUser(uid) {
-  return withFallback(
+  return cached(`dm:u:${uid}`, CACHE_TTL.dms, () => withFallback(
     async () => {
       const u = encodeURIComponent(uid);
       const rows = await sbRequest('GET', 'cg_dms', {
@@ -771,7 +880,7 @@ async function listDmsForUser(uid) {
         .filter(m => m && (m.senderUid === uid || m.recipientUid === uid))
         .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     }
-  );
+  ));
 }
 
 async function createDm(dm) {
@@ -785,7 +894,7 @@ async function createDm(dm) {
     created_at: dm.createdAt || db.nowIso(),
     read_at: null
   };
-  return withFallback(
+  const saved = await withFallback(
     async () => {
       const rows = await sbRequest('POST', 'cg_dms', {
         body: row,
@@ -798,12 +907,16 @@ async function createDm(dm) {
       return rowToDm(row);
     }
   );
+  cacheDelPrefix(`dm:pair:${row.pair_key}`);
+  cacheDelPrefix(`dm:u:${dm.senderUid}`);
+  cacheDelPrefix(`dm:u:${dm.recipientUid}`);
+  return saved;
 }
 
 async function markDmsRead(recipientUid, senderUid) {
   const pk = pairKeyOf(recipientUid, senderUid);
   const now = db.nowIso();
-  return withFallback(
+  const ok = await withFallback(
     async () => {
       await sbRequest('PATCH', 'cg_dms', {
         query: `pair_key=eq.${encodeURIComponent(pk)}&recipient_uid=eq.${encodeURIComponent(recipientUid)}&read_at=is.null`,
@@ -821,11 +934,16 @@ async function markDmsRead(recipientUid, senderUid) {
       return true;
     }
   );
+  cacheDelPrefix(`dm:pair:${pk}`);
+  cacheDelPrefix(`dm:u:${recipientUid}`);
+  cacheDelPrefix(`dm:u:${senderUid}`);
+  return ok;
 }
 
 // Manuelle Supabase-Prüfung (für Owner-Dashboard)
 async function probeSupabase() {
   sbState.cooldownUntil = 0;
+  clearAllCache();
   const cfg = sbConfig();
   if (!cfg.enabled) {
     return getStorageStatus();
@@ -845,6 +963,10 @@ module.exports = {
   OFFICIAL_CHANNELS,
   configureSupabase,
   resetStoreState,
+  clearAllCache,
+  getCacheStats,
+  touchPresenceMemory,
+  getPresenceOverlay,
   getStorageStatus,
   getSupabaseSql,
   probeSupabase,

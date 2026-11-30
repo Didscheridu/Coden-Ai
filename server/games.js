@@ -27,15 +27,18 @@ const randInvite = () => crypto.randomBytes(5).toString('hex').slice(0, 8);
 
 function publicProfile(p) {
   if (!p) return null;
+  const ov = store.getPresenceOverlay ? store.getPresenceOverlay(p.uid) : null;
+  const lastSeen = ov && String(ov.lastSeen) > String(p.lastSeen || '') ? ov.lastSeen : p.lastSeen;
+  const currentGame = ov && ov.currentGame !== undefined ? ov.currentGame : (p.currentGame || '');
   const lvl = Core.computeLevel(p.stats?.arena?.xp || 0);
   return {
     appName: p.appName,
     bio: p.bio || '',
     avatarColor: p.avatarColor || '#3B82F6',
     statusText: p.statusText || '',
-    currentGame: p.currentGame || '',
-    online: isOnline(p.lastSeen),
-    lastSeen: p.lastSeen,
+    currentGame,
+    online: isOnline(lastSeen),
+    lastSeen,
     createdAt: p.createdAt,
     level: lvl.level,
     totalScore: Core.totalScoreOf(p.stats),
@@ -50,10 +53,14 @@ function gamesRouter({ requireAuth, requireOwner }) {
   async function loadMyProfile(req, touchPresence = true) {
     const p = await store.getProfileByUid(req.user.uid);
     if (p && touchPresence) {
-      const last = p.lastSeen ? Date.parse(p.lastSeen) : 0;
-      if (!last || Date.now() - last > 45_000) {
+      // Live-Online-Status immer sofort im RAM merken (0 DB-Writes);
+      // erst nach 5 Minuten einmalig in Supabase/Firestore persistieren -> ~90 % weniger DB-Schreibzugriffe!
+      const ov = store.touchPresenceMemory(req.user.uid);
+      const lastDb = Math.max(p.lastSeen ? Date.parse(p.lastSeen) : 0, ov?.dbAt || 0);
+      if (!lastDb || Date.now() - lastDb > 300_000) {
         p.lastSeen = db.nowIso();
         p.updatedAt = p.lastSeen;
+        store.touchPresenceMemory(req.user.uid, undefined, true);
         store.saveProfile(p).catch(() => {});
       }
     }
@@ -214,11 +221,18 @@ function gamesRouter({ requireAuth, requireOwner }) {
     const rawGame = String(req.body?.game || '').trim().toLowerCase();
     const game = Core.GAME_MAP[rawGame] ? rawGame : '';
     const p = req.gameProfile;
-    p.currentGame = game;
-    p.lastSeen = db.nowIso();
-    p.updatedAt = p.lastSeen;
-    if (game) p.stats = Core.mergeStats(p.stats, { lastGame: game, updatedAt: p.lastSeen });
-    await store.saveProfile(p);
+    const prevOv = store.getPresenceOverlay(req.user.uid);
+    const prevGame = prevOv ? prevOv.currentGame : (p.currentGame || '');
+    // Präsenz sofort im RAM aktualisieren (sofort sichtbar für Freunde & Chats ohne DB-Last)
+    store.touchPresenceMemory(req.user.uid, game);
+    const shouldWriteDb = (game !== prevGame) && (!!game || !prevOv?.dbAt || (Date.now() - prevOv.dbAt) > 60_000);
+    if (shouldWriteDb) {
+      p.currentGame = game;
+      p.lastSeen = db.nowIso();
+      p.updatedAt = p.lastSeen;
+      if (game) p.stats = Core.mergeStats(p.stats, { lastGame: game, updatedAt: p.lastSeen });
+      await store.saveProfile(p);
+    }
     res.json({ ok: true, currentGame: game });
   });
 
@@ -229,18 +243,27 @@ function gamesRouter({ requireAuth, requireOwner }) {
     const incoming = body.stats && typeof body.stats === 'object' ? body.stats : body;
     const now = db.nowIso();
 
+    const beforeSig = Core.statsSignature(p.stats);
     let nextStats = Core.mergeStats(p.stats, {
       ...incoming,
       lastGame: game || incoming.lastGame || p.stats?.lastGame || '',
       updatedAt: now
     });
 
-    // Optional aktuelle Arena-Zero-Serverdaten aus Supabase mit einmischen
-    if (p.azToken && !p.azToken.startsWith('cg_local_')) {
+    // Arena-Zero-Serverdaten nur abrufen, wenn tatsächlich Arena Zero oder ein Vollabgleich läuft
+    if ((game === 'arena' || !game) && p.azToken && !p.azToken.startsWith('cg_local_')) {
       const remoteArena = await store.pullArenaRemoteStats(p.azToken).catch(() => null);
       if (remoteArena) {
         nextStats = Core.mergeStats(nextStats, { arena: remoteArena, updatedAt: now });
       }
+    }
+
+    const afterSig = Core.statsSignature(nextStats);
+    const gameChanged = !!(game && p.currentGame !== game);
+    if (beforeSig === afterSig && !gameChanged) {
+      // Nichts Wesentliches geändert -> 0 Datenbank-Schreibzugriffe!
+      store.touchPresenceMemory(req.user.uid, game || undefined);
+      return res.json({ ok: true, unchanged: true, stats: p.stats, profile: publicProfile(p), storage: store.getStorageStatus() });
     }
 
     p.stats = nextStats;

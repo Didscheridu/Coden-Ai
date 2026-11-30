@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v13'; // v13: CodenGames Chats rename, SpacetimeDB Live, Arena Zero no-flash & loading animations
+const SHELL_CACHE = 'coden-shell-v14'; // v14: 100-player DB protection, SpacetimeDB bounded slots, Delta-Sync & local-only prefs
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [

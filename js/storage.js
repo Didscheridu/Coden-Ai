@@ -32,7 +32,18 @@ const DEFAULT_SETTINGS = () => ({
   emailConfig: { provider: 'gmail', address: '', password: '' }
 });
 
-const LOCAL_ONLY = (s) => ({ emailPassword: s?.emailConfig?.password || '' });
+// Rein gerätelokale Einstellungen, die man nicht auf mehreren Geräten braucht -> bleiben NUR im localStorage (0 DB-Last!)
+const LOCAL_ONLY_SETTING_KEYS = [
+  'tourDone', 'dictationMode', 'sidebarCollapsed', 'splitRatio',
+  'lastActiveView', 'audioMuted', 'panelWidth', 'scrollPos', 'codengamesPerf'
+];
+const LOCAL_ONLY = (s) => {
+  const out = { emailPassword: s?.emailConfig?.password || '' };
+  for (const k of LOCAL_ONLY_SETTING_KEYS) {
+    if (s && k in s) out[k] = s[k];
+  }
+  return out;
+};
 
 let syncTimer = null;
 let lastLoadedUid = null;
@@ -73,14 +84,22 @@ function sanitizeMessage(m) {
     isUser: !!m.isUser
   };
   if (displayHTML && displayHTML !== out.text) out.displayHTML = displayHTML.slice(0, 120000);
+  // Denkprozesse kompakt halten, damit Chat-Dokumente klein bleiben
   if (m.think && typeof m.think === 'object') {
-    out.think = {
+    const compactThink = {
       ...(Number.isFinite(m.think.secs) ? { secs: m.think.secs } : {}),
-      ...(Array.isArray(m.think.steps) ? { steps: m.think.steps.slice(0, 40).map(x => String(x).slice(0, 300)) } : {}),
-      ...(typeof m.think.text === 'string' && m.think.text.trim() ? { text: m.think.text.slice(0, 3000) } : {})
+      ...(Array.isArray(m.think.steps) && m.think.steps.length ? { steps: m.think.steps.slice(0, 12).map(x => String(x).slice(0, 180)) } : {}),
+      ...(typeof m.think.text === 'string' && m.think.text.trim() ? { text: m.think.text.slice(0, 800) } : {})
     };
+    if (Object.keys(compactThink).length) out.think = compactThink;
   }
   return out;
+}
+
+function isUntouchedEmptyDefaultSession(s) {
+  return s && (!Array.isArray(s.messages) || s.messages.length === 0)
+    && (s.title === 'Neuer Projekt-Chat' || s.title === 'Neuer Chat' || !s.title)
+    && !s.pinned && !s.projectId && !s.assistantId;
 }
 
 function sanitizeSession(s, idx = 0) {
@@ -102,6 +121,8 @@ function sanitizeSession(s, idx = 0) {
 function stripSecrets(settings) {
   const s = { ...(settings && typeof settings === 'object' ? settings : DEFAULT_SETTINGS()) };
   delete s.apiKey;
+  // Gerätelokale UI-Felder nicht in die Cloud-Datenbank schreiben
+  for (const k of LOCAL_ONLY_SETTING_KEYS) delete s[k];
   if (s.emailConfig && typeof s.emailConfig === 'object') {
     s.emailConfig = {
       provider: String(s.emailConfig.provider || 'gmail').slice(0, 32),
@@ -110,7 +131,7 @@ function stripSecrets(settings) {
     };
   }
   // Firestore rule erlaubt max 40 Keys in settings – wichtige Felder wie study nie abschneiden
-  const priority = ['study', 'humanizer', 'tourDone', 'browserAllowedDomains', 'dictationMode', 'learningProfile', 'weakTopics', 'tutorMode', 'aiPrefs', 'userName', 'persona', 'customPersona', 'fontSize', 'theme', 'instructions', 'memoryOn', 'memoryItems', 'assistants', 'skills', 'webSearch', 'researchDepth', 'designBrand', 'emailConfig'];
+  const priority = ['study', 'humanizer', 'browserAllowedDomains', 'learningProfile', 'weakTopics', 'tutorMode', 'aiPrefs', 'userName', 'persona', 'customPersona', 'fontSize', 'theme', 'instructions', 'memoryOn', 'memoryItems', 'assistants', 'skills', 'webSearch', 'researchDepth', 'designBrand', 'emailConfig'];
   const keys = [...new Set([...priority.filter(k => k in s), ...Object.keys(s)])].slice(0, 40);
   const trimmed = {};
   for (const k of keys) trimmed[k] = s[k];
@@ -156,6 +177,7 @@ async function writeToFirestore(uid, sessions, settings) {
   }
   const nowIso = new Date().toISOString();
   const cleanSessions = (Array.isArray(sessions) ? sessions : [])
+    .filter(s => !isUntouchedEmptyDefaultSession(s))
     .map((s, idx) => sanitizeSession(s, idx))
     .filter(Boolean)
     .slice(0, 300);
@@ -245,19 +267,59 @@ async function flushCloudSync() {
   syncingInFlight = true;
   try {
     const uid = auth.currentUser.uid;
-    const sessions = Storage.getSessions();
-    const settings = Storage.getSettings();
-    markDirty(uid);
-    // Primär über /api/data synchronisieren (einheitliche Quelle für alle Geräte/Apps: Neon oder Firestore)
-    const apiRes = await apiJson('/data', { method: 'PUT', body: JSON.stringify({ sessions, settings }) }).catch(() => null);
-    if (apiRes?.ok) {
-      const prev = getSyncState(uid) || { uid, sigs: null, user: null };
+    const rawSessions = Storage.getSessions();
+    const rawSettings = Storage.getSettings();
+    // Unberührte leere Standard-Chats & rein gerätelokale Einstellungen nicht in die DB schieben
+    const cleanSessions = (Array.isArray(rawSessions) ? rawSessions : [])
+      .filter(s => !isUntouchedEmptyDefaultSession(s))
+      .map((s, idx) => sanitizeSession(s, idx))
+      .filter(Boolean)
+      .slice(0, 300);
+    const cleanSettings = stripSecrets(rawSettings);
+    const sessionOrder = cleanSessions.map(s => s.id);
+    const userSig = hashStr(JSON.stringify({ uid, settings: cleanSettings, sessionOrder }));
+
+    const prev = getSyncState(uid);
+    const nextSigs = {};
+    const changedSessions = [];
+    cleanSessions.forEach((s, idx) => {
+      const sig = sigOf(s, idx);
+      nextSigs[s.id] = sig;
+      if (!prev?.sigs || prev.sigs[s.id] !== sig) {
+        changedSessions.push({ ...s, orderIndex: idx });
+      }
+    });
+    const deleteIds = prev?.sigs
+      ? Object.keys(prev.sigs).filter(id => !(id in nextSigs))
+      : [];
+    const userMetaChanged = !prev || prev.user !== userSig;
+
+    // Wenn sich für die Cloud nichts geändert hat (z. B. nur lokale Einstellung), 0 DB-Writes!
+    if (prev?.sigs && !userMetaChanged && !changedSessions.length && !deleteIds.length) {
       setSyncState({ ...prev, dirty: false, settingsDirty: false });
+      return true;
+    }
+
+    markDirty(uid);
+    // Delta-Sync über /api/data (schreibt nur geänderte Chats statt jedes Mal alle 300!)
+    const payload = prev?.sigs
+      ? {
+          delta: true,
+          upsertSessions: changedSessions,
+          deleteIds,
+          sessionOrder,
+          ...(userMetaChanged ? { settings: cleanSettings } : {})
+        }
+      : { sessions: cleanSessions, settings: cleanSettings };
+
+    const apiRes = await apiJson('/data', { method: 'PUT', body: JSON.stringify(payload) }).catch(() => null);
+    if (apiRes?.ok) {
+      setSyncState({ uid, sigs: nextSigs, user: userSig, dirty: false, settingsDirty: false });
       return true;
     }
     // Fallback: direkt über Client-Firestore, falls Server-API nicht erreichbar
     if (dbState.reason === 'denied' || dbState.reason === 'offline' || dbState.reason === 'quota') return false;
-    return await writeToFirestore(uid, sessions, settings);
+    return await writeToFirestore(uid, rawSessions, rawSettings);
   } catch (e) {
     console.error('Cloud Sync Error:', e);
     if (e?.code === 'resource-exhausted' || /quota|resource.exhausted/i.test(String(e?.message || e))) {
@@ -268,7 +330,7 @@ async function flushCloudSync() {
     syncingInFlight = false;
     if (pendingSync) {
       pendingSync = false;
-      setTimeout(() => { flushCloudSync(); }, 500);
+      setTimeout(() => { flushCloudSync(); }, 600);
     }
   }
 }
@@ -375,7 +437,7 @@ export const Storage = {
   syncToCloud: () => {
     if (!auth.currentUser) return;
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => { flushCloudSync(); }, 2500);
+    syncTimer = setTimeout(() => { flushCloudSync(); }, 4000);
   },
 
   syncNow: () => {
@@ -391,7 +453,8 @@ export const Storage = {
     const cachedUid = localStorage.getItem(LOCAL_UID_KEY);
     const sameOrLegacyLocal = !cachedUid || cachedUid === uid;
     const localSessions = sameOrLegacyLocal ? safeParse(localStorage.getItem(LOCAL_SESSIONS_KEY), []) : [];
-    const localPw = LOCAL_ONLY(Storage.getSettings()).emailPassword;
+    const localOnlySaved = LOCAL_ONLY(Storage.getSettings());
+    const localPw = localOnlySaved.emailPassword;
 
     let remoteSessions = [];
     let remoteSettings = null;
@@ -538,6 +601,9 @@ export const Storage = {
         }
       }
       if (mergedSettings.emailConfig) mergedSettings.emailConfig.password = localPw;
+      for (const k of LOCAL_ONLY_SETTING_KEYS) {
+        if (k in localOnlySaved) mergedSettings[k] = localOnlySaved[k];
+      }
       localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(mergedSettings));
       if (needPushSettings) setTimeout(() => { flushCloudSync(); }, 400);
     } else if (sameOrLegacyLocal && syncStBefore?.settingsDirty) {
@@ -554,7 +620,8 @@ export const Storage = {
 if (typeof window !== 'undefined') {
   const flushPending = () => {
     const uid = auth.currentUser?.uid;
-    if (uid && getSyncState(uid)?.settingsDirty) Storage.syncNow();
+    const st = uid ? getSyncState(uid) : null;
+    if (st && (st.dirty || st.settingsDirty)) Storage.syncNow();
   };
   window.addEventListener('pagehide', flushPending);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPending(); });

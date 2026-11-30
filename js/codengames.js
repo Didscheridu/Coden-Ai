@@ -102,9 +102,8 @@ export function readLocalGameStats(appName = '') {
             games: Number(s.games) || 0, bestWave: Math.max(Number(s.bestWave) || 0, best),
             brGames: Number(s.brGames) || 0, brWins: Number(s.brWins) || 0, brTop10: Number(s.brTop10) || 0,
             online: Number(s.online) || 0, onWins: Number(s.onWins) || 0,
-            shots: Number(s.shots) || 0, hits: Number(s.hits) || 0, gren: Number(s.gren) || 0,
-            revives: Number(s.revives) || 0, bestCombo: Number(s.bestCombo) || 0,
-            longest: Number(s.longest) || 0, playSec: Number(s.playSec) || 0,
+            shots: Number(s.shots) || 0, hits: Number(s.hits) || 0,
+            bestCombo: Number(s.bestCombo) || 0, playSec: Number(s.playSec) || 0,
             xp: Number(pass?.xp) || 0, skin: String(pass?.skin || 'none')
         };
     }
@@ -147,11 +146,17 @@ export function readLocalGameStats(appName = '') {
     return out;
 }
 
-export async function syncLocalGameStats(gameId = '', appName = '') {
+let lastSyncedStatsSig = '';
+export async function syncLocalGameStats(gameId = '', appName = '', { force = false } = {}) {
     if (!auth.currentUser) return null;
     const local = readLocalGameStats(appName);
     if (!Object.keys(local).length && !gameId) return null;
-    return apiJson('/games/stats', { method: 'POST', body: { game: gameId, stats: local } });
+    const compact = Core()?.compactStats ? Core().compactStats(local) : local;
+    const sig = JSON.stringify([gameId, compact]);
+    if (!force && sig === lastSyncedStatsSig) return null;
+    const res = await apiJson('/games/stats', { method: 'POST', body: { game: gameId, stats: compact } });
+    lastSyncedStatsSig = sig;
+    return res;
 }
 
 function writeSingleAccountGameSession(appName, azToken) {
@@ -212,7 +217,7 @@ export function mountGamesWelcomePopup() {
 
 // Sidebar-Badge für offene Freundschaftsanfragen / ungelesene Gaming-DMs aktualisieren
 export async function refreshGamesNavBadge() {
-    if (!auth.currentUser) return;
+    if (!auth.currentUser || document.hidden) return;
     try {
         const s = await apiJson('/games/summary');
         const badge = document.getElementById('games-nav-badge');
@@ -257,6 +262,8 @@ function resetState() {
         pollTimer: null,
         rtWs: null,
         rtBeat: null,
+        rtConnected: false,
+        lastPollAt: 0,
         // Freunde & Bestenliste & Owner
         friendsData: { friends: [], incoming: [], outgoing: [] },
         searchResults: [],
@@ -271,6 +278,7 @@ function resetState() {
 
 function closeRealtime() {
     if (!st) return;
+    st.rtConnected = false;
     if (st.rtBeat) { clearInterval(st.rtBeat); st.rtBeat = null; }
     if (st.rtWs) { try { st.rtWs.close(); } catch (_) {} st.rtWs = null; }
 }
@@ -283,11 +291,14 @@ function connectChannelRealtime(topicKey, onSignal) {
         let ref = 0;
         const topic = 'realtime:codengames-' + topicKey;
         ws.onopen = () => {
+            if (st) st.rtConnected = true;
             ws.send(JSON.stringify({ topic, event: 'phx_join', payload: { config: { broadcast: { self: false } } }, ref: String(++ref) }));
             st.rtBeat = setInterval(() => {
                 if (ws.readyState === 1) ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++ref) }));
             }, 25_000);
         };
+        ws.onclose = () => { if (st) st.rtConnected = false; };
+        ws.onerror = () => { if (st) st.rtConnected = false; };
         ws.onmessage = (ev) => {
             try {
                 const msg = JSON.parse(ev.data);
@@ -858,10 +869,14 @@ async function loadDiscord() {
             renderMain();
         }
         if (st.pollTimer) clearInterval(st.pollTimer);
+        st.lastPollAt = Date.now();
         st.pollTimer = setInterval(() => {
-            if (!st?.mounted || st.tab !== 'discord') return;
+            if (!st?.mounted || st.tab !== 'discord' || document.hidden) return;
+            const interval = st.rtConnected ? 30_000 : 12_000;
+            if (Date.now() - (st.lastPollAt || 0) < interval) return;
+            st.lastPollAt = Date.now();
             refreshActiveChat(true);
-        }, 4500);
+        }, 6000);
     } catch (e) {
         toast(e.message || 'Community konnte nicht geladen werden.', { type: 'warn' });
     }

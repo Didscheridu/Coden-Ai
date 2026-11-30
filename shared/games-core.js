@@ -270,6 +270,44 @@
     return lines.join('\n');
   }
 
+  // Kompakte Datenbank-Darstellung: speichert nur geänderte, geräteübergreifend relevante Werte
+  // (Nullwerte, Standardwerte & rein lokale Kleinzähler bleiben weg -> ~60-80 % kleinere DB-Dokumente).
+  const LOCAL_ONLY_ARENA_FIELDS = new Set(['gren', 'revives', 'longest']);
+  function compactStats(raw) {
+    const s = normalizeStats(raw);
+    const out = {};
+    const arena = {};
+    for (const [k, v] of Object.entries(s.arena)) {
+      if (LOCAL_ONLY_ARENA_FIELDS.has(k)) continue;
+      if (k === 'skin') { if (v && v !== 'none') arena.skin = v; }
+      else if (v > 0) arena[k] = v;
+    }
+    if (Object.keys(arena).length) out.arena = arena;
+
+    const fish = {};
+    for (const [k, v] of Object.entries(s.fish)) {
+      if (k === 'boat') { if (v && v !== 'row') fish.boat = v; }
+      else if (k === 'ownedBoats') { if (v > 1) fish.ownedBoats = v; }
+      else if (typeof v === 'boolean') { if (v) fish[k] = true; }
+      else if (v > 0) fish[k] = v;
+    }
+    if (Object.keys(fish).length) out.fish = fish;
+
+    const moon = {};
+    for (const [k, v] of Object.entries(s.moon)) {
+      if (typeof v === 'boolean') { if (v) moon[k] = true; }
+      else if (v > 0) moon[k] = v;
+    }
+    if (Object.keys(moon).length) out.moon = moon;
+
+    if (s.lastGame) out.lastGame = s.lastGame;
+    return out;
+  }
+
+  function statsSignature(raw) {
+    return JSON.stringify(compactStats(raw));
+  }
+
   return {
     GAMES,
     GAME_MAP,
@@ -278,6 +316,8 @@
     validateAppName,
     emptyStats,
     normalizeStats,
+    compactStats,
+    statsSignature,
     mergeStats,
     computeLevel,
     totalScoreOf,

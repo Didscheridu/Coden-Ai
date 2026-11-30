@@ -572,6 +572,23 @@
       }
 
       // Stufe 4: SpacetimeDB Live-Übertragung (wss://<host>/v1/database/<module>/subscribe)
+      // Nutzt gebundene slot_key-Slots (O(1) Update statt endlosem Wachstum) für 100+ Spieler.
+      var HIGH_FREQ_TYPES = { st: 1, bots: 1, bst: 1, wt: 1, cl: 1, eco: 1 };
+      var evSlot = 0;
+      var lastCloudSig = {};   // pktType -> { sig, at }
+      var cloudPending = {};   // pktType -> { wrapped, dataStr, timer }
+      var seenSeqCount = 0;
+
+      function pruneSeenSeq() {
+        seenSeqCount++;
+        if (seenSeqCount < 250) return;
+        seenSeqCount = 0;
+        var cutoff = Date.now() - 30000;
+        for (var k in seenSeq) {
+          if (seenSeq[k] < cutoff) delete seenSeq[k];
+        }
+      }
+
       function connectSpacetimeLive(room) {
         if (!stdbCfg || !stdbCfg.url || !stdbCfg.module) return;
         try {
@@ -605,6 +622,7 @@
                     var sender = Array.isArray(row) ? row[2] : row.sender;
                     var pStr = Array.isArray(row) ? row[3] : row.payload_json;
                     if (sender && sender !== selfId && pStr) {
+                      pruneSeenSeq();
                       deliverToGame(JSON.parse(pStr), sender);
                     }
                   }
@@ -623,13 +641,17 @@
         } catch (_) {}
       }
 
-      function sendViaSpacetime(wrapped) {
+      function sendViaSpacetime(wrapped, pktType) {
         if (!stdbWs || stdbWs.readyState !== 1) return false;
         try {
+          var isHf = !!(pktType && HIGH_FREQ_TYPES[pktType]);
+          var slotKey = isHf
+            ? (roomKey + ':' + selfId + ':' + pktType)
+            : (roomKey + ':' + selfId + ':ev:' + (evSlot++ & 3));
           stdbWs.send(JSON.stringify({
             CallReducer: {
               reducer: 'send_live_packet',
-              args: JSON.stringify([roomKey, selfId, JSON.stringify(wrapped), Date.now()]),
+              args: JSON.stringify([slotKey, roomKey, selfId, JSON.stringify(wrapped), Date.now()]),
               request_id: ++seqCounter,
               flags: 0
             }
@@ -638,6 +660,58 @@
         } catch (_) {
           return false;
         }
+      }
+
+      function sendToCloud(wrapped, dataStr, pktType) {
+        if (state.stdbConnected && sendViaSpacetime(wrapped, pktType)) return true;
+        if (raw.readyState === 1) {
+          try { raw.send(dataStr); return true; } catch (_) {}
+        }
+        return false;
+      }
+
+      function sendCloudShaped(gamePkt, wrapped, dataStr) {
+        var pktType = (gamePkt && typeof gamePkt === 'object' && typeof gamePkt.t === 'string') ? gamePkt.t : '';
+        if (!pktType || !HIGH_FREQ_TYPES[pktType]) {
+          // Kritische Spielereignisse (Schuss, Treffer, Beitritt, Chat, Kauf, Start) IMMER sofort senden
+          sendToCloud(wrapped, dataStr, pktType);
+          return;
+        }
+        var now = Date.now();
+        var sig = '';
+        try { sig = JSON.stringify(gamePkt.d); } catch (_) {}
+        var prev = lastCloudSig[pktType];
+        // Wenn Spieler sich nicht bewegt hat: erst nach 2,5 s als Keepalive wiederholen (spart ~60 % DB-Traffic)
+        if (prev && prev.sig === sig && (now - prev.at) < 2500) {
+          return;
+        }
+        // Adaptives Cloud-Intervall: SpacetimeDB ~12 Hz (85 ms), Supabase Realtime ~8 Hz (125 ms)
+        var minInterval = state.stdbConnected ? 85 : 125;
+        var elapsed = prev ? (now - prev.at) : minInterval;
+        if (elapsed >= minInterval) {
+          if (cloudPending[pktType] && cloudPending[pktType].timer) {
+            clearTimeout(cloudPending[pktType].timer);
+            cloudPending[pktType] = null;
+          }
+          lastCloudSig[pktType] = { sig: sig, at: now };
+          sendToCloud(wrapped, dataStr, pktType);
+          return;
+        }
+        // Letzten Zustand zwischenspeichern & nach Ablauf des Intervalls exakt nachliefern (kein Positionsverlust)
+        var slot = cloudPending[pktType] || { timer: null };
+        slot.wrapped = wrapped;
+        slot.dataStr = dataStr;
+        slot.sig = sig;
+        if (!slot.timer) {
+          slot.timer = setTimeout(function () {
+            var cur = cloudPending[pktType];
+            cloudPending[pktType] = null;
+            if (!cur) return;
+            lastCloudSig[pktType] = { sig: cur.sig, at: Date.now() };
+            sendToCloud(cur.wrapped, cur.dataStr, pktType);
+          }, Math.max(16, minInterval - elapsed));
+        }
+        cloudPending[pktType] = slot;
       }
 
       function setupLocalChannels(room) {
@@ -693,13 +767,13 @@
             : gamePkt;
           var deliveredDirect = false;
 
-          // Stufe 1: Web Bluetooth
+          // Stufe 1: Web Bluetooth (0 DB-Last)
           if (BLE.connected && BLE.send({ room: roomKey, p: wrapped })) deliveredDirect = true;
-          // Stufe 2: Gleiches Gerät (BroadcastChannel)
+          // Stufe 2: Gleiches Gerät (BroadcastChannel, 0 DB-Last)
           if (bc && state.localPeers > 0) {
             try { bc.postMessage({ kind: 'm', from: selfId, p: wrapped }); deliveredDirect = true; } catch (_) {}
           }
-          // Stufe 3: Direktes WLAN / LAN WebRTC DataChannel P2P
+          // Stufe 3: Direktes WLAN / LAN WebRTC DataChannel P2P (0 DB-Last)
           var sentRtc = 0;
           var payloadJson = '';
           for (var pid in peers) {
@@ -714,14 +788,9 @@
           }
           if (sentRtc > 0) deliveredDirect = true;
 
-          // Stufe 4: SpacetimeDB Live-Übertragung (wenn kein direkter Kanal aktiv & SpacetimeDB verbunden)
-          if (!deliveredDirect && state.stdbConnected && sendViaSpacetime(wrapped)) {
-            deliveredDirect = true;
-          }
-
-          // Stufe 5: Supabase Realtime Ausweichweg
-          if (!deliveredDirect && raw.readyState === 1) {
-            raw.send(dataStr);
+          // Stufe 4 & 5: SpacetimeDB Live / Supabase Realtime – gedrosselt & delta-optimiert für 100+ Spieler
+          if (!deliveredDirect) {
+            sendCloudShaped(gamePkt, wrapped, dataStr);
           }
           return;
         }
@@ -735,6 +804,10 @@
         state.p2pPeers = 0;
         state.localPeers = 0;
         state.stdbConnected = false;
+        for (var pk in cloudPending) {
+          if (cloudPending[pk] && cloudPending[pk].timer) clearTimeout(cloudPending[pk].timer);
+        }
+        cloudPending = {};
         if (bc) { try { bc.close(); } catch (_) {} bc = null; }
         if (stdbWs) { try { stdbWs.close(); } catch (_) {} stdbWs = null; }
         for (var k in peers) {
@@ -840,13 +913,46 @@
               });
             });
           }
+
+          // Datenbank-Schutz bei 100+ Spielern: az_save_stats lokal sofort sichern, Remote-RPC aber bündeln (max. alle 45 s)
+          if (fn === 'az_save_stats' && body.p_stats) {
+            safeSetJson(localStorage, 'arenazero.stats.' + (playerName || 'gast'), body.p_stats);
+            var statsStr = JSON.stringify(body.p_stats);
+            var nowMs = Date.now();
+            if (statsStr === azLastRemoteStats) {
+              return Promise.resolve(new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            }
+            if ((nowMs - azLastRemoteAt) < 45000) {
+              azPendingRemoteSave = { url: url, init: init, statsStr: statsStr };
+              return Promise.resolve(new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            }
+            azLastRemoteStats = statsStr;
+            azLastRemoteAt = nowMs;
+            azPendingRemoteSave = null;
+          }
         }
       } catch (_) {}
       return origFetch.apply(this, arguments);
     };
   }
 
-  // ---------- 6. Live-Statistik-Sync für alle 3 Spiele ----------
+  var azLastRemoteStats = '';
+  var azLastRemoteAt = 0;
+  var azPendingRemoteSave = null;
+  function flushPendingArenaSave() {
+    if (!azPendingRemoteSave || typeof origFetch !== 'function') return;
+    var job = azPendingRemoteSave;
+    azPendingRemoteSave = null;
+    azLastRemoteStats = job.statsStr;
+    azLastRemoteAt = Date.now();
+    try {
+      var opts = Object.assign({}, job.init || {}, { keepalive: true });
+      origFetch.call(window, job.url, opts).catch(function () {});
+    } catch (_) {}
+  }
+
+  // ---------- 6. Sparsamer Cross-Device Statistik-Sync für alle 3 Spiele ----------
+  // Nur wichtige Fortschrittsdaten (keine lokalen Einstellungen, Grafik-Modi oder Kleinzähler)
   function collectArenaStats() {
     var sess = safeGetJson(localStorage, SESS_KEY);
     var who = (sess && sess.n) || (active && active.appName) || 'gast';
@@ -855,16 +961,16 @@
     var pass = safeGetJson(localStorage, 'arenazero.pass.' + who) || safeGetJson(localStorage, 'arenazero.pass') || {};
     var best = 0;
     try { best = Number(localStorage.getItem('arenazero.best') || 0) || 0; } catch (_) {}
-    return {
+    var out = {
       kills: Number(s.kills) || 0, deaths: Number(s.deaths) || 0, heads: Number(s.heads) || 0,
       games: Number(s.games) || 0, bestWave: Math.max(Number(s.bestWave) || 0, best),
       brGames: Number(s.brGames) || 0, brWins: Number(s.brWins) || 0, brTop10: Number(s.brTop10) || 0,
       online: Number(s.online) || 0, onWins: Number(s.onWins) || 0,
-      shots: Number(s.shots) || 0, hits: Number(s.hits) || 0, gren: Number(s.gren) || 0,
-      revives: Number(s.revives) || 0, bestCombo: Number(s.bestCombo) || 0,
-      longest: Number(s.longest) || 0, playSec: Number(s.playSec) || 0,
+      shots: Number(s.shots) || 0, hits: Number(s.hits) || 0,
+      bestCombo: Number(s.bestCombo) || 0, playSec: Number(s.playSec) || 0,
       xp: Number(pass.xp || 0) || 0, skin: String(pass.skin || 'none')
     };
+    return out;
   }
 
   function collectFishStats() {
@@ -908,11 +1014,17 @@
   function syncStats(force) {
     if (window.parent === window) return;
     var snapshot = {};
-    var a = collectArenaStats(); if (a) snapshot.arena = a;
-    var f = collectFishStats(); if (f) snapshot.fish = f;
-    var m = collectMoonStats(); if (m) snapshot.moon = m;
+    // Nur Daten des aktuell laufenden Spiels sammeln (spart CPU + Traffic)
+    if (GAME_ID === 'arena' || GAME_ID === 'unknown') { var a = collectArenaStats(); if (a) snapshot.arena = a; }
+    if (GAME_ID === 'fish' || GAME_ID === 'unknown') { var f = collectFishStats(); if (f) snapshot.fish = f; }
+    if (GAME_ID === 'moon' || GAME_ID === 'unknown') { var m = collectMoonStats(); if (m) snapshot.moon = m; }
     var ser = JSON.stringify(snapshot);
-    if (!force && ser === lastPayload) return;
+    if (ser === lastPayload) return;
+    if (!force && !lastPayload) {
+      // Initialen Stand merken, ohne sofort einen unnötigen DB-Write beim Spielstart auszulösen
+      lastPayload = ser;
+      return;
+    }
     lastPayload = ser;
     try { window.parent.postMessage({ codenGames: 'stats', game: GAME_ID, stats: snapshot }, '*'); } catch (_) {}
   }
@@ -920,7 +1032,7 @@
   window.addEventListener('message', function (e) {
     var d = e && e.data;
     if (!d || typeof d !== 'object') return;
-    if (d.codenGames === 'ping_stats') syncStats(true);
+    if (d.codenGames === 'ping_stats') { flushPendingArenaSave(); syncStats(true); }
     if (d.codenGames === 'perf_mode' && (d.mode === 'fast' || d.mode === 'auto' || d.mode === 'ultra')) {
       perfMode = d.mode;
       dynamicScale = 1.0;
@@ -940,11 +1052,12 @@
     }
   });
 
-  setInterval(function () { syncStats(false); }, 10000);
+  // Alle 90 Sekunden nur bei echten Änderungen synchronisieren (statt alle 10 s) + sauberer Flush beim Verlassen
+  setInterval(function () { if (!document.hidden) { flushPendingArenaSave(); syncStats(false); } }, 90000);
   window.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') syncStats(true);
+    if (document.visibilityState === 'hidden') { flushPendingArenaSave(); syncStats(true); }
   });
-  window.addEventListener('beforeunload', function () { syncStats(true); });
+  window.addEventListener('beforeunload', function () { flushPendingArenaSave(); syncStats(true); });
   var readySent = false;
   function notifyReady() {
     if (readySent) return;
@@ -958,6 +1071,6 @@
   });
   window.addEventListener('load', function () {
     notifyReady();
-    setTimeout(function () { syncStats(true); notifyNetMode(); }, 900);
+    setTimeout(function () { syncStats(false); notifyNetMode(); }, 900);
   });
 })();

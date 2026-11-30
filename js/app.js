@@ -453,8 +453,8 @@ let globalSyncTimer = null;
 function initGlobalSync() {
     clearInterval(globalSyncTimer);
     pollSystemState();
-    // Bewusst nur alle 30 s abfragen, nur bei sichtbarem Tab
-    globalSyncTimer = setInterval(() => { if (!document.hidden && auth.currentUser) pollSystemState(); }, 60000);
+    // Bewusst nur alle 3 Min. abfragen, nur bei sichtbarem Tab (schont die DB bei 100+ Nutzern)
+    globalSyncTimer = setInterval(() => { if (!document.hidden && auth.currentUser) pollSystemState(); }, 180_000);
 }
 
 async function pollSystemState() {
