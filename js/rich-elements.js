@@ -36,20 +36,23 @@ export function outsideCode(text, fn) {
 import { parsePlanLines, fmtDate } from './study-core.js';
 import { parseHandwriting, cleanHandwritingText, activeProfile, trainedCount, allProfiles } from './handwriting-core.js';
 import { parseBrowserPreview } from './browser-core.js';
+import { EXTRA_WIDGET_NAMES } from './widgets/registry.js';
 export { parseHandwriting };
 
 // ---------- Blöcke finden ----------
-export const WIDGETS = ['quiz', 'flashcards', 'steps', 'stats', 'proscons', 'bars', 'tabs', 'plot', 'pie', 'lernplan', 'handwriting', 'browser', 'spotifycard', 'connectorcard'];
-const NAMES = WIDGETS.join('|');
-const OPEN = new RegExp(`<(${NAMES})(\\s[^>]*)?>`, 'i');
+export const WIDGETS = [
+    'quiz', 'flashcards', 'steps', 'stats', 'proscons', 'bars', 'tabs', 'plot', 'pie',
+    'lernplan', 'handwriting', 'browser', 'spotifycard', 'connectorcard',
+    ...EXTRA_WIDGET_NAMES
+];
+const NAMES = [...WIDGETS].sort((a, b) => b.length - a.length).join('|');
+const OPEN = new RegExp(`<(${NAMES})\\b([^>]*)>`, 'i');
 const attrsOf = (s) => { const a = {}; String(s || '').replace(/([a-zA-Z_-]+)\s*=\s*["“„]([^"“”]*)["”“]/g, (m, k, v) => { a[k.toLowerCase()] = v; }); return a; };
 // Modelle packen Blöcke manchmal in ```xml … ```: auspacken (auch wenn der Zaun beim Streamen noch offen ist)
 const FENCED = new RegExp('```[a-zA-Z]*[ \\t]*\\n(\\s*<(?:' + NAMES + ')\\b[\\s\\S]*?)(?:\\n?```|$)', 'gi');
 
 // Ersetzt jeden Block durch einen Platzhalter <div class="cw" data-cw="n"></div> (auch noch offene Blöcke beim Streamen).
-// Liefert { text, widgets: [{ type, attrs, body, closed }] }
-// final: die Antwort ist fertig (nicht mehr am Streamen). Dann wird ein Block, den das Modell nicht geschlossen hat,
-// trotzdem gebaut, statt für immer als „Berechnet Kennzahlen …“ stehen zu bleiben.
+// Unterstützt sowohl <tag ...>Inhalt</tag> als auch selbstschließende Tags wie <weather city="Berlin"/>.
 export function extractWidgets(text, { final = false } = {}) {
     const widgets = []; const ph = () => `\n\n<div class="cw" data-cw="${widgets.length - 1}"></div>\n\n`;
     const parts = String(text).replace(FENCED, (m, inner) => inner + '\n').split(/(```[\s\S]*?(?:```|$))/g);
@@ -59,16 +62,24 @@ export function extractWidgets(text, { final = false } = {}) {
         for (;;) {
             const m = rest.match(OPEN); if (!m) { res += rest; break; }
             const type = m[1].toLowerCase(); const start = m.index; const after = start + m[0].length;
+            const rawAttrs = m[2] || '';
+            const selfClosing = /\/\s*$/.test(rawAttrs);
+            if (selfClosing) {
+                widgets.push({ type, attrs: attrsOf(rawAttrs), body: '', closed: true });
+                res += rest.slice(0, start) + ph();
+                rest = rest.slice(after);
+                continue;
+            }
             const close = rest.toLowerCase().indexOf(`</${type}>`, after);
             let body = close < 0 ? rest.slice(after) : rest.slice(after, close);
-            if (close < 0) body = body.replace(/<\/[a-z]*$/i, ''); // halber Schluss-Tag beim Streamen
-            widgets.push({ type, attrs: attrsOf(m[2]), body: body.replace(/^\n+|\s+$/g, ''), closed: close >= 0 || final });
+            if (close < 0) body = body.replace(/<\/[a-z_]*$/i, ''); // halber Schluss-Tag beim Streamen
+            widgets.push({ type, attrs: attrsOf(rawAttrs), body: body.replace(/^\n+|\s+$/g, ''), closed: close >= 0 || final });
             res += rest.slice(0, start) + ph();
             if (close < 0) { rest = ''; break; }
             rest = rest.slice(close + type.length + 3);
         }
         // Anfangs-Tag noch nicht fertig geschrieben ("<qu", "<quiz title="Pho"): nichts Rohes anzeigen
-        return res.replace(/<([a-z]+)(\s[^<>]*)?$/i, (t, name, attrs) => {
+        return res.replace(/<([a-z_]+)(\s[^<>]*)?$/i, (t, name, attrs) => {
             const n = name.toLowerCase();
             if (final) return t; // fertige Antwort: nichts verschlucken
             if (WIDGETS.includes(n)) { widgets.push({ type: n, attrs: attrsOf(attrs), body: '', closed: false }); return ph(); }

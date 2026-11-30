@@ -130,10 +130,30 @@ const { setup } = require('./helpers');
     prev.products[0].price
   ], ['amazon.de', 1, '49,99 €']);
 
-  const { isMetadataIp, isEmbeddable } = require('../server/browser');
+  const { isMetadataIp, isEmbeddable, createProxyToken, verifyProxyToken, rewriteHtmlForVisualProxy, detectGithubRepo } = require('../server/browser');
   chk('Metadaten-IPs immer gesperrt', [isMetadataIp('169.254.169.254'), isMetadataIp('::ffff:169.254.1.1'), isMetadataIp('8.8.8.8')], [true, true, false]);
   chk('Einbettbarkeit über Header', [isEmbeddable({}), isEmbeddable({ 'x-frame-options': 'SAMEORIGIN' }), isEmbeddable({ 'content-security-policy': "frame-ancestors 'self'" }), isEmbeddable({ 'content-security-policy': 'frame-ancestors *' })], [true, false, false, true]);
   chk('Metadaten-Host per Name gesperrt', (await P('/browser/open', { url: 'http://metadata.google.internal/' }, T)).s, 400);
+
+  // 6. Visual-Proxy, signierte Asset-Tokens & GitHub-Erkennung
+  const tok = createProxyToken('uid-browser');
+  chk('Proxy-Token gültig und Manipulation abgelehnt', [Boolean(verifyProxyToken(tok)), Boolean(verifyProxyToken(tok + 'x'))], [true, false]);
+  const rewritten = rewriteHtmlForVisualProxy('<html><head><meta http-equiv="Content-Security-Policy" content="default-src none"><link rel="stylesheet" href="/a.css"></head><body><img src="/logo.png"><a href="/dp/B001">Link</a></body></html>', base + '/', tok);
+  chk('Visual-Proxy schreibt Assets um, entfernt CSP-Meta und injiziert Navigations-Brücke', [
+    rewritten.includes('/api/browser/asset?url='),
+    rewritten.includes('Content-Security-Policy'),
+    rewritten.includes('coden-browser-nav')
+  ], [true, false, true]);
+  const proxied = await P('/browser/proxy', { url: base + '/' }, T);
+  chk('POST /api/browser/proxy liefert gerenderte HTML-Ansicht', [
+    proxied.s,
+    typeof proxied.j.html === 'string' && proxied.j.html.includes('coden-browser-nav'),
+    proxied.j.finalUrl
+  ], [200, true, base + '/']);
+  chk('GitHub-Repo-Erkennung', [
+    detectGithubRepo('https://github.com/vercel/next.js/tree/canary'),
+    detectGithubRepo('https://example.com/a/b')
+  ], [{ owner: 'vercel', repo: 'next.js', fullName: 'vercel/next.js' }, null]);
 
   const card = BC.previewCardFor({ url: 'https://amazon.de/s?k=x', title: 'Amazon "Suche"', domain: 'amazon.de', products: [{ title: 'Rechner <b>X</b>', price: '29,99 €', url: 'javascript:alert(1)' }] }, 'Rechner');
   const cardM = card.match(/^<browser ([^>]*)>\n([\s\S]*)\n<\/browser>$/);

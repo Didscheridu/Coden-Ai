@@ -88,6 +88,15 @@ const chk = (name, got, want) => { const ok = JSON.stringify(got) === JSON.strin
   chk('Prompt stellt sich als Coden vor, auch für Schule, ohne Ablenkung durch Morgenbrief', [prompt.startsWith('Du bist "Coden"'), /Schule, Lernen/.test(prompt), /Nacht-Team/.test(prompt), /Aurelius/.test(prompt)], [true, true, false, false]);
   chk('Prompt: Fokus auf die letzte Nachricht, Wissen über den Nutzer nur auf Abruf', [/LETZTE Nachricht/.test(prompt), /<context_read\/>/.test(prompt)], [true, true]);
 
+  // ---------- Selbstschließende Tags & erweiterter Widget-Katalog ----------
+  const selfClose = R.extractWidgets('Aktuelles Wetter:\n<weather city="Berlin"/>\nUnd Repo:\n<github_preview repo="owner/app" />\nDanach');
+  chk('Selbstschließende Widgets werden sauber extrahiert', [
+    selfClose.widgets.length,
+    selfClose.widgets.map(w => [w.type, w.closed, w.attrs.city || w.attrs.repo]),
+    selfClose.text.includes('Danach')
+  ], [2, [['weather', true, 'Berlin'], ['github_preview', true, 'owner/app']], true]);
+  chk('Mindestens 125 Widgets registriert (Kern + Katalog)', R.WIDGETS.length >= 125, true);
+
   console.log(fails ? `\n${fails} Fehler` : '\nAlle Rich-Element-Tests grün');
   process.exit(fails ? 1 : 0);
 })();

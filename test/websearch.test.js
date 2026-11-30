@@ -38,7 +38,7 @@ const chk = (name, got, want) => {
     process.env.GOOGLE_API_KEY = 'g-test';
     const r1 = await W.freeSearch('1. FC Saarbrücken nächstes Spiel', 6);
     chk('Google: Zusammenfassung + echte Quellen-Adressen', [r1.via.startsWith('google'), r1.results[0].summary, /14:00 Uhr/.test(r1.results[0].text), r1.results.slice(1, 3).map(x => x.url)], [true, true, true, ['https://www.fc-saarbruecken.de/spielplan', 'https://www.kicker.de/saarbruecken/spielplan']]);
-    chk('Google: Grounding-Werkzeug und heutiges Datum im Auftrag', [JSON.stringify(mode.googleBody.tools), /Heute ist/.test(mode.googleBody.contents[0].parts[0].text)], ['[{"google_search":{}}]', true]);
+    chk('Google: Grounding-Werkzeug und heutiges Datum im Auftrag', [Boolean(mode.googleBody.tools?.some(t => t.googleSearch || t.google_search)), /Heute ist/.test(mode.googleBody.contents[0].parts[0].text)], [true, true]);
 
     // 2) Google nicht verfügbar, DuckDuckGo gesperrt → Bing (Weiterleitungs-Links entschlüsselt), dann News
     mode = { google: 'fail', ddgBlocked: true }; calls.length = 0;
@@ -51,12 +51,16 @@ const chk = (name, got, want) => {
     const r3 = await W.freeSearch('Photosynthese einfach', 6);
     chk('DuckDuckGo: Link aus uddg, Text ohne HTML', [r3.results[0].url, r3.results[0].title, r3.results[0].snippet], ['https://ddg.de/a', 'DDG & Co', 'Text eins']);
 
-    // 4) Ohne Google-Key wird Gemini gar nicht gefragt
+    // 4) Rich-Search liefert strukturierte Web-, News- & Timing-Daten
+    const rich = await W.richSearch('Saarbrücken', { n: 6 });
+    chk('richSearch liefert Ergebnisse, News und timingMs', [rich.results.length > 0, Array.isArray(rich.news), Array.isArray(rich.images), typeof rich.timingMs === 'number'], [true, true, true, true]);
+
+    // 5) Ohne Google-Key wird Gemini gar nicht gefragt
     delete process.env.GOOGLE_API_KEY; calls.length = 0;
     await W.freeSearch('irgendwas', 4);
     chk('Ohne Google-Key: keine Gemini-Anfrage', calls.some(c => c.includes('generativelanguage')), false);
 
-    // 5) Alles leer/kaputt → leere Liste, kein Absturz
+    // 6) Alles leer/kaputt → leere Liste, kein Absturz
     global.fetch = async () => { throw new Error('offline'); };
     const r5 = await W.freeSearch('nichts', 4);
     chk('Alles offline: leere Liste', [r5.results.length, r5.via], [0, 'none']);

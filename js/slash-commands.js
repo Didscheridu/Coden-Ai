@@ -124,6 +124,50 @@ export const STUDENT_COMMANDS = [
         buildPrompt: (param) => param
             ? `Formatiere ein sauberes, schul- und facharbeitstaugliches Quellen- und Literaturverzeichnis (nach Schule/APA sortiert) aus diesen Angaben bzw. unseren bisherigen Quellen:\n\n${param}`
             : 'Formatiere ein sauberes, schul- und facharbeitstaugliches Quellen- und Literaturverzeichnis aus den bisherigen Chat-Quellen oder folgenden Angaben:\n\n'
+    },
+    {
+        name: '/widgets',
+        icon: 'widgets',
+        badge: 'KATALOG',
+        category: 'tool',
+        placeholder: '',
+        desc: 'Alle 129 interaktiven Live-Elemente durchsuchen & einfügen',
+        action: 'open-widgets',
+        buildPrompt: () => ''
+    },
+    {
+        name: '/wetter',
+        icon: 'partly_cloudy_day',
+        badge: 'LIVE',
+        category: 'tool',
+        placeholder: '<Stadt, z. B. Berlin>',
+        desc: 'Live-Wetter, 7-Tage-Vorhersage & Luftqualität',
+        buildPrompt: (param) => {
+            const city = param || 'Berlin';
+            return `Zeig mir das aktuelle Live-Wetter für ${city} mit <weather city="${city}"/> und <air_quality city="${city}"/> sowie einer kurzen Zusammenfassung.`;
+        }
+    },
+    {
+        name: '/github',
+        icon: 'code',
+        badge: 'LIVE',
+        category: 'tool',
+        placeholder: '<owner/repo, z. B. facebook/react>',
+        desc: 'GitHub Repo-Analyse + interaktive Live-Vorschau im Chat',
+        buildPrompt: (param) => param
+            ? `Zeig mir eine vollständige Live-Übersicht des GitHub-Repos ${param} mit <github_repo repo="${param}"/>, <github_preview repo="${param}"/> und <github_langs repo="${param}"/>.`
+            : 'Welches GitHub-Repository soll ich analysieren und als Live-Vorschau starten? (Format: owner/repo)'
+    },
+    {
+        name: '/suche',
+        icon: 'search',
+        badge: 'WEB',
+        category: 'tool',
+        placeholder: '<Suchbegriff>',
+        desc: 'Live-Websuche mit Quellen-Karten, Bildern & News',
+        buildPrompt: (param) => param
+            ? `Suche live im Web nach „${param}“ mit <web_search>${param}</web_search> und fasse die wichtigsten aktuellen Ergebnisse mit Quellen zusammen.`
+            : 'Wonach soll ich live im Web suchen?'
     }
 ];
 
@@ -199,6 +243,7 @@ export function resolvePublicSlash(rawText) {
         return { kind: 'prompt', command: found, param, prompt: found.buildPrompt(param), openBrowserQuery: param };
     }
     if (found.action === 'research') return { kind: 'action', action: 'research', param };
+    if (found.action === 'open-widgets') return { kind: 'action', action: 'open-widgets', param: '' };
     if (found.action === 'open-heft' && !param) {
         return { kind: 'action', action: 'open-heft', param: '' };
     }

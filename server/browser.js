@@ -1,6 +1,8 @@
-// server/browser.js – Integrierter Coden Research-Browser:
-// Lädt echte Webseiten & Shop-/Suchergebnisse sicher auf dem Server (SSRF-Schutz, Redirect-Prüfung, HTML/Produkt-Parser).
-// Lesen erfolgt automatisch; Klicks/Formular-Aktionen werden im Frontend zusätzlich durch die Inline-Freigabe geschützt.
+// server/browser.js – Vollwertiger Coden Visual-Proxy-Browser & Research-Browser:
+// Lädt echte Webseiten sicher auf dem Server (SSRF-Schutz, DNS- & Redirect-Prüfung, HTML/Produkt-Parser),
+// bereitet sie visuell über einen gesicherten Visual-Proxy (inkl. Asset-Proxy & Link-Navigationsbrücke) auf
+// und liefert sauberes Reader-HTML sowie GitHub-Repo-Erkennung.
+const crypto = require('crypto');
 const dns = require('dns');
 const net = require('net');
 const http = require('http');
@@ -11,14 +13,41 @@ const { wrapRouter } = require('./util');
 const { isPrivateIp } = require('./mcp');
 
 const ALLOW_PRIVATE = () => process.env.BROWSER_ALLOW_PRIVATE === '1' || process.env.MCP_ALLOW_PRIVATE === '1';
-const MAX_BODY = 2 * 1024 * 1024;
+const MAX_BODY = 3 * 1024 * 1024;
+const MAX_ASSET = 4 * 1024 * 1024;
 const TIMEOUT_MS = 12_000;
 const MAX_REDIRECTS = 4;
 
+// Kurzlebige HMAC-Signatur für Asset-/Visual-Proxy-Anfragen aus dem Sandbox-Iframe (kein Firebase-JWT in URLs)
+const PROXY_SECRET = process.env.CODEN_PROXY_SECRET || crypto.randomBytes(32).toString('hex');
+function createProxyToken(uid) {
+  const exp = Date.now() + 20 * 60 * 1000;
+  const payload = `${String(uid || 'anon')}.${exp}`;
+  const sig = crypto.createHmac('sha256', PROXY_SECRET).update(payload).digest('base64url');
+  return `${Buffer.from(payload, 'utf8').toString('base64url')}.${sig}`;
+}
+function verifyProxyToken(tok) {
+  try {
+    const [b64, sig] = String(tok || '').split('.');
+    if (!b64 || !sig) return null;
+    const payload = Buffer.from(b64, 'base64url').toString('utf8');
+    const expected = crypto.createHmac('sha256', PROXY_SECRET).update(payload).digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const dot = payload.lastIndexOf('.');
+    const uid = payload.slice(0, dot);
+    const exp = Number(payload.slice(dot + 1));
+    if (!Number.isFinite(exp) || Date.now() > exp) return null;
+    return { uid };
+  } catch (_) {
+    return null;
+  }
+}
+
 const httpErr = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
-// Cloud-Metadaten (169.254.x.x, fd00:ec2::254, metadata.google.internal …) sind IMMER gesperrt –
-// auch wenn Tests private Adressen erlauben.
+// Cloud-Metadaten (169.254.x.x, fd00:ec2::254, metadata.google.internal …) sind IMMER gesperrt.
 const METADATA_HOSTS = new Set(['metadata.google.internal', 'metadata', 'metadata.azure.internal', 'instance-data', 'instance-data.ec2.internal']);
 function isMetadataIp(ip) {
   const l = String(ip || '').toLowerCase().replace(/^\[|\]$/g, '');
@@ -65,14 +94,14 @@ function validateBrowserUrl(raw) {
   return u;
 }
 
-function fetchRaw(u, { method = 'GET', headers = {}, body = null, timeout = TIMEOUT_MS } = {}) {
+function fetchRaw(u, { method = 'GET', headers = {}, body = null, timeout = TIMEOUT_MS, maxBody = MAX_BODY, binary = false } = {}) {
   return new Promise((resolve, reject) => {
     const lib = u.protocol === 'http:' ? http : https;
     const req = lib.request(u, {
       method,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Accept: binary ? '*/*' : 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'de-DE,de;q=0.9,en;q=0.7',
         ...headers,
         ...(body ? { 'Content-Length': Buffer.byteLength(body) } : {})
@@ -82,16 +111,19 @@ function fetchRaw(u, { method = 'GET', headers = {}, body = null, timeout = TIME
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
-        return resolve({ redirect: res.headers.location, status: res.statusCode, headers: res.headers, text: '' });
+        return resolve({ redirect: res.headers.location, status: res.statusCode, headers: res.headers, text: '', buffer: Buffer.alloc(0) });
       }
       const chunks = [];
       let size = 0;
       res.on('data', (c) => {
         size += c.length;
-        if (size > MAX_BODY) { req.destroy(httpErr(502, 'Die Webseite ist zu groß zum Laden.')); return; }
+        if (size > maxBody) { req.destroy(httpErr(502, 'Die Webseite oder Datei ist zu groß zum Laden.')); return; }
         chunks.push(c);
       });
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+      res.on('end', () => {
+        const buf = Buffer.concat(chunks);
+        resolve({ status: res.statusCode, headers: res.headers, buffer: buf, text: binary ? '' : buf.toString('utf8') });
+      });
       res.on('error', reject);
     });
     req.on('timeout', () => req.destroy(httpErr(504, 'Die Webseite antwortet nicht (Zeitüberschreitung).')));
@@ -104,7 +136,7 @@ function fetchRaw(u, { method = 'GET', headers = {}, body = null, timeout = TIME
 async function fetchWithRedirects(rawUrl, opts = {}) {
   let cur = validateBrowserUrl(rawUrl);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const res = await fetchRaw(cur, hop === 0 ? opts : { method: 'GET', timeout: opts.timeout });
+    const res = await fetchRaw(cur, hop === 0 ? opts : { method: 'GET', timeout: opts.timeout, maxBody: opts.maxBody, binary: opts.binary });
     if (res.redirect) {
       if (hop === MAX_REDIRECTS) throw httpErr(502, 'Zu viele Weiterleitungen.');
       cur = validateBrowserUrl(new URL(res.redirect, cur).toString());
@@ -140,6 +172,21 @@ function safeResolveHref(href, baseUrl) {
   }
 }
 
+function detectGithubRepo(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    if (!/^(?:www\.)?github\.com$/i.test(u.hostname)) return null;
+    const segs = u.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+    if (segs.length < 2) return null;
+    const blocked = new Set(['features', 'marketplace', 'explore', 'topics', 'trending', 'collections', 'events', 'sponsors', 'settings', 'notifications', 'search', 'login', 'signup', 'about', 'pricing', 'orgs']);
+    if (blocked.has(segs[0].toLowerCase())) return null;
+    if (!/^[\w.-]+$/.test(segs[0]) || !/^[\w.-]+$/.test(segs[1])) return null;
+    return { owner: segs[0], repo: segs[1].replace(/\.git$/i, ''), fullName: `${segs[0]}/${segs[1].replace(/\.git$/i, '')}` };
+  } catch (_) {
+    return null;
+  }
+}
+
 function extractProducts(html, baseUrl) {
   const products = [];
   const seen = new Set();
@@ -159,7 +206,6 @@ function extractProducts(html, baseUrl) {
     });
   };
 
-  // 1) JSON-LD Product / ItemList
   for (const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const parsed = JSON.parse(m[1].trim());
@@ -178,7 +224,6 @@ function extractProducts(html, baseUrl) {
     } catch (_) {}
   }
 
-  // 2) Amazon Search Result Cards (s-search-result / data-asin)
   const cards = html.split(/data-component-type=["']s-search-result["']/i);
   if (cards.length > 1) {
     for (let i = 1; i < Math.min(cards.length, 15); i++) {
@@ -200,7 +245,6 @@ function extractProducts(html, baseUrl) {
     }
   }
 
-  // 3) DuckDuckGo HTML Ergebnis-Fallback (falls Suchabfrage über DDG lief)
   if (!products.length && /duckduckgo\.com/i.test(baseUrl)) {
     for (const m of html.matchAll(/<a[^>]*class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
       let href = decodeEntities(m[1]);
@@ -214,7 +258,6 @@ function extractProducts(html, baseUrl) {
   return products.slice(0, 12);
 }
 
-// Darf die Seite in einem iframe gezeigt werden? (X-Frame-Options / CSP frame-ancestors)
 function isEmbeddable(headers = {}) {
   const xfo = String(headers['x-frame-options'] || '').toLowerCase();
   if (xfo.includes('deny') || xfo.includes('sameorigin')) return false;
@@ -222,6 +265,149 @@ function isEmbeddable(headers = {}) {
   const fa = csp.match(/frame-ancestors([^;]*)/);
   if (fa && !/(^|\s)\*(\s|$)/.test(fa[1])) return false;
   return true;
+}
+
+// ---------- Visual-Proxy HTML & CSS Rewriter ----------
+function assetProxyUrl(raw, baseUrl, pt) {
+  const resolved = safeResolveHref(raw, baseUrl);
+  if (!resolved) return '';
+  return `/api/browser/asset?url=${encodeURIComponent(resolved)}&pt=${encodeURIComponent(pt)}`;
+}
+
+function rewriteCssUrls(cssText, cssBaseUrl, pt) {
+  return String(cssText || '')
+    .replace(/@import\s+(?:url\(\s*)?['"]?([^'")\s]+)['"]?\s*\)?/gi, (m, ref) => {
+      if (/^(?:data:|#)/i.test(ref)) return m;
+      const p = assetProxyUrl(ref, cssBaseUrl, pt);
+      return p ? `@import url("${p}")` : '';
+    })
+    .replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, _q, ref) => {
+      const trimmed = String(ref || '').trim();
+      if (!trimmed || /^(?:data:|#|blob:)/i.test(trimmed)) return m;
+      const p = assetProxyUrl(trimmed, cssBaseUrl, pt);
+      return p ? `url("${p}")` : m;
+    });
+}
+
+function rewriteSrcset(srcset, baseUrl, pt) {
+  return String(srcset || '').split(',').map(part => {
+    const segs = part.trim().split(/\s+/);
+    if (!segs[0]) return part;
+    const p = assetProxyUrl(segs[0], baseUrl, pt);
+    return p ? [p, ...segs.slice(1)].join(' ') : part;
+  }).join(', ');
+}
+
+function rewriteHtmlForVisualProxy(rawHtml, finalUrl, pt) {
+  let html = String(rawHtml || '');
+  // Skripte, CSP/Refresh-Meta-Tags, Iframes und Inline-Event-Handler entfernen (sicheres visuelles Rendering)
+  html = html
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<script\b[^>]*\/?>/gi, '')
+    .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy|x-frame-options|refresh)["']?[^>]*>/gi, '')
+    .replace(/<base\b[^>]*>/gi, '')
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '<div style="padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font:12px system-ui,sans-serif;color:#64748b;background:#f8fafc;">Eingebetteter Frame ausgeblendet</div>')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\b(href|action)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
+
+  // CSS-Links umschreiben
+  html = html.replace(/<link\b([^>]*)>/gi, (m, attrs) => {
+    const rel = attrOf(attrs, 'rel').toLowerCase();
+    const href = attrOf(attrs, 'href');
+    if (!href) return m;
+    if (rel.includes('stylesheet') || rel.includes('icon') || rel.includes('preload')) {
+      const p = assetProxyUrl(href, finalUrl, pt);
+      if (!p) return '';
+      return `<link${attrs.replace(/\bhref\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `href="${p}"`).replace(/\bintegrity\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')}>`;
+    }
+    return m;
+  });
+
+  // Inline <style>-Blöcke umschreiben
+  html = html.replace(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi, (m, attrs, body) => `<style${attrs}>${rewriteCssUrls(body, finalUrl, pt)}</style>`);
+
+  // <img src / data-src / srcset> & <source srcset>
+  html = html.replace(/<(img|source)\b([^>]*)>/gi, (m, tag, attrs) => {
+    let next = attrs;
+    const rawSrc = attrOf(attrs, 'src') || attrOf(attrs, 'data-src') || attrOf(attrs, 'data-lazy-src');
+    if (rawSrc && !/^(?:data:|blob:)/i.test(rawSrc)) {
+      const p = assetProxyUrl(rawSrc, finalUrl, pt);
+      if (p) {
+        if (/\bsrc\s*=/i.test(next)) next = next.replace(/\bsrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `src="${p}"`);
+        else next += ` src="${p}"`;
+      }
+    }
+    const rawSrcset = attrOf(attrs, 'srcset') || attrOf(attrs, 'data-srcset');
+    if (rawSrcset) {
+      const rw = rewriteSrcset(rawSrcset, finalUrl, pt);
+      if (/\bsrcset\s*=/i.test(next)) next = next.replace(/\bsrcset\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `srcset="${rw}"`);
+      else next += ` srcset="${rw}"`;
+    }
+    if (tag.toLowerCase() === 'img' && !/\bloading\s*=/i.test(next)) next += ' loading="lazy"';
+    return `<${tag}${next}>`;
+  });
+
+  // Inline style="...url(...)..." umschreiben
+  html = html.replace(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/gi, (m, q, val) => {
+    if (!/url\(/i.test(val)) return m;
+    return `style=${q}${rewriteCssUrls(val, finalUrl, pt).replace(new RegExp(q, 'g'), q === '"' ? "'" : '"')}${q}`;
+  });
+
+  // Links absolut auflösen
+  html = html.replace(/<a\b([^>]*)>/gi, (m, attrs) => {
+    const href = attrOf(attrs, 'href');
+    if (!href || href.startsWith('#')) return m;
+    const resolved = safeResolveHref(href, finalUrl);
+    if (!resolved) return m;
+    return `<a${attrs.replace(/\bhref\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `href="${resolved.replace(/"/g, '&quot;')}"`)}>`;
+  });
+
+  // Formulare absolut auflösen
+  html = html.replace(/<form\b([^>]*)>/gi, (m, attrs) => {
+    const act = attrOf(attrs, 'action') || finalUrl;
+    const resolved = safeResolveHref(act, finalUrl) || finalUrl;
+    if (/\baction\s*=/i.test(attrs)) {
+      return `<form${attrs.replace(/\baction\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `action="${resolved.replace(/"/g, '&quot;')}"`)}>`;
+    }
+    return `<form action="${resolved.replace(/"/g, '&quot;')}"${attrs}>`;
+  });
+
+  const safeBase = finalUrl.replace(/"/g, '&quot;');
+  const bridge = `<style id="__coden_proxy_base">html{scroll-behavior:smooth;}img{max-width:100%;height:auto;}body{overflow-x:hidden;}</style>` +
+    `<script>(function(){
+      var BASE=${JSON.stringify(finalUrl)};
+      function nav(u){if(!u||!/^https?:\\/\\//i.test(u))return;window.parent.postMessage({type:'coden-browser-nav',url:u},'*');}
+      document.addEventListener('click',function(e){
+        var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
+        if(!a)return;
+        var raw=a.getAttribute('href')||'';
+        if(!raw||raw.charAt(0)==='#')return;
+        e.preventDefault();
+        try{nav(new URL(raw,BASE).toString());}catch(_){}
+      },true);
+      document.addEventListener('submit',function(e){
+        var f=e.target;if(!f||f.tagName!=='FORM')return;
+        e.preventDefault();
+        var method=(f.getAttribute('method')||'GET').toUpperCase();
+        if(method!=='GET'){window.parent.postMessage({type:'coden-browser-notice',text:'POST-Formulare (z. B. Logins) werden im Visual-Proxy nicht abgeschickt. Nutze „Extern öffnen“.'},'*');return;}
+        try{
+          var u=new URL(f.getAttribute('action')||BASE,BASE);
+          var fd=new FormData(f);
+          fd.forEach(function(v,k){if(typeof v==='string')u.searchParams.set(k,v);});
+          nav(u.toString());
+        }catch(_){}
+      },true);
+    })();</script>`;
+
+  if (/<head\b[^>]*>/i.test(html)) {
+    html = html.replace(/<head\b[^>]*>/i, (m) => `${m}<meta charset="utf-8"><base href="${safeBase}">`);
+  } else {
+    html = `<!doctype html><html><head><meta charset="utf-8"><base href="${safeBase}"></head><body>${html}</body></html>`;
+  }
+  if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, `${bridge}</body>`);
+  else html += bridge;
+
+  return html;
 }
 
 function parseHtmlPage(rawHtml, finalUrl, status = 200, headers = {}) {
@@ -239,6 +425,7 @@ function parseHtmlPage(rawHtml, finalUrl, status = 200, headers = {}) {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const title = (meta['og:title'] || (titleMatch ? stripTags(titleMatch[1]) : '') || domain).slice(0, 180);
   const description = (meta['og:description'] || meta.description || '').slice(0, 400);
+  const ogImage = safeResolveHref(meta['og:image'] || meta['twitter:image'] || '', finalUrl);
 
   const headings = [];
   for (const m of html.matchAll(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/gi)) {
@@ -285,10 +472,10 @@ function parseHtmlPage(rawHtml, finalUrl, status = 200, headers = {}) {
     if (forms.length >= 5) break;
   }
 
-  const paraMatches = [...cleanedBody.matchAll(/<(p|li|article|td)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
-    .map(m => stripTags(m[2]))
-    .filter(t => t.length >= 28);
-  const textExcerpt = (paraMatches.length ? paraMatches.slice(0, 14).join('\n\n') : stripTags(cleanedBody)).slice(0, 4500);
+  const paraMatches = [...cleanedBody.matchAll(/<(p|li|article|td|blockquote|h2|h3)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
+    .map(m => ({ tag: m[1].toLowerCase(), text: stripTags(m[2]) }))
+    .filter(x => x.text.length >= (x.tag.startsWith('h') ? 4 : 28));
+  const textExcerpt = (paraMatches.length ? paraMatches.slice(0, 22).map(x => x.text).join('\n\n') : stripTags(cleanedBody)).slice(0, 6000);
   const products = extractProducts(html, finalUrl);
   const blocked = status === 403 || status === 429 || status === 503 || /robot check|captcha|bitte bestätigen sie, dass sie kein roboter/i.test(html.slice(0, 20000));
 
@@ -299,6 +486,7 @@ function parseHtmlPage(rawHtml, finalUrl, status = 200, headers = {}) {
     status,
     title,
     description,
+    ogImage,
     headings,
     excerpt: textExcerpt,
     textExcerpt,
@@ -308,6 +496,7 @@ function parseHtmlPage(rawHtml, finalUrl, status = 200, headers = {}) {
     interactiveCount: links.length + forms.length,
     blocked,
     embeddable: !blocked && isEmbeddable(headers),
+    githubRepo: detectGithubRepo(finalUrl),
     fetchedAt: new Date().toISOString(),
     favicon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`
   };
@@ -324,10 +513,11 @@ function buildSearchUrl(query, site = '') {
   return `https://html.duckduckgo.com/html/?q=${encodeURIComponent(s ? `site:${s} ${q}` : q)}`;
 }
 
-async function openTarget({ url, query, site }) {
+async function openTarget({ url, query, site, uid = null, includeVisual = false }) {
   const targetUrl = url ? String(url).trim() : buildSearchUrl(query, site);
   const rawRes = await fetchWithRedirects(targetUrl);
   const page = parseHtmlPage(rawRes.text, rawRes.finalUrl, rawRes.status, rawRes.headers);
+  const pt = createProxyToken(uid);
 
   if (page.blocked && (query || page.domain.includes('amazon'))) {
     const qText = query || new URL(page.finalUrl).searchParams.get('k') || page.title;
@@ -344,29 +534,82 @@ async function openTarget({ url, query, site }) {
         page.fallbackNote = `${page.domain} blockiert automatisches Laden – Treffer wurden über die Web-Suche geladen. „Extern öffnen“ zeigt die Live-Shopseite.`;
         page.blocked = false;
       }
-    } catch (_) { /* bei Fehlschlag Hinweis belassen */ }
+    } catch (_) {}
+  }
+
+  page.proxyToken = pt;
+  if (includeVisual && !page.blocked) {
+    const ct = String(rawRes.headers['content-type'] || '').toLowerCase();
+    if (!ct || ct.includes('html') || ct.includes('xml')) {
+      page.visualHtml = rewriteHtmlForVisualProxy(rawRes.text, rawRes.finalUrl, pt);
+    }
   }
   return page;
 }
 
+const ALLOWED_ASSET_CT = /^(?:text\/css|image\/|font\/|application\/font|application\/vnd\.ms-fontobject|application\/x-font)/i;
+
 function browserRouter(requireAuth) {
   const r = wrapRouter(express.Router());
-  r.use(requireAuth);
 
   const guard = (fn) => async (req, res) => {
     try { await fn(req, res); }
     catch (e) { res.status(e.status || 502).json({ error: e.message || 'Webseite konnte nicht geladen werden.' }); }
   };
 
-  r.post('/open', rateLimit('browser-open', 40, 60), guard(async (req, res) => {
-    const { url, query, site } = req.body || {};
+  // Asset-Proxy für gerenderte Visual-Proxy-Seiten (authentifiziert per kurzlebigem HMAC-Token oder Bearer-Header)
+  r.get('/asset', rateLimit('browser-asset', 240, 60), async (req, res, next) => {
+    const pt = verifyProxyToken(req.query?.pt);
+    if (pt) { req.user = { uid: pt.uid }; return next(); }
+    return requireAuth(req, res, next);
+  }, async (req, res) => {
+    try {
+      const target = String(req.query?.url || '').trim();
+      if (!target) return res.status(400).end();
+      const raw = await fetchWithRedirects(target, { binary: true, maxBody: MAX_ASSET, timeout: 9000 });
+      const ct = String(raw.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      if (ct && !ALLOWED_ASSET_CT.test(ct) && !/\.(css|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)(\?|#|$)/i.test(raw.finalUrl)) {
+        return res.status(415).end();
+      }
+      res.set('Cache-Control', 'public, max-age=300');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      if (ct === 'text/css' || /\.css(\?|#|$)/i.test(raw.finalUrl)) {
+        const pt = String(req.query?.pt || createProxyToken(req.user?.uid));
+        const rewritten = rewriteCssUrls(raw.buffer.toString('utf8'), raw.finalUrl, pt);
+        res.type('text/css; charset=utf-8').send(rewritten);
+        return;
+      }
+      res.type(ct || 'application/octet-stream').send(raw.buffer);
+    } catch (e) {
+      res.status(e.status || 502).end();
+    }
+  });
+
+  // Alle weiteren Routen verlangen reguläres Login
+  r.use(requireAuth);
+
+  r.post('/open', rateLimit('browser-open', 50, 60), guard(async (req, res) => {
+    const { url, query, site, visual } = req.body || {};
     if (!url && !query) throw httpErr(400, 'Bitte gib eine Webadresse oder einen Suchbegriff ein.');
-    const page = await openTarget({ url, query, site });
+    const page = await openTarget({ url, query, site, uid: req.user?.uid, includeVisual: visual === true });
     res.json({ ok: true, page });
   }));
 
+  r.post('/proxy', rateLimit('browser-proxy', 50, 60), guard(async (req, res) => {
+    const { url } = req.body || {};
+    if (!url) throw httpErr(400, 'Webadresse fehlt.');
+    const rawRes = await fetchWithRedirects(url);
+    const pt = createProxyToken(req.user?.uid);
+    const ct = String(rawRes.headers['content-type'] || '').toLowerCase();
+    const html = (!ct || ct.includes('html') || ct.includes('xml'))
+      ? rewriteHtmlForVisualProxy(rawRes.text, rawRes.finalUrl, pt)
+      : `<!doctype html><html><body style="font:14px/1.6 ui-monospace,monospace;padding:20px;white-space:pre-wrap;background:#fff;color:#111;">${String(rawRes.text || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</body></html>`;
+    res.json({ ok: true, finalUrl: rawRes.finalUrl, status: rawRes.status, html, proxyToken: pt });
+  }));
+
   r.post('/action', rateLimit('browser-action', 30, 60), guard(async (req, res) => {
-    const { url, action, target, value, formData } = req.body || {};
+    const { url, action, target, value, formData, visual } = req.body || {};
     if (!url) throw httpErr(400, 'Aktuelle URL fehlt.');
     const cur = validateBrowserUrl(url);
     const act = String(action || '').toLowerCase();
@@ -377,16 +620,15 @@ function browserRouter(requireAuth) {
     if (act === 'click') {
       const nextUrl = target ? safeResolveHref(target, cur.toString()) : cur.toString();
       if (!nextUrl) throw httpErr(400, 'Ungültiges Link-Ziel.');
-      const page = await openTarget({ url: nextUrl });
+      const page = await openTarget({ url: nextUrl, uid: req.user?.uid, includeVisual: visual === true });
       return res.json({ ok: true, action: act, page });
     }
 
     if (act === 'search') {
-      const page = await openTarget({ query: value || '', site: cur.hostname });
+      const page = await openTarget({ query: value || '', site: cur.hostname, uid: req.user?.uid, includeVisual: visual === true });
       return res.json({ ok: true, action: act, page });
     }
 
-    // type / fill / submit über Formular-ID der aktuellen Seite, Formular-Ziel oder Query-Parameter
     let targetUrl;
     const formRef = String(target || '').match(/^form[_-](\d{1,2})$/i);
     if (formRef) {
@@ -411,7 +653,7 @@ function browserRouter(requireAuth) {
       const qKey = targetUrl.hostname.includes('amazon') ? 'k' : 'q';
       targetUrl.searchParams.set(qKey, String(value).slice(0, 300));
     }
-    const page = await openTarget({ url: targetUrl.toString() });
+    const page = await openTarget({ url: targetUrl.toString(), uid: req.user?.uid, includeVisual: visual === true });
     res.json({ ok: true, action: act, page });
   }));
 
@@ -425,5 +667,9 @@ module.exports = {
   validateBrowserUrl,
   parseHtmlPage,
   buildSearchUrl,
-  openTarget
+  openTarget,
+  rewriteHtmlForVisualProxy,
+  createProxyToken,
+  verifyProxyToken,
+  detectGithubRepo
 };

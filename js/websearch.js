@@ -1,6 +1,6 @@
-// js/websearch.js – Websuche im normalen Chat (wie bei Claude): Coden entscheidet selbst, wann er sucht.
-// Das Modell antwortet mit <web_search>Suchanfrage</web_search>, app.js holt die Treffer über /api/research/search,
-// schickt sie nummeriert zurück und macht aus [1] in der Antwort Quellen-Chips. Logik in shared/research-core.js.
+// js/websearch.js – Websuche im normalen Chat: Coden entscheidet selbst, wann er sucht.
+// Das Modell antwortet mit <web_search>Suchanfrage</web_search>, app.js holt Live-Treffer (Web, Bilder, News, Deep-Read)
+// über /api/research/search, zeigt eine reichhaltige Such-Karte im Chat und schickt nummerierte Belege zurück.
 import { Storage } from './storage.js';
 import { apiJson } from './backend.js';
 import * as Menu from './menu.js';
@@ -19,14 +19,36 @@ export const WebSearch = {
     },
     prompt() {
         if (!this.enabled()) return '';
-        return `\nWEBSUCHE: Du kannst im Internet suchen. Heute ist ${today()}.\n` +
-            'Braucht die Frage aktuelle oder genaue Fakten, die sich ändern können (Nachrichten, Sport, Wetter, Preise, Kurse, neue Versionen, wer gerade ein Amt hat, Termine, Öffnungszeiten, Produkte), oder bist du dir nicht sicher, dann antworte NUR mit <web_search>kurze Suchanfrage</web_search> (2 bis 6 Wörter, ohne weiteren Text). ' +
-            'Du bekommst nummerierte Ergebnisse und antwortest danach mit Belegen wie [1]. Für Allgemeinwissen, Mathe, Code, Texte schreiben oder Plaudern suchst du NICHT.\n';
+        return `\nWEBSUCHE: Du hast eine starke Live-Websuche (Web, News, Bilder, Deep-Read). Heute ist ${today()}.\n` +
+            'Braucht die Frage aktuelle oder genaue Fakten, die sich ändern können (Nachrichten, Sport, Preise, neue Versionen, wer gerade ein Amt hat, Termine, Öffnungszeiten, Produkte, Ereignisse), oder bist du dir nicht sicher, dann antworte NUR mit <web_search>kurze Suchanfrage</web_search> (2 bis 6 Wörter, ohne weiteren Text). ' +
+            'Du bekommst nummerierte Ergebnisse (inklusive gelesener Seiteninhalte) und antwortest danach mit Belegen wie [1]. Hinweis: Für Live-Wetter, Aktien/Krypto/Währungen oder GitHub-Repos kannst du direkt die Live-Widgets (<weather>, <stock>, <crypto>, <currency>, <github_repo>, <github_preview>) verwenden. Für Allgemeinwissen, Mathe, Code oder Plaudern suchst du NICHT.\n';
     },
     requested: (t) => R().requestedSearch(t),
     strip: (t) => R().stripSearch(t),
-    async search(q) { return apiJson('/research/search', { method: 'POST', body: JSON.stringify({ q }) }); },
+    async search(q, opts = {}) {
+        return apiJson('/research/search', {
+            method: 'POST',
+            body: JSON.stringify({ q, read: opts.read !== false, n: opts.n || 8, rich: true })
+        });
+    },
     block: (q, sources) => R().searchBlock(q, sources),
     cite: (t, sources) => R().citeChips(t, sources),
-    lines: (sources) => R().sourceLines(sources)
+    lines: (sources) => R().sourceLines(sources),
+    cardBlock(q, data) {
+        const payload = {
+            q,
+            via: data?.via || 'live',
+            results: (data?.results || []).filter(r => !r.summary).slice(0, 6).map(r => ({
+                n: r.n,
+                title: r.title,
+                url: r.url,
+                domain: r.domain || '',
+                snippet: (r.snippet || '').slice(0, 180)
+            })),
+            images: (data?.images || []).slice(0, 6),
+            news: (data?.news || []).slice(0, 3)
+        };
+        if (!payload.results.length && !payload.images.length && !payload.news.length) return '';
+        return `\n<search_results q="${String(q || '').replace(/"/g, '')}">\n${JSON.stringify(payload)}\n</search_results>\n`;
+    }
 };

@@ -61,6 +61,7 @@
     <link rel="stylesheet" href="css/brief.css">
     <link rel="stylesheet" href="css/motion.css">
     <link rel="stylesheet" href="css/hubs.css">
+    <link rel="stylesheet" href="css/widgets-pro.css">
 
     <style>
         .sidebar.collapsed { display: none; }
@@ -224,6 +225,7 @@
                 <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen" data-routes="lernen morgenbrief" data-hub="lernen" title="Lern-Studio und Morgenbrief"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
                 <a href="#/projekte" class="sb-item" id="open-projects-btn" data-route="projekte" data-routes="projekte research" data-hub="wissen" title="Projekte und Research"><span class="material-symbols-outlined">folder_open</span><span class="sb-label">Projekte</span></a>
                 <a href="#/verbindungen" class="sb-item" id="open-mcp-btn" data-route="verbindungen"><span class="material-symbols-outlined">hub</span><span class="sb-label">Konnektoren</span></a>
+                <a href="#/browser" class="sb-item" id="open-browser-btn" data-route="browser" title="Coden Browser (Tabs, Visual-Proxy &amp; Live-Suche)"><span class="material-symbols-outlined">public</span><span class="sb-label">Browser</span></a>
                 <a href="#/buddy" class="sb-item" id="open-buddy-btn" data-route="buddy"><span class="material-symbols-outlined">diversity_3</span><span class="sb-label">Code Buddy</span><span class="bd-nav-badge" style="display:none"></span></a>
                 <button type="button" class="sb-item sb-more-toggle" id="sb-more-toggle" aria-expanded="false" aria-controls="sb-more-group" onclick="const g=document.getElementById('sb-more-group');const open=g.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!open));this.querySelector('.sb-label').textContent=open?'Mehr':'Weniger';"><span class="material-symbols-outlined">more_horiz</span><span class="sb-label">Mehr</span></button>
                 <div id="sb-more-group" class="sb-more-group collapsed">
@@ -267,6 +269,9 @@
                     </div>
                 </div>
                 <div class="tb-right">
+                    <button type="button" class="icon-btn" id="open-widgets-btn" title="Element-Katalog (129 interaktive Live-Widgets)" aria-label="Element-Katalog öffnen">
+                        <span class="material-symbols-outlined">widgets</span>
+                    </button>
                     <button type="button" class="icon-btn" id="toggle-workspace-btn" title="Geteilter Arbeitsbereich (Browser &amp; Lernheft)" aria-label="Geteilter Arbeitsbereich">
                         <span class="material-symbols-outlined">splitscreen</span>
                     </button>
@@ -313,6 +318,7 @@
                         <button type="button" class="cm-item" id="ct-art-chart" role="menuitem" data-ct-prompt="Erstelle mir ein Diagramm oder eine sortierbare Tabelle zu: "><span class="material-symbols-outlined cm-ic">bar_chart</span><span class="cm-label">Diagramm / Tabelle</span></button>
                         <button type="button" class="cm-item" id="ct-art-slides" role="menuitem" data-ct-prompt="Erstelle mir eine Präsentation als slides-Artefakt über: "><span class="material-symbols-outlined cm-ic">slideshow</span><span class="cm-label">Präsentation erstellen</span></button>
                         <div class="cm-sep" role="separator"></div>
+                        <button type="button" class="cm-item" id="ct-widgets" role="menuitem"><span class="material-symbols-outlined cm-ic">widgets</span><span class="cm-label">Element-Katalog (129 Widgets)</span></button>
                         <button type="button" class="cm-item" id="ct-web" role="menuitemcheckbox" aria-checked="true" data-keep="1"><span class="material-symbols-outlined cm-ic">language</span><span class="cm-label">Websuche</span><span class="material-symbols-outlined cm-check off">check</span></button>
                         <button type="button" class="cm-item" id="ct-spotify" role="menuitem" hidden><span class="material-symbols-outlined cm-ic">music_note</span><span class="cm-label">Spotify verbinden</span></button>
                         <button type="button" class="cm-item" id="ct-research" role="menuitemcheckbox" aria-checked="false"><span class="material-symbols-outlined cm-ic">travel_explore</span><span class="cm-label">Recherche</span><span class="material-symbols-outlined cm-check off">check</span></button>

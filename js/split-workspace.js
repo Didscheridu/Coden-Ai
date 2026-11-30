@@ -8,7 +8,7 @@ import { Artifacts } from './artifacts.js';
 import { toast } from './toast.js';
 import { COVERS } from './ink-core.js';
 import { loadPage, savePage, drawPaper, drawStroke, decodeStrokes, newPageId } from './ink.js';
-import { mountBrowserPane, openInBrowser } from './browser-ui.js';
+import { mountBrowserPane, openInBrowser, openGithubPreviewInBrowser } from './browser-ui.js';
 
 const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -86,6 +86,17 @@ function ensureDom() {
         onclick: () => SplitWorkspace.close()
     }, ic('chat'), h('span', { text: 'Zum Chat' }));
 
+    const fullBtn = h('button', {
+        type: 'button',
+        class: 'sw-close',
+        title: 'Im Vollbild-Browser öffnen',
+        'aria-label': 'Im Vollbild-Browser öffnen',
+        onclick: () => {
+            SplitWorkspace.close({ silent: true });
+            location.hash = '#/browser';
+        }
+    }, ic('open_in_full'));
+
     const closeBtn = h('button', {
         type: 'button',
         class: 'sw-close',
@@ -94,7 +105,7 @@ function ensureDom() {
         onclick: () => SplitWorkspace.close()
     }, ic('close'));
 
-    head.append(tabs, h('div', { class: 'sw-head-right' }, chatOnlyMob, closeBtn));
+    head.append(tabs, h('div', { class: 'sw-head-right' }, chatOnlyMob, fullBtn, closeBtn));
 
     const body = h('div', { class: 'sw-body' });
     aside.append(grip, head, body);
@@ -364,4 +375,14 @@ export const SplitWorkspace = {
 document.addEventListener('coden:openBrowser', (e) => {
     const d = e.detail || {};
     SplitWorkspace.openBrowser(d).catch(err => toast(err?.message || 'Konnte Seite nicht öffnen.', { type: 'error' }));
+});
+
+// Globales Event für GitHub Live-Vorschau im Browser
+document.addEventListener('coden:openGithubPreview', (e) => {
+    const d = e.detail || {};
+    SplitWorkspace.open('browser');
+    if (d.repo) {
+        openGithubPreviewInBrowser(d.repo, d.branch || '', { newTab: !!d.newTab })
+            .catch(err => toast(err?.message || 'GitHub-Vorschau fehlgeschlagen.', { type: 'error' }));
+    }
 });

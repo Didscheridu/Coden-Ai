@@ -243,14 +243,75 @@ async function researchJob(run, state) {
   if (run.subs.size === 0) await Push.notify(user.uid, { title: 'Deine Recherche ist fertig', body: Push.preview(run.text), url: '/#/chat', tag: 'chat-' + run.ref });
 }
 
-// ---------- Websuche für den normalen Chat ----------
+// ---------- Websuche für den normalen Chat & Browser ----------
 // Das Modell fragt im Chat <web_search>…</web_search>, der Client ruft hier an. read: die besten Seiten zusätzlich lesen.
-async function quickSearch(uid, q, { read = true, n = 6, signal } = {}) {
+async function quickSearch(uid, q, { read = true, n = 8, signal, rich = true } = {}) {
+  const started = Date.now();
   const keys = await keysOf(uid); const warn = [];
-  const r = await search(keys, q, n, signal, (w) => warn.push(w));
-  const list = withSummary(R.mergeResults([r.results], { max: n }), [r.results]);
-  if (read) await inGroups(list.filter(s => !s.summary).slice(0, 3), 3, async (s) => { try { s.text = await readPage(s.url, 2500); } catch (_) { s.text = ''; } });
-  return { results: list.map(s => ({ title: s.title, url: s.url, snippet: s.snippet, text: s.text || '' })), via: r.via, warn };
+  let baseResults = [], via = 'ddg', images = [], news = [], instantAnswer = null, summary = '';
+
+  if (keys.length) {
+    const [r, extra] = await Promise.all([
+      search(keys, q, n, signal, (w) => warn.push(w)),
+      rich ? Promise.all([
+        Free.imageSearch(q, 8, signal).catch(() => []),
+        Free.googleNews(q, 5, signal).catch(() => []),
+        Free.instantKnowledge(q, signal).catch(() => null)
+      ]) : Promise.resolve([[], [], null])
+    ]);
+    baseResults = r.results || [];
+    via = r.via;
+    [images, news, instantAnswer] = extra;
+  } else if (rich && typeof Free.richSearch === 'function') {
+    const r = await Free.richSearch(q, { n, signal });
+    baseResults = r.results || [];
+    via = r.via === 'none' ? 'ddg' : r.via;
+    images = r.images || [];
+    news = r.news || [];
+    instantAnswer = r.instantAnswer || null;
+    summary = r.summary || '';
+  } else {
+    const r = await search([], q, n, signal, (w) => warn.push(w));
+    baseResults = r.results || [];
+    via = r.via;
+  }
+
+  const list = withSummary(R.mergeResults([baseResults], { max: n }), [baseResults]);
+  // Metadaten (source, date, image, favicon) von baseResults auf gemergte Ergebnisse übertragen
+  const byUrl = new Map(baseResults.map(b => [b.url, b]));
+  for (const s of list) {
+    const b = byUrl.get(s.url);
+    if (b) {
+      if (b.source) s.source = b.source;
+      if (b.date) s.date = b.date;
+      if (b.image) s.image = b.image;
+      if (b.domain) s.domain = b.domain;
+    }
+    if (!s.domain) { try { s.domain = new URL(s.url).hostname.replace(/^www\./, ''); } catch (_) { s.domain = ''; } }
+  }
+
+  if (read) {
+    await inGroups(list.filter(s => !s.summary).slice(0, 3), 3, async (s) => {
+      try { s.text = await withTimeout(readPage(s.url, 3200), 7500); } catch (_) { s.text = ''; }
+    });
+  }
+
+  const results = list.map(s => ({
+    title: s.title,
+    url: s.url,
+    domain: s.domain || '',
+    snippet: s.snippet,
+    text: s.text || '',
+    ...(s.summary ? { summary: true } : {}),
+    ...(s.source ? { source: s.source } : {}),
+    ...(s.date ? { date: s.date } : {}),
+    ...(s.image ? { image: s.image } : {})
+  }));
+  if (!summary) {
+    const sumItem = results.find(x => x.summary && x.text);
+    if (sumItem) summary = sumItem.text;
+  }
+  return { results, images, news, instantAnswer, summary, via, warn, timingMs: Date.now() - started };
 }
 
 // ---------- Einstellungen: Such-Keys ----------
@@ -265,9 +326,10 @@ function researchRouter(requireAuth) {
   const prov = (req) => { if (!SEARCH[req.params.provider]) throw fail(400, 'Unbekannter Such-Anbieter.'); return req.params.provider; };
   r.get('/', async (req, res) => res.json(await overview(req.user.uid)));
   r.post('/search', rateLimit('websearch', 40, 600), async (req, res) => {
-    const q = String(req.body?.q || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const q = String(req.body?.q || req.body?.query || '').replace(/\s+/g, ' ').trim().slice(0, 200);
     if (q.length < 2) throw fail(400, 'Leere Suche.');
-    res.json(await quickSearch(req.user.uid, q, { read: req.body?.read !== false, signal: AbortSignal.timeout(25000) }));
+    const n = Math.min(12, Math.max(3, parseInt(req.body?.n, 10) || 8));
+    res.json(await quickSearch(req.user.uid, q, { read: req.body?.read !== false, n, rich: req.body?.rich !== false, signal: AbortSignal.timeout(25000) }));
   });
   r.put('/keys/:provider', async (req, res) => {
     const p = prov(req); const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';

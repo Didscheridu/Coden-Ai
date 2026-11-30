@@ -68,6 +68,7 @@ import {
     retrieveDocumentChunks, parseDocReadRequests, fulfillDocReads
 } from './pdf-chunker.js';
 import { registerOfflineSw, mountOfflineIndicator, updateOfflineIndicator } from './offline-sw.js';
+import { openWidgetCatalog } from './widgets/index.js';
 
 registerOfflineSw();
 registerConnectorCards();
@@ -617,9 +618,25 @@ function initApp() {
                 });
             }
 
-            // Geteilter Arbeitsbereich (Chat links · Research-Browser / Lernheft rechts)
+            // Geteilter Arbeitsbereich (Chat links · Visual-Browser / Lernheft rechts)
             document.getElementById('toggle-workspace-btn')?.addEventListener('click', () => {
                 SplitWorkspace.toggle();
+            });
+
+            // Element-Katalog (129 interaktive Live-Widgets)
+            const openCatalog = () => openWidgetCatalog();
+            document.getElementById('open-widgets-btn')?.addEventListener('click', openCatalog);
+            document.getElementById('ct-widgets')?.addEventListener('click', openCatalog);
+
+            // Quellen-Zitate [1] im Chat per Klick im Coden Visual-Browser öffnen (mit Strg/Cmd wie gewohnt extern)
+            document.getElementById('chat-container')?.addEventListener('click', (ev) => {
+                const a = ev.target?.closest?.('a.cite');
+                if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0) return;
+                const href = a.getAttribute('href') || '';
+                if (/^https?:\/\//i.test(href)) {
+                    ev.preventDefault();
+                    SplitWorkspace.openBrowser({ url: href }).catch(() => {});
+                }
             });
 
             // Startseiten-Übersicht (fällige Aufgaben / Arbeiten & letzte Chats)
@@ -2229,6 +2246,7 @@ async function handleSend() {
                 return;
             }
             if (pubSlash.action === 'open-heft') { SplitWorkspace.open('notebook'); return; }
+            if (pubSlash.action === 'open-widgets') { openWidgetCatalog(); return; }
             if (pubSlash.action === 'open-browser') {
                 const targetUrl = pubSlash.param ? (/^https?:\/\//i.test(pubSlash.param) ? pubSlash.param : 'https://' + pubSlash.param) : '';
                 SplitWorkspace.openBrowser(targetUrl ? { url: targetUrl } : {}).catch(err => toast(err?.message || 'Browser konnte Seite nicht öffnen.', { type: 'error' }));
@@ -2491,12 +2509,20 @@ async function handleSend() {
                 context.push({ role: 'assistant', content: aiResponse.trim() });
                 shownPrefix = withPrefix(cite(pre));
                 live.update(withPrefix(toolStep({ tool: 'Websuche', src: `„${webQ}“`, running: true })));
-                let found = [], why = '';
-                try { found = (await WebSearch.search(webQ)).results || []; } catch (e) { why = e.message; }
+                let searchRes = null, found = [], why = '';
+                try {
+                    searchRes = await WebSearch.search(webQ);
+                    found = searchRes?.results || [];
+                } catch (e) { why = e.message; }
                 const numbered = found.map((x, i) => ({ ...x, n: sources.length + i + 1 }));
                 sources.push(...numbered);
-                shownPrefix = withPrefix(why ? toolStep({ tool: 'Websuche', src: `„${webQ}“`, err: true, note: 'nicht erreichbar', icon: 'language' })
-                    : toolStep({ tool: 'Websuche', src: `„${webQ}“`, note: `${numbered.length} Ergebnis${numbered.length === 1 ? '' : 'se'}`, list: WebSearch.lines(numbered), icon: 'language' }));
+                const cardHtml = !why && searchRes ? WebSearch.cardBlock(webQ, { ...searchRes, results: numbered }) : '';
+                shownPrefix = withPrefix(why
+                    ? toolStep({ tool: 'Websuche', src: `„${webQ}“`, err: true, note: 'nicht erreichbar', icon: 'language' })
+                    : [
+                        toolStep({ tool: 'Websuche', src: `„${webQ}“`, note: `${numbered.length} Ergebnis${numbered.length === 1 ? '' : 'se'}${searchRes?.images?.length ? ` · ${searchRes.images.length} Bilder` : ''}${searchRes?.news?.length ? ` · ${searchRes.news.length} News` : ''}`, list: WebSearch.lines(numbered), icon: 'language' }),
+                        cardHtml
+                    ].filter(Boolean).join('\n'));
                 live.update(shownPrefix);
                 context.push({ role: 'user', content: why ? `Die Websuche ist gerade nicht erreichbar (${why}). Beantworte die Frage mit deinem Wissen und sag dazu, dass du nicht nachsehen konntest.` : WebSearch.block(webQ, numbered) });
                 aiResponse = '';

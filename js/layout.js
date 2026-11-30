@@ -14,6 +14,7 @@ import { HumanizerView } from './humanizer.js';
 import { ResearchView } from './research-lib.js';
 import { DesignView, designCard, listDesigns } from './design.js';
 import { BriefView } from './brief.js';
+import { BrowserView } from './browser-ui.js';
 
 const $ = (id) => document.getElementById(id);
 let getSessions = () => [];
@@ -134,10 +135,11 @@ export const Layout = {
             Router.register('research', ResearchView);
             Router.register('design', DesignView);
             Router.register('morgenbrief', BriefView);
+            Router.register('browser', BrowserView);
             const nav = (id, path) => $(id)?.addEventListener('click', (e) => { e.preventDefault(); Router.go(path); });
             // Bereiche mit Tabs: Klick führt zum zuletzt benutzten Tab (z. B. Erstellen → Design)
             const hubNav = (id, hubId) => $(id)?.addEventListener('click', (e) => { e.preventDefault(); Router.go(lastTab(hubId)); });
-            hubNav('open-apps-btn', 'erstellen'); hubNav('open-study-btn', 'lernen'); hubNav('open-projects-btn', 'wissen'); nav('open-artifacts-btn', 'artefakte'); nav('open-mcp-btn', 'verbindungen'); nav('open-buddy-btn', 'buddy'); nav('open-humanizer-btn', 'humanizer'); nav('open-research-btn', 'research'); nav('open-design-btn', 'design'); nav('open-brief-btn', 'morgenbrief');
+            hubNav('open-apps-btn', 'erstellen'); hubNav('open-study-btn', 'lernen'); hubNav('open-projects-btn', 'wissen'); nav('open-artifacts-btn', 'artefakte'); nav('open-mcp-btn', 'verbindungen'); nav('open-buddy-btn', 'buddy'); nav('open-humanizer-btn', 'humanizer'); nav('open-research-btn', 'research'); nav('open-design-btn', 'design'); nav('open-brief-btn', 'morgenbrief'); nav('open-browser-btn', 'browser');
             $('we-all')?.addEventListener('click', () => Router.go('artefakte'));
             // "Neu" und Chats in der Seitenleiste führen immer zurück in den Chat
             $('sb-new')?.addEventListener('click', () => Router.go('chat'));

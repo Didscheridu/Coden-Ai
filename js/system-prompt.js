@@ -2,6 +2,8 @@
 // wer Coden ist, wie gut die Antwort sein soll und GENAU welcher Block welches Element auf der Oberfläche erzeugt.
 // Die Modelle sind unterschiedlich stark (Gratis-Kaskade) – deshalb klare Regeln, feste Syntax und kurze Beispiele.
 
+import { CATALOG_PROMPT_INDEX } from './widgets/registry.js';
+
 export const ARTIFACT_TYPES = ['html', 'react', 'svg', 'mermaid', 'chart', 'table', 'slides', 'markdown', 'code', 'python', 'three', 'canvas', 'latex', 'json'];
 
 export const ELEMENTS = `
@@ -88,6 +90,8 @@ pq-Formel: x₁,₂ = 2,5 ± √(6,25 - 6)
 → ==grün:x₁ = 3, x₂ = 2==
 </handwriting>
 Nutze diese Elemente aktiv, wenn sie die Antwort übersichtlicher machen (Anleitung → steps, Vergleich → proscons/bars/Tabelle, Zahlen → stats, Anteile → pie, Funktionen → plot, Lernen → quiz/flashcards, handschriftliche Lösung → handwriting). Mathe: Rechenweg Schritt für Schritt mit LaTeX (oder Unicode-Mathe innerhalb von <handwriting>), Ergebnis ==grün:markiert==, bei Funktionen zusätzlich ein <plot>. Davor ein kurzer Satz, danach höchstens 1–2 Sätze.
+
+${CATALOG_PROMPT_INDEX}
 
 ### 2. Artefakte – eigenes Fenster rechts mit Vorschau, Code, Download und Versionen
 Für eigenständige Ergebnisse, die man ansehen, benutzen oder speichern will (Spiel, Webseite, Tool, Diagramm, Folien, langes Dokument, Programm > 40 Zeilen):
