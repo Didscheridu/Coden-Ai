@@ -20,10 +20,12 @@ const CgProfile = table(
   }
 );
 
+// Gebundener Echtzeit-Slot pro Spieler (1 State-Slot + 4 Event-Ring-Slots):
+// Selbst bei 100+ gleichzeitigen Spielern wächst die Tabelle nie unbegrenzt (O(1) Update statt Scan/Delete).
 const CgLivePacket = table(
   { name: 'cg_live_packets', public: true },
   {
-    id: t.u64().primaryKey().autoInc(),
+    slot_key: t.string().primaryKey(),
     room: t.string().index('btree'),
     sender: t.string(),
     payload_json: t.string(),
@@ -79,14 +81,11 @@ export const save_stats = spacetimedb.reducer(
 );
 
 export const send_live_packet = spacetimedb.reducer(
-  { room: t.string(), sender: t.string(), payload_json: t.string(), created_ms: t.u64() },
+  { slot_key: t.string(), room: t.string(), sender: t.string(), payload_json: t.string(), created_ms: t.u64() },
   (ctx, args) => {
-    ctx.db.cg_live_packets.insert({ id: 0n, ...args });
-    // Alte Live-Pakete (> 12 Sekunden) sauber aufräumen, damit der Raum leicht bleibt
-    const cutoff = args.created_ms > 12000n ? args.created_ms - 12000n : 0n;
-    for (const row of ctx.db.cg_live_packets.room.filter(args.room)) {
-      if (row.created_ms < cutoff) ctx.db.cg_live_packets.id.delete(row.id);
-    }
+    const existing = ctx.db.cg_live_packets.slot_key.find(args.slot_key);
+    if (existing) ctx.db.cg_live_packets.slot_key.update(args);
+    else ctx.db.cg_live_packets.insert(args);
   }
 );
 

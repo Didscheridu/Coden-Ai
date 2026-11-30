@@ -174,6 +174,8 @@ async function querySql(sql) {
   }
 }
 
+const Core = require('../shared/games-core');
+
 // Bequeme Sync-Helfer für CodenGames (laufen parallel / nicht blockierend zu Supabase & Firebase)
 function syncProfile(p) {
   if (!isConfigured() || !p) return Promise.resolve({ ok: false, skipped: true });
@@ -183,7 +185,7 @@ function syncProfile(p) {
     String(p.avatarColor || '#3B82F6'),
     String(p.statusText || ''),
     String(p.currentGame || ''),
-    JSON.stringify(p.stats || {}),
+    JSON.stringify(Core.compactStats(p.stats || {})),
     String(p.updatedAt || new Date().toISOString())
   ]);
 }
@@ -192,7 +194,7 @@ function syncStats(uid, stats, currentGame = '') {
   if (!isConfigured() || !uid) return Promise.resolve({ ok: false, skipped: true });
   return callReducer('save_stats', [
     String(uid),
-    JSON.stringify(stats || {}),
+    JSON.stringify(Core.compactStats(stats || {})),
     String(currentGame || ''),
     new Date().toISOString()
   ]);
