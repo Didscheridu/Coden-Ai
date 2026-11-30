@@ -10,6 +10,7 @@ const { appsRouter, publicApiRouter, hostedRouter, baseUrl } = require('../serve
 const { mcpRouter } = require('../server/mcp');
 const { browserRouter } = require('../server/browser');
 const { liveDataRouter } = require('../server/live-data');
+const { humanizerRouter } = require('../server/humanizer');
 const CodenUpload = require('../shared/upload-check');
 const { wrapRouter } = require('../server/util');
 const { startRun, serveRun, runsRouter } = require('../server/runs');
@@ -471,6 +472,7 @@ api.use('/buddy', buddyRouter(requireAuth));
 api.use('/mcp', mcpRouter(requireAuth));
 api.use('/browser', browserRouter(requireAuth));
 api.use('/live', liveDataRouter(requireAuth));
+api.use('/humanizer', humanizerRouter(requireAuth));
 api.use('/projects', projectsRouter(requireAuth));
 api.use('/designs', needsDb, designsRouter(requireAuth, { makeImage: makeChatImage }));
 api.use('/study', needsDb, studyRouter(requireAuth));

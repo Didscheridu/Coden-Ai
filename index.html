@@ -72,11 +72,7 @@
         }
         #cookie-banner.hidden { display: none; }
 
-        /* =========================================================
-           🚀 LIQUID PLASMA & SONIC BOOM DESIGN 🚀
-           ========================================================= */
-
-        /* 📝 UNTERTITEL STYLING */
+        /* Live-Untertitel */
         .subtitles-area {
             width: 100%;
             display: flex;
@@ -193,13 +189,9 @@
                     <a href="#/ki" data-legal="ki">KI-Hinweis</a>
                 </nav>
             </div>
-            <div class="x-login-brand">
-                <figure class="studio-photo-slot" aria-label="Bildplatzhalter für Studio-Fotografie">
-                    <div class="studio-photo-inner">
-                        <span class="material-symbols-outlined">photo_camera</span>
-                        <strong>Studio-Foto (4:3)</strong>
-                        <span>Empfohlen: 1200 × 900 px · object-fit: cover</span>
-                    </div>
+            <div class="x-login-brand" aria-hidden="true">
+                <figure class="studio-photo-slot">
+                    <img src="/images/coden_logo.jpg" alt="Coden" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:12px;">
                 </figure>
             </div>
         </div>
@@ -244,7 +236,7 @@
                     <button type="button" class="cm-item" id="open-settings-btn" role="menuitem" title="Einstellungen (Strg+,)"><span class="material-symbols-outlined cm-ic">settings</span><span class="cm-label">Einstellungen</span><span class="cm-kbd" data-kbd="Strg+,">Strg+,</span></button>
                     <button type="button" class="cm-item" id="um-usage" role="menuitem"><span class="material-symbols-outlined cm-ic">data_usage</span><span class="cm-label">Nutzung</span></button>
                     <button type="button" class="cm-item" id="um-theme" role="menuitem" data-keep="1"><span class="material-symbols-outlined cm-ic" id="um-theme-icon">light_mode</span><span class="cm-label" id="um-theme-label">Hell-Modus</span></button>
-                    <button type="button" class="cm-item" id="um-skills" role="menuitem"><span class="material-symbols-outlined cm-ic">auto_awesome</span><span class="cm-label">Skills</span></button>
+                    <button type="button" class="cm-item" id="um-skills" role="menuitem"><span class="material-symbols-outlined cm-ic">extension</span><span class="cm-label">Skills</span></button>
                     <button type="button" class="cm-item" id="um-help" role="menuitem" title="Hilfe &amp; Tastenkürzel (Strg+.)"><span class="material-symbols-outlined cm-ic">help</span><span class="cm-label">Hilfe &amp; Tastenkürzel</span><span class="cm-kbd" data-kbd="Strg+.">Strg+.</span></button>
                     <button type="button" class="cm-item" id="um-more" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">info</span><span class="cm-label">Mehr erfahren</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
                     <div class="cm-sep" role="separator"></div>
@@ -306,7 +298,7 @@
                     
                     <div id="composer-tools-menu" class="composer-tools-menu cm-panel hidden" role="menu" aria-label="Hinzufügen">
                         <button type="button" class="cm-item" id="attachment-btn" role="menuitem" title="Dateien hochladen (Strg+U)"><span class="material-symbols-outlined cm-ic">attach_file</span><span class="cm-label">Dateien hochladen</span><span class="cm-kbd" data-kbd="Strg+U">Strg+U</span></button>
-                        <button type="button" class="cm-item" id="ct-skill-new" role="menuitem"><span class="material-symbols-outlined cm-ic">auto_awesome</span><span class="cm-label">Einen Skill erstellen</span></button>
+                        <button type="button" class="cm-item" id="ct-skill-new" role="menuitem"><span class="material-symbols-outlined cm-ic">add_circle</span><span class="cm-label">Einen Skill erstellen</span></button>
                         <div class="cm-sep" role="separator"></div>
                         <button type="button" class="cm-item" id="ct-skills" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">category</span><span class="cm-label">Skills</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
                         <button type="button" class="cm-item" id="assistant-btn" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">smart_toy</span><span class="cm-label">Assistent</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
@@ -361,7 +353,7 @@
                                         <span class="material-symbols-outlined">bolt</span> <span class="name">Coden Flash</span>
                                     </div>
                                     <div class="model-option" data-model="normal" id="thinking-mode-option">
-                                        <span class="material-symbols-outlined">auto_awesome</span> <span class="name">Coden Thinking</span>
+                                        <span class="material-symbols-outlined">psychology</span> <span class="name">Coden Thinking</span>
                                     </div>
                                     <div class="model-option" data-model="pro" id="pro-mode-option">
                                         <span class="material-symbols-outlined">magic_button</span> <span class="name">Coden Pro</span>
@@ -380,7 +372,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <button type="button" class="icon-btn smart-mic-btn on" id="mic-smart-btn" title="Smart-Diktat AN: Sprache automatisch als Aufgaben oder Notizen gliedern" aria-label="Smart-Diktat umschalten" aria-pressed="true"><span class="material-symbols-outlined">auto_awesome</span></button>
+                            <button type="button" class="icon-btn smart-mic-btn on" id="mic-smart-btn" title="Smart-Diktat AN: Sprache automatisch als Aufgaben oder Notizen gliedern" aria-label="Smart-Diktat umschalten" aria-pressed="true"><span class="material-symbols-outlined">tune</span></button>
                             <button type="button" class="icon-btn" id="mic-btn" title="Diktieren" aria-label="Diktieren"><span class="material-symbols-outlined">mic</span></button>
                             <button type="button" class="icon-btn hidden" id="stop-btn" title="Antwort stoppen" aria-label="Antwort stoppen"><span class="material-symbols-outlined">stop</span></button>
                             <button type="button" class="icon-btn" id="send-btn" title="Senden" aria-label="Senden"><span class="material-symbols-outlined">arrow_upward</span></button>
@@ -405,7 +397,7 @@
         <section id="view-host" class="view-host hidden" aria-live="polite"></section>
     </div>
 
-    <div id="email-modal" class="modal-overlay hidden"><div class="modal-content" style="max-width: 600px;"><div class="modal-header"><h3 style="display: flex; align-items: center; gap: 8px; font-weight: 500;"><span class="material-symbols-outlined" style="color: #63A4FF;">mail</span> E-Mail Entwurf</h3><button class="icon-btn" id="close-email-btn"><span class="material-symbols-outlined">close</span></button></div><div class="modal-body"><label>Empfänger E-Mail</label><input type="email" id="email-recipient" class="settings-input" placeholder="empfaenger@beispiel.com" style="margin-bottom: 12px;"><label>Betreff</label><input type="text" id="email-subject" class="settings-input" placeholder="RE: Deine Nachricht" style="margin-bottom: 16px;"><label style="color: var(--accent-green);">✉️ KI-Antwortentwurf (Bearbeitbar):</label><textarea id="email-draft-output" class="settings-input" style="height: 200px; margin-bottom: 16px; resize: vertical; line-height: 1.5;"></textarea><button class="btn-save" id="send-real-email-btn" style="width: 100%; display: flex; justify-content: center; gap: 8px; background: #28a745; color: white;"><span class="material-symbols-outlined" style="font-size: 18px;">send</span> E-Mail jetzt versenden</button><div id="email-send-feedback" style="font-size: 13px; text-align: center; margin-top: 12px; display: none;"></div></div></div></div>
+    <div id="email-modal" class="modal-overlay hidden"><div class="modal-content" style="max-width: 600px;"><div class="modal-header"><h3 style="display: flex; align-items: center; gap: 8px; font-weight: 500;"><span class="material-symbols-outlined" style="color: #63A4FF;">mail</span> E-Mail Entwurf</h3><button class="icon-btn" id="close-email-btn"><span class="material-symbols-outlined">close</span></button></div><div class="modal-body"><label>Empfänger E-Mail</label><input type="email" id="email-recipient" class="settings-input" placeholder="empfaenger@beispiel.com" style="margin-bottom: 12px;"><label>Betreff</label><input type="text" id="email-subject" class="settings-input" placeholder="RE: Deine Nachricht" style="margin-bottom: 16px;"><label style="color: var(--accent-green);">Antwortentwurf (Bearbeitbar):</label><textarea id="email-draft-output" class="settings-input" style="height: 200px; margin-bottom: 16px; resize: vertical; line-height: 1.5;"></textarea><button class="btn-save" id="send-real-email-btn" style="width: 100%; display: flex; justify-content: center; gap: 8px; background: #28a745; color: white;"><span class="material-symbols-outlined" style="font-size: 18px;">send</span> E-Mail jetzt versenden</button><div id="email-send-feedback" style="font-size: 13px; text-align: center; margin-top: 12px; display: none;"></div></div></div></div>
     
     <div id="settings-modal" class="modal-overlay hidden">
         <div class="modal-content settings-v2" id="settings-box" data-pane="general">
@@ -418,7 +410,7 @@
                     <button type="button" data-st="general" class="active"><span class="material-symbols-outlined">person</span><span>Allgemein</span></button>
                     <button type="button" data-st="personal"><span class="material-symbols-outlined">psychology</span><span>Persönlich</span></button>
                     <button type="button" data-st="assistants"><span class="material-symbols-outlined">smart_toy</span><span>Assistenten</span></button>
-                    <button type="button" data-st="skills"><span class="material-symbols-outlined">auto_awesome</span><span>Skills</span></button>
+                    <button type="button" data-st="skills"><span class="material-symbols-outlined">extension</span><span>Skills</span></button>
                     <button type="button" data-st="research"><span class="material-symbols-outlined">travel_explore</span><span>Websuche &amp; Recherche</span></button>
                     <button type="button" data-st="tasks"><span class="material-symbols-outlined">schedule</span><span>Geplante Aufgaben</span><span class="tk-tab-badge" id="tasks-tab-badge" style="display:none"></span></button>
                     <button type="button" data-st="models"><span class="material-symbols-outlined">key</span><span>Modelle &amp; Keys</span></button>

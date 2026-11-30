@@ -5,7 +5,7 @@
 .view-host:has(.bl), .view-host:has(.buddy-view) { overflow: hidden }
 .sb-item.active { background: rgba(168, 199, 250, .14); color: #fff } .sb-item.active .material-symbols-outlined { color: var(--accent-blue) }
 .sb-pill { margin-left: auto; font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--grad-brand); color: #14161a }
-.chip.chip-accent { background: linear-gradient(135deg, rgba(138, 180, 248, .22), rgba(197, 138, 249, .22)); color: #fff; border-color: rgba(168, 199, 250, .35) }
+.chip.chip-accent { background: var(--bg-surface-hover, rgba(255, 255, 255, .07)); color: var(--text-primary); border-color: var(--border-strong, rgba(255, 255, 255, .16)) }
 .grow { flex: 1; min-width: 0 }
 
 /* Menü-Knopf, wenn die Seitenleiste eingeklappt ist (in allen Tabs sichtbar) */

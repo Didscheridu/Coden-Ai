@@ -2,6 +2,7 @@
 // Vorher-Nachher-Vergleich, Stärke-Regler, Live-KI-Muster-Analyse mit Markierung,
 // Vorlesen und direkte Übernahme in ein Lernheft (Handschrift oder Text) oder den Chat.
 import { streamAiResponse } from './api.js';
+import { apiJson } from './backend.js';
 import { ownTiers, byokEffort, isByokTier } from './byok.js';
 import { Router } from './router.js';
 import { toast } from './toast.js';
@@ -80,7 +81,9 @@ const ui = {
     host: null,
     input: stored?.input || '',
     output: stored?.output || '',
-    tier: stored?.tier || 'flash',
+    tier: stored?.tier || 'free-api',
+    lastProvider: '',
+    ltInfo: null,
     leftMode: 'edit',   // 'edit' | 'analyze'
     rightMode: 'clean', // 'clean' | 'diff'
     activeCat: 'all',   // Filter für KI-Muster-Details
@@ -109,7 +112,12 @@ export function openHumanizerWith(text, { autoRun = false } = {}) {
 }
 
 function modelOptions() {
-    const builtins = [['flash', 'Coden Flash'], ['normal', 'Thinking'], ['pro', 'Coden Pro']];
+    const builtins = [
+        ['free-api', 'Gratis Humanizer-API (Pollinations + LanguageTool)'],
+        ['flash', 'Coden Flash'],
+        ['normal', 'Thinking'],
+        ['pro', 'Coden Pro']
+    ];
     const own = ownTiers().map(t => [t.tier, t.label]);
     return [...builtins, ...own];
 }
@@ -372,31 +380,89 @@ async function runHumanize() {
     ui.busy = true;
     ui.ac = new AbortController();
     ui.output = '';
+    ui.lastProvider = '';
+    ui.ltInfo = null;
     ui.rightMode = 'clean';
     render();
 
     const restore = (chunk) => restoreSegments(chunk, tokens);
 
     try {
-        const finalReply = await streamAiResponse([
-            { role: 'system', content: system },
-            { role: 'user', content: user }
-        ], ui.tier, {
-            signal: ui.ac.signal,
-            effort: isByokTier(ui.tier) ? byokEffort(ui.tier) : undefined,
-            onDelta: (partial) => {
-                ui.output = deAiText(restore(partial), { stripIntro: true });
-                updateOutputDomOnly();
-            }
-        });
-        ui.output = deAiText(restore(finalReply || ui.output), { stripIntro: true });
-        saveDraft(ui);
+        if (ui.tier === 'free-api') {
+            const data = await apiJson('/humanizer/humanize', {
+                method: 'POST',
+                signal: ui.ac.signal,
+                body: JSON.stringify({
+                    text: raw,
+                    strength: prefs.strength,
+                    keepTerms: prefs.keepTerms,
+                    shortSentences: prefs.shortSentences,
+                    duTone: prefs.duTone,
+                    useLanguageTool: true
+                })
+            });
+            ui.output = deAiText(String(data?.text || ''), { stripIntro: true });
+            ui.lastProvider = String(data?.provider || 'Kostenlose Humanizer-API');
+            ui.ltInfo = data?.languageTool || null;
+            saveDraft(ui);
+        } else {
+            const finalReply = await streamAiResponse([
+                { role: 'system', content: system },
+                { role: 'user', content: user }
+            ], ui.tier, {
+                signal: ui.ac.signal,
+                effort: isByokTier(ui.tier) ? byokEffort(ui.tier) : undefined,
+                onDelta: (partial) => {
+                    ui.output = deAiText(restore(partial), { stripIntro: true });
+                    updateOutputDomOnly();
+                }
+            });
+            ui.output = deAiText(restore(finalReply || ui.output), { stripIntro: true });
+            ui.lastProvider = modelOptions().find(([v]) => v === ui.tier)?.[1] || 'Coden';
+            saveDraft(ui);
+        }
     } catch (err) {
         if (err?.name === 'AbortError' || ui.ac?.signal?.aborted) {
             toast('Humanisieren gestoppt.', { type: 'info' });
         } else {
             toast('Humanizer-Fehler: ' + (err?.message || err), { type: 'error' });
         }
+    } finally {
+        ui.busy = false;
+        ui.ac = null;
+        render();
+    }
+}
+
+async function runLanguageToolPolish() {
+    const target = String(ui.output || ui.input || '').trim();
+    if (!target || ui.busy) return;
+    ui.busy = true;
+    ui.ac = new AbortController();
+    render();
+    try {
+        const res = await apiJson('/humanizer/check', {
+            method: 'POST',
+            signal: ui.ac.signal,
+            body: JSON.stringify({ text: target, language: 'auto' })
+        });
+        const matches = Array.isArray(res?.matches) ? res.matches : [];
+        ui.ltInfo = {
+            checked: true,
+            language: res?.language || '',
+            issuesFound: matches.length,
+            applied: 0,
+            suggestions: matches.slice(0, 6).map(m => ({
+                category: m.category,
+                message: m.shortMessage || m.message,
+                replacements: m.replacements || []
+            }))
+        };
+        toast(matches.length
+            ? `LanguageTool: ${matches.length} Stil-/Grammatik-Hinweise gefunden.`
+            : 'LanguageTool: Keine Stil- oder Grammatikfehler gefunden.', { type: matches.length ? 'info' : 'ok' });
+    } catch (err) {
+        toast('LanguageTool-Check fehlgeschlagen: ' + (err?.message || err), { type: 'error' });
     } finally {
         ui.busy = false;
         ui.ac = null;
@@ -436,10 +502,10 @@ function render() {
 
     // --- Kopfzeile ---
     const opts = modelOptions();
-    if (!opts.some(([v]) => v === ui.tier)) ui.tier = 'flash';
+    if (!opts.some(([v]) => v === ui.tier)) ui.tier = 'free-api';
     const tierSel = h('select', {
         class: 'cd-input hz-tier',
-        'aria-label': 'KI-Modell für den Humanizer wählen',
+        'aria-label': 'Humanizer-API oder Modell wählen',
         onchange: (e) => { ui.tier = e.target.value; saveDraft(ui); }
     }, ...opts.map(([v, l]) => h('option', { value: v, text: l, ...(ui.tier === v ? { selected: true } : {}) })));
 
@@ -700,6 +766,14 @@ function render() {
         onclick: () => runHumanize()
     }, ic('refresh'), ' Neu variieren');
 
+    const ltCheckBtn = h('button', {
+        type: 'button',
+        class: 'cd-btn',
+        disabled: (!ui.output.trim() && !ui.input.trim()) || ui.busy,
+        title: 'Kostenlose Stil- & Grammatikprüfung über die LanguageTool API',
+        onclick: () => runLanguageToolPolish()
+    }, ic('spellcheck'), ' Stil-Check');
+
     const toNotebookBtn = h('button', {
         type: 'button',
         class: 'cd-primary',
@@ -714,14 +788,29 @@ function render() {
         onclick: () => sendToChat(ui.output, { sendImmediately: false })
     }, ic('chat'), ' In Chat übernehmen');
 
-    const rightMeta = ui.output.trim()
-        ? `${wordCount(ui.output)} Wörter · KI-Muster: ${beforeAnalysis.total} → ${afterAnalysis.total}`
-        : 'Bereit';
+    const rightMetaParts = [];
+    if (ui.output.trim()) {
+        rightMetaParts.push(`${wordCount(ui.output)} Wörter`);
+        rightMetaParts.push(`KI-Muster: ${beforeAnalysis.total} → ${afterAnalysis.total}`);
+        if (ui.lastProvider) rightMetaParts.push(ui.lastProvider);
+        if (ui.ltInfo?.checked && ui.ltInfo.applied > 0) rightMetaParts.push(`${ui.ltInfo.applied} Stil-Korrekturen`);
+    }
+    const rightMeta = rightMetaParts.length ? rightMetaParts.join(' · ') : 'Bereit';
+
+    const ltNote = ui.ltInfo?.checked && ui.ltInfo.suggestions?.length
+        ? h('div', { class: 'hz-hit-detail' },
+            ic('spellcheck'),
+            h('div', {},
+                h('strong', { text: `LanguageTool (${ui.ltInfo.language || 'Stil-Check'}): ${ui.ltInfo.issuesFound} Hinweis${ui.ltInfo.issuesFound === 1 ? '' : 'e'}` }),
+                h('p', { text: ui.ltInfo.suggestions.slice(0, 3).map(s => `${s.message}${s.replacements?.length ? ` → ${s.replacements[0]}` : ''}`).join(' · ') })
+            )
+        )
+        : null;
 
     const rightPane = h('section', { class: 'hz-pane' },
         h('div', { class: 'hz-pane-head' },
             h('div', { class: 'hz-pane-title' },
-                h('h2', { text: 'Nachher (Schülerfreundlich)' }),
+                h('h2', { text: 'Nachher (Natürlich)' }),
                 h('small', { text: rightMeta })
             ),
             h('div', { class: 'st-seg' },
@@ -738,8 +827,9 @@ function render() {
             )
         ),
         h('div', { class: 'hz-pane-body' }, rightBody),
+        ltNote,
         h('div', { class: 'hz-pane-foot hz-out-actions' },
-            h('div', { class: 'hz-act-group' }, speakBtn, copyBtn, retryBtn),
+            h('div', { class: 'hz-act-group' }, speakBtn, copyBtn, retryBtn, ltCheckBtn),
             h('div', { class: 'hz-act-group' }, toChatBtn, toNotebookBtn)
         )
     );

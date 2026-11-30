@@ -25,11 +25,11 @@ html[data-theme="dark"] {
     --accent-blue-soft: rgba(236, 236, 241, 0.09);
     --accent-amber: #A1A1AA;
     --accent-amber-soft: rgba(161, 161, 170, 0.12);
-    --accent-brand: #8B7CF6;
-    --accent-brand-soft: rgba(139, 124, 246, 0.14);
+    --accent-brand: #3B82F6;
+    --accent-brand-soft: rgba(59, 130, 246, 0.14);
     --accent-green: #34D399;
     --accent-red: #F87171;
-    --accent-purple: #A78BFA;
+    --accent-purple: #60A5FA;
 
     /* Kontraststarke Primär-Buttons wie bei ChatGPT / Linear / Grok */
     --btn-primary-bg: #ECECF1;
@@ -86,11 +86,11 @@ html[data-theme="light"] {
     --accent-blue-soft: rgba(20, 20, 23, 0.06);
     --accent-amber: #52525B;
     --accent-amber-soft: rgba(82, 82, 91, 0.09);
-    --accent-brand: #6D5CE7;
-    --accent-brand-soft: rgba(109, 92, 231, 0.10);
+    --accent-brand: #2563EB;
+    --accent-brand-soft: rgba(37, 99, 235, 0.10);
     --accent-green: #15803D;
     --accent-red: #DC2626;
-    --accent-purple: #6D5CE7;
+    --accent-purple: #2563EB;
 
     --btn-primary-bg: #141417;
     --btn-primary-fg: #FFFFFF;

@@ -110,6 +110,14 @@ function recordRecentHistory(title, url) {
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 24))); } catch (_) {}
 }
 
+const BM_VISIBLE_KEY = 'coden_browser_bm_visible';
+function loadBookmarksVisible() {
+    try { return localStorage.getItem(BM_VISIBLE_KEY) !== '0'; } catch (_) { return true; }
+}
+function saveBookmarksVisible(v) {
+    try { localStorage.setItem(BM_VISIBLE_KEY, v ? '1' : '0'); } catch (_) {}
+}
+
 let tabSeq = 1;
 function makeTab(init = {}) {
     return {
@@ -117,7 +125,7 @@ function makeTab(init = {}) {
         title: init.title || 'Neuer Tab',
         url: init.url || '',
         domain: init.domain || '',
-        mode: init.mode || 'start', // 'start' | 'page' | 'search' | 'github_preview'
+        mode: init.mode || 'start', // 'start' | 'page' | 'search' | 'github_preview' | 'history'
         page: init.page || null,
         visualHtml: init.visualHtml || '',
         searchQuery: init.searchQuery || '',
@@ -129,6 +137,7 @@ function makeTab(init = {}) {
         previewViewport: 'desktop', // 'desktop' | 'tablet' | 'mobile'
         subTab: 'visual', // 'visual' | 'direct' | 'reader' | 'overview' | 'interact' | 'log'
         readerSize: 15,
+        zoom: 1,
         history: [],
         histIdx: -1,
         loading: false,
@@ -142,9 +151,17 @@ const state = {
     tabs: [makeTab()],
     activeTabId: 't1',
     bookmarks: loadBookmarks(),
+    showBookmarksBar: loadBookmarksVisible(),
     log: [],
     activeIframe: null,
     menuOpen: false,
+    siteInfoOpen: false,
+    findOpen: false,
+    findQuery: '',
+    findCount: 0,
+    findIdx: 0,
+    hoverUrl: '',
+    loadAc: null,
     msgBound: false
 };
 
@@ -208,6 +225,78 @@ function applyHistoryEntry(tab, entry) {
     tab.loading = false;
 }
 
+function updateHoverPillDom(url) {
+    state.hoverUrl = String(url || '');
+    const pill = state.host?.querySelector('.br-status-pill');
+    if (!pill) return;
+    if (state.hoverUrl) {
+        pill.textContent = state.hoverUrl;
+        pill.classList.add('show');
+    } else {
+        pill.textContent = '';
+        pill.classList.remove('show');
+    }
+}
+
+function updateFindCountDom() {
+    const el = state.host?.querySelector('.br-find-count');
+    if (el) el.textContent = state.findQuery ? `${state.findIdx}/${state.findCount}` : '';
+}
+
+function postToActiveFrame(msg) {
+    try {
+        state.activeIframe?.contentWindow?.postMessage(msg, '*');
+    } catch (_) {}
+}
+
+function goBack(tab = activeTab()) {
+    if (tab.histIdx > 0 && !tab.loading) {
+        tab.histIdx--;
+        applyHistoryEntry(tab, tab.history[tab.histIdx]);
+        render();
+    }
+}
+
+function goForward(tab = activeTab()) {
+    if (tab.histIdx < tab.history.length - 1 && !tab.loading) {
+        tab.histIdx++;
+        applyHistoryEntry(tab, tab.history[tab.histIdx]);
+        render();
+    }
+}
+
+function setTabZoom(tab, nextZoom) {
+    tab.zoom = Math.round(Math.max(0.5, Math.min(2, nextZoom)) * 100) / 100;
+    postToActiveFrame({ type: 'coden-browser-zoom', zoom: tab.zoom });
+    render();
+}
+
+function openFindBar() {
+    state.menuOpen = false;
+    state.siteInfoOpen = false;
+    state.findOpen = true;
+    render();
+    setTimeout(() => {
+        const inp = state.host?.querySelector('.br-find-input');
+        if (inp) { inp.focus(); inp.select(); }
+    }, 20);
+}
+
+function closeFindBar() {
+    if (!state.findOpen) return;
+    state.findOpen = false;
+    state.findQuery = '';
+    state.findCount = 0;
+    state.findIdx = 0;
+    postToActiveFrame({ type: 'coden-browser-find', query: '' });
+    render();
+}
+
+function focusOmnibox() {
+    const inp = state.host?.querySelector('.br-url-input');
+    if (inp) { inp.focus(); inp.select(); }
+}
+
 function bindProxyBridge() {
     if (state.msgBound || typeof window === 'undefined') return;
     state.msgBound = true;
@@ -215,16 +304,46 @@ function bindProxyBridge() {
         if (!ev?.data || typeof ev.data !== 'object') return;
         if (state.activeIframe && ev.source && ev.source !== state.activeIframe.contentWindow) return;
         if (ev.data.type === 'coden-browser-nav' && safeHttp(ev.data.url)) {
-            openInBrowser({ url: ev.data.url }).catch(() => {});
+            updateHoverPillDom('');
+            openInBrowser({ url: ev.data.url, newTab: !!ev.data.newTab }).catch(() => {});
+        } else if (ev.data.type === 'coden-browser-hover') {
+            updateHoverPillDom(ev.data.url || '');
+        } else if (ev.data.type === 'coden-browser-find-res') {
+            state.findCount = Number(ev.data.count) || 0;
+            state.findIdx = Number(ev.data.index) || 0;
+            updateFindCountDom();
+        } else if (ev.data.type === 'coden-browser-key') {
+            if (ev.data.action === 'back') goBack();
+            else if (ev.data.action === 'forward') goForward();
+            else if (ev.data.action === 'find') openFindBar();
+            else if (ev.data.action === 'omnibox') focusOmnibox();
+            else if (ev.data.action === 'escape') closeFindBar();
         } else if (ev.data.type === 'coden-browser-notice' && ev.data.text) {
             toast(String(ev.data.text).slice(0, 160), { type: 'info' });
         }
     });
     document.addEventListener('click', (ev) => {
-        if (!state.menuOpen) return;
-        if (ev.target && ev.target.closest && ev.target.closest('.br-menu-wrap')) return;
+        if (!state.menuOpen && !state.siteInfoOpen) return;
+        const tgt = ev.target;
+        if (tgt && tgt.closest && (tgt.closest('.br-menu-wrap') || tgt.closest('.br-siteinfo-wrap'))) return;
         state.menuOpen = false;
+        state.siteInfoOpen = false;
         render();
+    });
+    document.addEventListener('keydown', (ev) => {
+        if (!state.host || !state.host.isConnected) return;
+        const inBrowser = state.isFullscreen || (ev.target && ev.target.closest && ev.target.closest('.br-root'));
+        if (!inBrowser) return;
+        const mod = ev.ctrlKey || ev.metaKey;
+        if (ev.altKey && ev.key === 'ArrowLeft') { ev.preventDefault(); goBack(); }
+        else if (ev.altKey && ev.key === 'ArrowRight') { ev.preventDefault(); goForward(); }
+        else if (mod && (ev.key === 'l' || ev.key === 'L')) { ev.preventDefault(); focusOmnibox(); }
+        else if (mod && (ev.key === 'f' || ev.key === 'F')) { ev.preventDefault(); openFindBar(); }
+        else if (ev.key === 'Escape' && (state.findOpen || state.menuOpen || state.siteInfoOpen)) {
+            state.menuOpen = false;
+            state.siteInfoOpen = false;
+            closeFindBar();
+        }
     });
 }
 
@@ -291,16 +410,22 @@ export async function openInBrowser({ url = '', site = '', query = '', newTab = 
     if (!url && !site && query) {
         return searchInBrowser(query, { newTab });
     }
+    try { state.loadAc?.abort(); } catch (_) {}
+    state.loadAc = new AbortController();
     const tab = newTab ? addNewTab({ title: domainFromUrl(url) || site || 'Lade …' }) : activeTab();
     tab.mode = 'page';
     tab.loading = true;
     tab.error = '';
     tab.visualHtml = '';
+    state.hoverUrl = '';
+    state.findOpen = false;
+    state.findQuery = '';
     if (url) { tab.url = url; tab.domain = domainFromUrl(url); }
     render();
     try {
         const res = await apiJson('/browser/open', {
             method: 'POST',
+            signal: state.loadAc.signal,
             body: JSON.stringify({ url, site, query, visual: true, includeVisual: true })
         });
         const page = normalizePage(res);
@@ -325,6 +450,10 @@ export async function openInBrowser({ url = '', site = '', query = '', newTab = 
         logAction('read', `Geöffnet: ${tab.title}`);
         return page;
     } catch (err) {
+        if (err?.name === 'AbortError') {
+            tab.error = '';
+            return null;
+        }
         tab.error = err?.message || 'Seite konnte nicht geladen werden.';
         logAction('read', `Fehler: ${tab.error}`, false);
         throw err;
@@ -532,7 +661,7 @@ function renderStartPage(tab) {
         value: ''
     });
     const form = h('form', {
-        class: 'br-start-search',
+        class: 'br-ntp-search',
         onsubmit: (e) => {
             e.preventDefault();
             const raw = qInput.value.trim();
@@ -542,29 +671,27 @@ function renderStartPage(tab) {
         }
     },
     ic('search'),
-    qInput,
-    h('button', { type: 'submit', class: 'cd-primary sm' }, 'Suchen')
+    qInput
     );
 
     const recent = loadRecentHistory().slice(0, 6);
-    const wrap = h('div', { class: 'br-startpage' },
-        h('div', { class: 'br-start-hero' },
-            h('div', { class: 'br-start-brand' }, ic('public'), h('h2', { text: 'Coden Browser' })),
-            h('p', { class: 'br-start-sub', text: 'Echte Webseiten direkt ansehen, Live-Websuche mit Bildern & News und GitHub-Repos als Live-Vorschau testen.' }),
+    const wrap = h('div', { class: 'br-startpage br-ntp' },
+        h('div', { class: 'br-ntp-hero' },
+            h('h2', { class: 'br-ntp-logo', text: 'Coden' }),
             form
         ),
-        h('div', { class: 'br-start-section' },
-            h('h4', { class: 'br-sec-h', text: 'Schnellzugriff' }),
-            h('div', { class: 'br-quick-grid' },
-                ...QUICK_SITES.map(s =>
-                    h('button', {
-                        type: 'button',
-                        class: 'br-quick-btn',
-                        onclick: () => openInBrowser({ url: s.url }).catch(() => {})
-                    },
-                    ic(s.icon),
-                    h('div', { class: 'br-quick-copy' }, h('strong', { text: s.title }), h('small', { text: s.sub }))
-                    )
+        h('div', { class: 'br-ntp-shortcuts' },
+            ...QUICK_SITES.map(s =>
+                h('button', {
+                    type: 'button',
+                    class: 'br-ntp-tile',
+                    title: s.url,
+                    onclick: () => openInBrowser({ url: s.url }).catch(() => {})
+                },
+                h('span', { class: 'br-ntp-icon' },
+                    h('img', { src: faviconUrl(s.url), alt: '', referrerpolicy: 'no-referrer' })
+                ),
+                h('span', { class: 'br-ntp-label', text: s.title })
                 )
             )
         ),
@@ -585,6 +712,43 @@ function renderStartPage(tab) {
             )
         ) : null
     );
+    return wrap;
+}
+
+function renderHistoryPane() {
+    const recent = loadRecentHistory();
+    const wrap = h('div', { class: 'br-pane br-history-pane' },
+        h('div', { class: 'br-history-head' },
+            h('h3', { text: 'Verlauf' }),
+            recent.length ? h('button', {
+                type: 'button',
+                class: 'cd-btn sm',
+                onclick: () => {
+                    try { localStorage.removeItem(HISTORY_KEY); } catch (_) {}
+                    toast('Browserverlauf gelöscht.', { type: 'info' });
+                    render();
+                }
+            }, ic('delete_sweep'), ' Verlauf löschen') : null
+        )
+    );
+    if (!recent.length) {
+        wrap.append(h('p', { class: 'cd-text', text: 'Noch keine besuchten Webseiten im Verlauf.' }));
+        return wrap;
+    }
+    const list = h('div', { class: 'br-recent-list' });
+    for (const r of recent) {
+        const timeStr = r.at ? new Date(r.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+        list.append(h('button', {
+            type: 'button',
+            class: 'br-recent-row',
+            onclick: () => openInBrowser({ url: r.url }).catch(() => {})
+        },
+        h('img', { class: 'br-fav', src: faviconUrl(r.url), alt: '', referrerpolicy: 'no-referrer' }),
+        h('span', { class: 'br-recent-title', text: r.title }),
+        h('small', { text: [domainFromUrl(r.url), timeStr].filter(Boolean).join(' · ') })
+        ));
+    }
+    wrap.append(list);
     return wrap;
 }
 
@@ -657,7 +821,7 @@ function renderSearchResultsPane(tab) {
     if (instant?.text || summary) {
         const kb = h('div', { class: 'br-knowledge-box' },
             h('div', { class: 'br-kb-head' },
-                ic('auto_awesome'),
+                ic('manage_search'),
                 h('strong', { text: instant?.title || `Antwort zu „${tab.searchQuery}“` }),
                 instant?.source ? h('small', { text: instant.source }) : null
             ),
@@ -802,6 +966,11 @@ function renderVisualPane(tab) {
         frame.srcdoc = origin
             ? String(tab.visualHtml).replace(/(["'(,\s])\/api\/browser\/asset\?/g, `$1${origin}/api/browser/asset?`)
             : tab.visualHtml;
+        if (tab.zoom && tab.zoom !== 1) {
+            frame.addEventListener('load', () => {
+                try { frame.contentWindow?.postMessage({ type: 'coden-browser-zoom', zoom: tab.zoom }, '*'); } catch (_) {}
+            }, { once: true });
+        }
         state.activeIframe = frame;
         wrap.append(frame);
     } else {
@@ -1007,6 +1176,44 @@ function renderLogPane() {
     return wrap;
 }
 
+function buildOmniboxSuggestions(query) {
+    const q = String(query || '').trim();
+    const ql = q.toLowerCase();
+    const items = [];
+    const seen = new Set();
+    const pushItem = (item) => {
+        const key = (item.url || item.query || '').toLowerCase();
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        items.push(item);
+    };
+
+    if (q) {
+        if (isUrlLike(q)) {
+            const target = /^https?:\/\//i.test(q) ? q : 'https://' + q;
+            pushItem({ kind: 'url', title: target, sub: 'Webseite öffnen', url: target, icon: 'public' });
+        }
+        pushItem({ kind: 'search', title: q, sub: 'Im Web suchen', query: q, icon: 'search' });
+    }
+
+    for (const bm of state.bookmarks) {
+        if (!ql || bm.title.toLowerCase().includes(ql) || bm.url.toLowerCase().includes(ql)) {
+            pushItem({ kind: 'bookmark', title: bm.title, sub: bm.url, url: bm.url, icon: 'star' });
+        }
+    }
+    for (const r of loadRecentHistory()) {
+        if (!ql || (r.title || '').toLowerCase().includes(ql) || (r.url || '').toLowerCase().includes(ql)) {
+            pushItem({ kind: 'history', title: r.title || domainFromUrl(r.url), sub: r.url, url: r.url, icon: 'history' });
+        }
+    }
+    for (const s of QUICK_SITES) {
+        if (!ql || s.title.toLowerCase().includes(ql) || s.url.toLowerCase().includes(ql)) {
+            pushItem({ kind: 'quick', title: s.title, sub: s.url, url: s.url, icon: 'public' });
+        }
+    }
+    return items.slice(0, 7);
+}
+
 function render() {
     if (!state.host) return;
     bindProxyBridge();
@@ -1018,37 +1225,65 @@ function render() {
     const domainAllowed = domain && isDomainAlwaysAllowed(domain);
     const isBookmarked = tab.url && state.bookmarks.some(b => b.url === tab.url);
 
-    // 1. Tab-Leiste
-    const tabStrip = h('div', { class: 'br-tabstrip' },
-        h('div', { class: 'br-tabstrip-list' },
-            ...state.tabs.map(t => {
-                const isAct = t.id === tab.id;
-                const fav = t.url ? faviconUrl(t.url) : '';
-                return h('div', {
-                    class: 'br-tab' + (isAct ? ' active' : ''),
-                    role: 'tab',
-                    'aria-selected': String(isAct),
-                    onclick: () => { state.activeTabId = t.id; render(); }
-                },
-                fav
-                    ? h('img', { class: 'br-tab-fav', src: fav, alt: '', referrerpolicy: 'no-referrer' })
-                    : ic(t.mode === 'search' ? 'search' : t.mode === 'github_preview' ? 'code' : 'public'),
-                h('span', { class: 'br-tab-title', text: t.title || 'Neuer Tab' }),
-                h('button', {
-                    type: 'button',
-                    class: 'br-tab-x',
-                    title: 'Tab schließen',
-                    onclick: (e) => { e.stopPropagation(); closeTab(t.id); }
-                }, ic('close'))
-                );
-            })
-        ),
+    // 1. Chrome Tab-Leiste (mit Mittelklick-Schließen, Doppelklick-Neuer-Tab, Lade-Spinner & nahtlosem aktivem Tab)
+    const tabListEl = h('div', {
+        class: 'br-tabstrip-list',
+        ondblclick: (e) => {
+            if (e.target === tabListEl) addNewTab();
+        }
+    },
+    ...state.tabs.map((t, idx) => {
+        const isAct = t.id === tab.id;
+        const nextAct = state.tabs[idx + 1]?.id === tab.id;
+        const fav = t.url ? faviconUrl(t.url) : '';
+        const tabIcon = t.loading
+            ? h('span', { class: 'material-symbols-outlined br-spin', 'aria-hidden': 'true', text: 'progress_activity' })
+            : fav
+                ? h('img', { class: 'br-tab-fav', src: fav, alt: '', referrerpolicy: 'no-referrer' })
+                : ic(t.mode === 'search' ? 'search' : t.mode === 'github_preview' ? 'code' : t.mode === 'history' ? 'history' : 'public');
+
+        return h('div', {
+            class: 'br-tab' + (isAct ? ' active' : '') + (nextAct ? ' before-active' : ''),
+            role: 'tab',
+            'aria-selected': String(isAct),
+            title: t.url ? `${t.title || domainFromUrl(t.url)}\n${t.url}` : (t.title || 'Neuer Tab'),
+            onclick: () => {
+                if (state.activeTabId !== t.id) {
+                    state.activeTabId = t.id;
+                    state.menuOpen = false;
+                    state.siteInfoOpen = false;
+                    render();
+                }
+            },
+            onauxclick: (e) => {
+                if (e.button === 1) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeTab(t.id);
+                }
+            }
+        },
+        tabIcon,
+        h('span', { class: 'br-tab-title', text: t.title || 'Neuer Tab' }),
         h('button', {
             type: 'button',
-            class: 'br-tab-add',
-            title: 'Neuer Tab',
-            onclick: () => addNewTab()
-        }, ic('add')),
+            class: 'br-tab-x',
+            title: 'Tab schließen (Mittelklick)',
+            onclick: (e) => { e.stopPropagation(); closeTab(t.id); }
+        }, ic('close'))
+        );
+    }),
+    h('button', {
+        type: 'button',
+        class: 'br-tab-add',
+        title: 'Neuer Tab',
+        'aria-label': 'Neuer Tab',
+        onclick: () => addNewTab()
+    }, ic('add'))
+    );
+
+    const tabStrip = h('div', { class: 'br-tabstrip' },
+        tabListEl,
         h('button', {
             type: 'button',
             class: 'br-tab-mode-btn',
@@ -1064,37 +1299,158 @@ function render() {
         }, ic(state.isFullscreen ? 'splitscreen' : 'open_in_full'), h('span', { text: state.isFullscreen ? 'Split' : 'Vollbild' }))
     );
 
-    // 2. Chrome-Adress- & Navigationsleiste (Omnibox + Lesezeichen-Stern + Zusammenfassen + Chrome ⋮ Menü)
+    // 2. Chrome-Adress- & Navigationsleiste (Omnibox + Site-Info + Autocomplete + Zoom + Stern + Chrome ⋮ Menü)
     const urlInput = h('input', {
         class: 'br-url-input',
         type: 'text',
-        placeholder: 'In Google/Web suchen oder Webadresse eingeben …',
-        value: tab.mode === 'search' ? tab.searchQuery : (tab.url || '')
+        autocomplete: 'off',
+        spellcheck: 'false',
+        placeholder: 'In Google/Web suchen oder Webadresse eingeben',
+        value: tab.mode === 'search' ? tab.searchQuery : (tab.mode === 'history' ? 'chrome://history' : (tab.url || ''))
+    });
+
+    const acBox = h('div', { class: 'br-omni-ac hidden', role: 'listbox' });
+    let acItems = [];
+    let acIdx = -1;
+
+    const closeAc = () => {
+        acItems = [];
+        acIdx = -1;
+        acBox.classList.add('hidden');
+        acBox.replaceChildren();
+    };
+
+    const pickAcItem = (item) => {
+        closeAc();
+        state.menuOpen = false;
+        state.siteInfoOpen = false;
+        urlInput.blur();
+        if (item.url) openInBrowser({ url: item.url }).catch(() => {});
+        else if (item.query) searchInBrowser(item.query).catch(() => {});
+    };
+
+    const renderAc = () => {
+        acItems = buildOmniboxSuggestions(urlInput.value);
+        if (!acItems.length) { closeAc(); return; }
+        acIdx = -1;
+        acBox.replaceChildren(...acItems.map((it, i) => {
+            const fav = it.url && it.kind !== 'url' ? faviconUrl(it.url) : '';
+            return h('button', {
+                type: 'button',
+                class: 'br-omni-ac-row',
+                role: 'option',
+                'data-idx': String(i),
+                onmousedown: (e) => { e.preventDefault(); pickAcItem(it); }
+            },
+            fav
+                ? h('img', { class: 'br-fav', src: fav, alt: '', referrerpolicy: 'no-referrer' })
+                : ic(it.icon || 'public'),
+            h('span', { class: 'br-omni-ac-title', text: it.title }),
+            h('span', { class: 'br-omni-ac-sub', text: it.sub || '' })
+            );
+        }));
+        acBox.classList.remove('hidden');
+    };
+
+    urlInput.addEventListener('focus', () => {
+        urlInput.select();
+        renderAc();
+    });
+    urlInput.addEventListener('input', () => renderAc());
+    urlInput.addEventListener('blur', () => setTimeout(closeAc, 130));
+    urlInput.addEventListener('keydown', (e) => {
+        if (acBox.classList.contains('hidden')) return;
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            acIdx = (acIdx + 1) % acItems.length;
+            acBox.querySelectorAll('.br-omni-ac-row').forEach((r, idx) => r.classList.toggle('active', idx === acIdx));
+            const cur = acItems[acIdx];
+            if (cur) urlInput.value = cur.url || cur.query || urlInput.value;
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            acIdx = (acIdx - 1 + acItems.length) % acItems.length;
+            acBox.querySelectorAll('.br-omni-ac-row').forEach((r, idx) => r.classList.toggle('active', idx === acIdx));
+            const cur = acItems[acIdx];
+            if (cur) urlInput.value = cur.url || cur.query || urlInput.value;
+        } else if (e.key === 'Escape') {
+            closeAc();
+            urlInput.blur();
+        } else if (e.key === 'Enter' && acIdx >= 0 && acItems[acIdx]) {
+            e.preventDefault();
+            pickAcItem(acItems[acIdx]);
+        }
     });
 
     const isHttps = /^https:\/\//i.test(tab.url || '');
-    const omnibox = h('div', { class: 'br-omnibox' },
-        h('span', {
-            class: 'br-lock' + (isHttps ? ' https' : ''),
-            title: tab.url ? (isHttps ? 'Sichere HTTPS-Verbindung' : 'Webseite') : 'Coden Suche & Browser'
-        }, ic(tab.url ? (isHttps ? 'lock' : 'public') : 'search')),
-        urlInput,
-        tab.url ? h('button', {
+    const siteInfoPop = state.siteInfoOpen ? h('div', { class: 'br-siteinfo-pop', role: 'dialog', 'aria-label': 'Seiteninformationen' },
+        h('div', { class: 'br-si-head' },
+            ic(tab.url ? (isHttps ? 'lock' : 'warning') : 'search'),
+            h('div', {},
+                h('strong', { text: tab.url ? (isHttps ? 'Verbindung ist sicher' : 'Nicht über HTTPS') : 'Coden Browser' }),
+                h('small', { text: domain || 'Lokale Ansicht' })
+            )
+        ),
+        domain ? h('button', {
             type: 'button',
-            class: 'br-omni-btn' + (isBookmarked ? ' starred' : ''),
-            title: isBookmarked ? 'Lesezeichen entfernen' : 'Lesezeichen hinzufügen',
+            class: 'br-menu-item',
             onclick: () => {
-                if (isBookmarked) {
-                    state.bookmarks = state.bookmarks.filter(b => b.url !== tab.url);
-                    toast('Lesezeichen entfernt', { type: 'info' });
-                } else {
-                    state.bookmarks.push({ title: (tab.title || domain || tab.url).slice(0, 40), url: tab.url });
-                    toast('Lesezeichen gespeichert', { type: 'ok' });
-                }
-                saveBookmarks(state.bookmarks);
+                state.siteInfoOpen = false;
+                setDomainAlwaysAllowed(domain, !domainAllowed);
+                toast(!domainAllowed ? `${domain} dauerhaft für Aktionen erlaubt.` : `Freigabe für ${domain} entfernt.`, { type: 'ok' });
                 render();
             }
-        }, ic(isBookmarked ? 'star' : 'star_outline')) : null
+        }, ic(domainAllowed ? 'verified_user' : 'shield'), h('span', { text: domainAllowed ? 'Domain-Freigabe: Aktiv' : 'Domain-Freigabe: Nachfragen' })) : null,
+        tab.url ? h('a', {
+            class: 'br-menu-item',
+            href: tab.url,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            onclick: () => { state.siteInfoOpen = false; }
+        }, ic('open_in_new'), h('span', { text: 'Original-URL extern öffnen' })) : null
+    ) : null;
+
+    const zoomPct = Math.round((tab.zoom || 1) * 100);
+    const omniboxWrap = h('div', { class: 'br-omnibox-wrap' },
+        h('div', { class: 'br-omnibox' },
+            h('div', { class: 'br-siteinfo-wrap' },
+                h('button', {
+                    type: 'button',
+                    class: 'br-lock-btn' + (isHttps ? ' https' : '') + (state.siteInfoOpen ? ' active' : ''),
+                    title: tab.url ? (isHttps ? 'Seiteninformationen (HTTPS)' : 'Seiteninformationen') : 'Suche',
+                    onclick: (e) => {
+                        e.stopPropagation();
+                        state.menuOpen = false;
+                        state.siteInfoOpen = !state.siteInfoOpen;
+                        render();
+                    }
+                }, ic(tab.url ? (isHttps ? 'tune' : 'info') : 'search')),
+                siteInfoPop
+            ),
+            urlInput,
+            zoomPct !== 100 ? h('button', {
+                type: 'button',
+                class: 'br-zoom-pill',
+                title: 'Zoom zurücksetzen (100 %)',
+                onclick: () => setTabZoom(tab, 1)
+            }, `${zoomPct}%`) : null,
+            tab.url ? h('button', {
+                type: 'button',
+                class: 'br-omni-btn' + (isBookmarked ? ' starred' : ''),
+                title: isBookmarked ? 'Lesezeichen entfernen' : 'Diesen Tab zu Lesezeichen hinzufügen',
+                onclick: () => {
+                    if (isBookmarked) {
+                        state.bookmarks = state.bookmarks.filter(b => b.url !== tab.url);
+                        toast('Lesezeichen entfernt', { type: 'info' });
+                    } else {
+                        state.bookmarks.push({ title: (tab.title || domain || tab.url).slice(0, 40), url: tab.url });
+                        toast('Lesezeichen gespeichert', { type: 'ok' });
+                    }
+                    saveBookmarks(state.bookmarks);
+                    render();
+                }
+            }, ic(isBookmarked ? 'star' : 'star_outline')) : null
+        ),
+        acBox
     );
 
     const viewModes = [
@@ -1103,10 +1459,53 @@ function render() {
         ['reader', 'article', 'Leseansicht'],
         ['overview', 'view_list', 'Text-Übersicht'],
         ['interact', 'touch_app', 'Links & Formulare'],
-        ['log', 'history', 'Aktionsprotokoll']
+        ['log', 'receipt_long', 'Aktionsprotokoll']
     ];
 
     const menuPop = state.menuOpen ? h('div', { class: 'br-menu-pop', role: 'menu' },
+        h('div', { class: 'br-menu-sec' },
+            h('button', {
+                type: 'button',
+                class: 'br-menu-item',
+                onclick: () => { state.menuOpen = false; addNewTab(); }
+            }, ic('add_box'), h('span', { text: 'Neuer Tab' })),
+            h('button', {
+                type: 'button',
+                class: 'br-menu-item' + (tab.mode === 'history' ? ' active' : ''),
+                onclick: () => {
+                    state.menuOpen = false;
+                    tab.mode = 'history';
+                    tab.title = 'Verlauf';
+                    tab.error = '';
+                    render();
+                }
+            }, ic('history'), h('span', { text: 'Verlauf' })),
+            h('button', {
+                type: 'button',
+                class: 'br-menu-item',
+                onclick: () => {
+                    state.showBookmarksBar = !state.showBookmarksBar;
+                    saveBookmarksVisible(state.showBookmarksBar);
+                    state.menuOpen = false;
+                    render();
+                }
+            }, ic('bookmarks'), h('span', { text: 'Lesezeichenleiste anzeigen' }), state.showBookmarksBar ? ic('check') : null)
+        ),
+        h('div', { class: 'br-menu-sec' },
+            h('div', { class: 'br-menu-zoom' },
+                h('span', { class: 'br-menu-zoom-lbl', text: 'Zoom' }),
+                h('div', { class: 'br-menu-zoom-ctl' },
+                    h('button', { type: 'button', title: 'Verkleinern', onclick: () => setTabZoom(tab, (tab.zoom || 1) - 0.1) }, ic('remove')),
+                    h('span', { class: 'br-menu-zoom-val', text: `${zoomPct}%` }),
+                    h('button', { type: 'button', title: 'Vergrößern', onclick: () => setTabZoom(tab, (tab.zoom || 1) + 0.1) }, ic('add'))
+                )
+            ),
+            h('button', {
+                type: 'button',
+                class: 'br-menu-item',
+                onclick: () => openFindBar()
+            }, ic('find_in_page'), h('span', { text: 'Auf Seite suchen' }), h('small', { class: 'br-menu-kbd', text: 'Strg+F' }))
+        ),
         page ? h('div', { class: 'br-menu-sec' },
             h('div', { class: 'br-menu-lbl', text: 'Seitenansicht' }),
             ...viewModes.map(([id, iconName, lbl]) =>
@@ -1137,31 +1536,13 @@ function render() {
                     }));
                 }
             }, ic('summarize'), h('span', { text: 'Seite im Chat zusammenfassen' })) : null,
-            domain ? h('button', {
-                type: 'button',
-                class: 'br-menu-item',
-                onclick: () => {
-                    state.menuOpen = false;
-                    setDomainAlwaysAllowed(domain, !domainAllowed);
-                    toast(!domainAllowed ? `${domain} dauerhaft für Aktionen erlaubt.` : `Freigabe für ${domain} entfernt.`, { type: 'ok' });
-                    render();
-                }
-            }, ic(domainAllowed ? 'verified_user' : 'shield'), h('span', { text: domainAllowed ? `Freigabe aktiv (${domain})` : `Klick-Freigabe: Automatisch` })) : null,
             tab.url ? h('a', {
                 class: 'br-menu-item',
                 href: tab.url,
                 target: '_blank',
                 rel: 'noopener noreferrer',
                 onclick: () => { state.menuOpen = false; }
-            }, ic('open_in_new'), h('span', { text: 'Im externen Tab öffnen' })) : null,
-            h('button', {
-                type: 'button',
-                class: 'br-menu-item',
-                onclick: () => {
-                    state.menuOpen = false;
-                    addNewTab();
-                }
-            }, ic('add'), h('span', { text: 'Neuer Tab' }))
+            }, ic('open_in_new'), h('span', { text: 'Im externen Tab öffnen' })) : null
         )
     ) : null;
 
@@ -1169,9 +1550,18 @@ function render() {
         class: 'br-nav-bar',
         onsubmit: (e) => {
             e.preventDefault();
+            closeAc();
             const raw = urlInput.value.trim();
             if (!raw) return;
             state.menuOpen = false;
+            state.siteInfoOpen = false;
+            if (/^chrome:\/\/history/i.test(raw)) {
+                tab.mode = 'history';
+                tab.title = 'Verlauf';
+                tab.error = '';
+                render();
+                return;
+            }
             if (isUrlLike(raw)) {
                 openInBrowser({ url: /^https?:\/\//i.test(raw) ? raw : 'https://' + raw }).catch(() => {});
             } else {
@@ -1183,48 +1573,42 @@ function render() {
         type: 'button',
         class: 'br-nav-btn',
         disabled: tab.histIdx <= 0 || tab.loading,
-        title: 'Zurück',
-        onclick: () => {
-            if (tab.histIdx > 0) {
-                tab.histIdx--;
-                applyHistoryEntry(tab, tab.history[tab.histIdx]);
-                render();
-            }
-        }
+        title: 'Zurück (Alt+←)',
+        onclick: () => goBack(tab)
     }, ic('arrow_back')),
     h('button', {
         type: 'button',
         class: 'br-nav-btn',
         disabled: tab.histIdx >= tab.history.length - 1 || tab.loading,
-        title: 'Vorwärts',
-        onclick: () => {
-            if (tab.histIdx < tab.history.length - 1) {
-                tab.histIdx++;
-                applyHistoryEntry(tab, tab.history[tab.histIdx]);
-                render();
-            }
-        }
+        title: 'Vorwärts (Alt+→)',
+        onclick: () => goForward(tab)
     }, ic('arrow_forward')),
     h('button', {
         type: 'button',
         class: 'br-nav-btn',
-        disabled: tab.loading || tab.mode === 'start',
-        title: 'Neu laden',
+        disabled: !tab.loading && tab.mode === 'start',
+        title: tab.loading ? 'Laden abbrechen' : 'Neu laden',
         onclick: () => {
+            if (tab.loading) {
+                try { state.loadAc?.abort(); } catch (_) {}
+                tab.loading = false;
+                render();
+                return;
+            }
             if (tab.mode === 'search' && tab.searchQuery) searchInBrowser(tab.searchQuery).catch(() => {});
             else if (tab.mode === 'github_preview' && tab.githubRepo) openGithubPreviewInBrowser(tab.githubRepo, tab.githubBranch).catch(() => {});
             else if (tab.url) openInBrowser({ url: tab.url }).catch(() => {});
         }
-    }, ic(tab.loading ? 'progress_activity' : 'refresh')),
+    }, ic(tab.loading ? 'close' : 'refresh')),
     h('button', {
         type: 'button',
         class: 'br-nav-btn',
-        title: 'Startseite',
+        title: 'Startseite (Neuer Tab)',
         onclick: () => {
             tab.mode = 'start'; tab.url = ''; tab.domain = ''; tab.title = 'Neuer Tab'; tab.error = ''; render();
         }
     }, ic('home')),
-    omnibox,
+    omniboxWrap,
     page ? h('button', {
         type: 'button',
         class: 'br-nav-btn',
@@ -1240,30 +1624,82 @@ function render() {
         h('button', {
             type: 'button',
             class: 'br-nav-btn' + (state.menuOpen ? ' active' : ''),
-            title: 'Chrome-Menü & Ansichten',
+            title: 'Anpassen und einstellen',
             'aria-expanded': String(state.menuOpen),
-            onclick: (e) => { e.stopPropagation(); state.menuOpen = !state.menuOpen; render(); }
+            onclick: (e) => {
+                e.stopPropagation();
+                state.siteInfoOpen = false;
+                state.menuOpen = !state.menuOpen;
+                render();
+            }
         }, ic('more_vert')),
         menuPop
     )
     );
 
-    // 3. Lesezeichenleiste
-    const bmBar = h('div', { class: 'br-bm-bar' },
+    // 2b. Dünne blaue Chrome-Ladeleiste
+    const loadBar = tab.loading ? h('div', { class: 'br-load-bar', 'aria-hidden': 'true' }, h('span')) : null;
+
+    // 3. Lesezeichenleiste (ein-/ausblendbar wie in Chrome, Rechtsklick entfernt Lesezeichen)
+    const bmBar = state.showBookmarksBar ? h('div', { class: 'br-bm-bar' },
         ...state.bookmarks.map(bm =>
             h('button', {
                 type: 'button',
                 class: 'br-bm-item',
-                title: bm.url,
-                onclick: () => openInBrowser({ url: bm.url }).catch(() => {})
+                title: `${bm.title}\n${bm.url}\n(Rechtsklick zum Entfernen)`,
+                onclick: () => openInBrowser({ url: bm.url }).catch(() => {}),
+                onauxclick: (e) => {
+                    if (e.button === 1) {
+                        e.preventDefault();
+                        openInBrowser({ url: bm.url, newTab: true }).catch(() => {});
+                    }
+                },
+                oncontextmenu: (e) => {
+                    e.preventDefault();
+                    state.bookmarks = state.bookmarks.filter(b => b.url !== bm.url);
+                    saveBookmarks(state.bookmarks);
+                    toast(`Lesezeichen „${bm.title}“ entfernt`, { type: 'info' });
+                    render();
+                }
             },
             h('img', { class: 'br-fav', src: faviconUrl(bm.url), alt: '', referrerpolicy: 'no-referrer' }),
             h('span', { text: bm.title })
             )
         )
-    );
+    ) : null;
 
-    // 4. GitHub-Repo-Erkennungs-Banner (wenn man auf einer GitHub-Repo-Seite ist)
+    // 3b. Schwebende Chrome Find-in-Page-Leiste (Strg+F)
+    const findBar = state.findOpen ? (() => {
+        const inp = h('input', {
+            class: 'br-find-input',
+            type: 'text',
+            placeholder: 'Auf Seite suchen …',
+            value: state.findQuery,
+            oninput: (e) => {
+                state.findQuery = e.target.value;
+                postToActiveFrame({ type: 'coden-browser-find', query: state.findQuery, dir: 0 });
+                updateFindCountDom();
+            },
+            onkeydown: (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    postToActiveFrame({ type: 'coden-browser-find', query: state.findQuery, dir: e.shiftKey ? -1 : 1 });
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeFindBar();
+                }
+            }
+        });
+        return h('div', { class: 'br-findbar', role: 'search', 'aria-label': 'Auf Seite suchen' },
+            inp,
+            h('span', { class: 'br-find-count', text: state.findQuery ? `${state.findIdx}/${state.findCount}` : '' }),
+            h('button', { type: 'button', class: 'br-find-btn', title: 'Vorheriger Treffer', onclick: () => postToActiveFrame({ type: 'coden-browser-find', query: state.findQuery, dir: -1 }) }, ic('keyboard_arrow_up')),
+            h('button', { type: 'button', class: 'br-find-btn', title: 'Nächster Treffer', onclick: () => postToActiveFrame({ type: 'coden-browser-find', query: state.findQuery, dir: 1 }) }, ic('keyboard_arrow_down')),
+            h('button', { type: 'button', class: 'br-find-btn', title: 'Schließen (Esc)', onclick: () => closeFindBar() }, ic('close'))
+        );
+    })() : null;
+
+    // 4. GitHub-Repo-Erkennungs-Banner
     const ghBanner = (tab.mode === 'page' && tab.githubRepo) ? h('div', { class: 'br-gh-detect' },
         h('div', { class: 'br-gh-detect-l' },
             ic('code'),
@@ -1285,7 +1721,7 @@ function render() {
         )
     ) : null;
 
-    // 5. Schlanke Rückkehr-Leiste nur wenn ein Nebenmodus (Leseansicht/Übersicht/Links/Protokoll) aktiv ist
+    // 5. Schlanke Rückkehr-Leiste nur wenn ein Nebenmodus aktiv ist
     const isAltMode = page && tab.subTab !== 'visual' && tab.subTab !== 'direct';
     const toolbar = isAltMode ? h('div', { class: 'br-alt-bar' },
         h('span', { class: 'br-alt-label', text: `Ansicht: ${viewModes.find(m => m[0] === tab.subTab)?.[2] || tab.subTab}` }),
@@ -1300,7 +1736,7 @@ function render() {
         }, ic('visibility'), ' Zurück zur Chrome-Ansicht')
     ) : null;
 
-    // 6. Hauptbereich
+    // 6. Hauptbereich + Chrome-Status-Vorschau links unten
     const body = h('div', { class: 'br-body' });
     if (tab.loading) {
         body.append(h('div', { class: 'br-loading' }, ic('progress_activity'), h('span', { text: tab.mode === 'search' ? `Suche nach „${tab.searchQuery}“ …` : 'Lade Seite …' })));
@@ -1315,6 +1751,8 @@ function render() {
         ));
     } else if (tab.mode === 'start') {
         body.append(renderStartPage(tab));
+    } else if (tab.mode === 'history') {
+        body.append(renderHistoryPane());
     } else if (tab.mode === 'search') {
         body.append(renderSearchResultsPane(tab));
     } else if (tab.mode === 'github_preview') {
@@ -1335,9 +1773,11 @@ function render() {
         body.append(renderOverviewPane(page));
     }
 
+    const statusPill = h('div', { class: 'br-status-pill' + (state.hoverUrl ? ' show' : ''), text: state.hoverUrl || '' });
+
     state.host.replaceChildren(
         h('div', { class: 'br-root' + (state.isFullscreen ? ' br-fullscreen' : '') },
-            tabStrip, addressForm, bmBar, ghBanner, toolbar, body
+            tabStrip, addressForm, loadBar, bmBar, findBar, ghBanner, toolbar, body, statusPill
         )
     );
 }
