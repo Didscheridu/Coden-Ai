@@ -272,5 +272,79 @@ function createMockSupabase() {
 
   store.configureSupabase(null);
   mockSb.server.close();
+
+  // ---------- 6. SpacetimeDB (https://spacetimedb.com/) + Login-Flash-Fix + Chats-Umbenennung + Lade-Animationen ----------
+  const spacetime = require('../server/spacetimedb');
+  const stdbCalls = [];
+  const mockStdb = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      stdbCalls.push({ method: req.method, url: req.url, body: raw });
+      if (req.method === 'GET' && req.url === '/v1/database/codengames/identity') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        return res.end('c20055aa99887766');
+      }
+      if (req.method === 'POST' && req.url.startsWith('/v1/database/codengames/call/')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end('{}');
+      }
+      if (req.method === 'POST' && req.url === '/v1/database/codengames/sql') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end('[]');
+      }
+      res.writeHead(404); res.end('not found');
+    });
+  });
+  await new Promise(r => mockStdb.listen(0, '127.0.0.1', r));
+  const stdbPort = mockStdb.address().port;
+  spacetime.configure({ url: `http://127.0.0.1:${stdbPort}`, module: 'codengames' });
+
+  const tCfg = await call('/games/transport-config', null, T.anna);
+  chk('Transport-Config liefert SpacetimeDB Live Konfiguration',
+    tCfg.s === 200 && tCfg.j.spacetimedb.configured === true && tCfg.j.spacetimedb.module === 'codengames', true);
+
+  const stProbe = await call('/games/admin/probe-spacetimedb', {}, T.owner, 'POST');
+  chk('Owner SpacetimeDB-Probe verbindet über /v1/database/:mod/identity',
+    stProbe.s === 200 && stProbe.j.spacetimedb.ready === true && stProbe.j.spacetimedb.identity === 'c20055aa99887766', true);
+
+  await call('/games/me', { appName: 'AnnaStar', statusText: 'Live über SpacetimeDB!' }, T.anna, 'PUT');
+  await call('/games/channels/ch_official_arena/messages', { body: 'SpacetimeDB Live Test!', gameTag: 'arena' }, T.anna, 'POST');
+  await new Promise(r => setTimeout(r, 80));
+  chk('SpacetimeDB spiegelt Profil- & Chat-Updates via Reducer-Aufruf',
+    stdbCalls.some(c => c.url === '/v1/database/codengames/call/upsert_profile') &&
+    stdbCalls.some(c => c.url === '/v1/database/codengames/call/post_message'), true);
+
+  const ovStdb = await call('/games/admin/overview', null, T.owner);
+  chk('Owner-Dashboard enthält SpacetimeDB Modul-Quellcode & Status',
+    ovStdb.s === 200 && ovStdb.j.spacetimedbModule.includes('cg_live_packets') && ovStdb.j.storage.spacetimedb.ready === true, true);
+
+  spacetime.configure(null);
+  mockStdb.close();
+
+  const stdbModSrc = fs.readFileSync(path.join(root, 'db/spacetimedb/src/index.ts'), 'utf8');
+  chk('SpacetimeDB TypeScript-Modul definiert Tabellen & Live-Reducer',
+    stdbModSrc.includes('cg_profiles') && stdbModSrc.includes('cg_live_packets') && stdbModSrc.includes('send_live_packet'), true);
+
+  const bridgeSrc = fs.readFileSync(path.join(root, 'games/coden-bridge.js'), 'utf8');
+  chk('Arena Zero Login-Flash-Schutz: #sLogin sofort ausgeblendet + az_resume & #bAcct abgesichert',
+    bridgeSrc.includes('#sLogin, #auth { display: none !important') &&
+    bridgeSrc.includes('az_resume') &&
+    bridgeSrc.includes('#bAcct') &&
+    bridgeSrc.includes('v1.json.spacetimedb'), true);
+
+  const uiJs = fs.readFileSync(path.join(root, 'js/codengames.js'), 'utf8');
+  const uiCss = fs.readFileSync(path.join(root, 'css/codengames.css'), 'utf8');
+  chk('UI-Umbenennung: Discord -> Chats (kein sichtbares "CodenGames Discord" mehr)',
+    uiJs.includes("railBtn('discord', 'forum', 'Chats'") &&
+    uiJs.includes('CodenGames Chats') &&
+    !uiJs.includes('CodenGames Discord') &&
+    !uiJs.includes('Gaming-Discord'), true);
+  chk('Lade-Animationen vorhanden (.cg-loader, .cg-spinner, #cg-stage-loader)',
+    uiJs.includes('renderLoader(') && uiJs.includes('cg-stage-loader') &&
+    uiCss.includes('.cg-loader') && uiCss.includes('.cg-spinner') && uiCss.includes('@keyframes cg-spin'), true);
+
   await finish();
 })();
+

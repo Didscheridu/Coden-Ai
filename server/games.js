@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const express = require('express');
 const db = require('./db');
 const store = require('./games-store');
+const spacetime = require('./spacetimedb');
 const Core = require('../shared/games-core');
 const { rateLimit } = require('./rateLimit');
 const { wrapRouter } = require('./util');
@@ -93,6 +94,13 @@ function gamesRouter({ requireAuth, requireOwner }) {
     });
   });
 
+  r.get('/transport-config', (req, res) => {
+    res.json({
+      spacetimedb: spacetime.getPublicConfig(),
+      supabase: { url: store.DEFAULT_SB_URL }
+    });
+  });
+
   // ---------- Eigenes Profil & automatisches Single-Account-Login ----------
   r.get('/me', async (req, res) => {
     let p = await loadMyProfile(req, true);
@@ -101,6 +109,7 @@ function gamesRouter({ requireAuth, requireOwner }) {
         profile: null,
         azToken: null,
         isOwner: !!req.user.isOwner,
+        spacetimedb: spacetime.getPublicConfig(),
         storage: store.getStorageStatus()
       });
     }
@@ -125,6 +134,7 @@ function gamesRouter({ requireAuth, requireOwner }) {
       isOwner: !!req.user.isOwner,
       incomingRequests: frs.filter(f => f.addresseeUid === req.user.uid && f.status === 'pending').length,
       unreadDms: dms.filter(m => m.recipientUid === req.user.uid && !m.readAt).length,
+      spacetimedb: spacetime.getPublicConfig(),
       storage: store.getStorageStatus()
     });
   });
@@ -712,6 +722,7 @@ function gamesRouter({ requireAuth, requireOwner }) {
       },
       storage: store.getStorageStatus(),
       supabaseSql: store.getSupabaseSql(),
+      spacetimedbModule: spacetime.getModuleSource(),
       players,
       servers: servers.map(s => ({
         id: s.id,
@@ -783,6 +794,11 @@ function gamesRouter({ requireAuth, requireOwner }) {
   r.post('/admin/probe-supabase', requireOwner, async (req, res) => {
     const status = await store.probeSupabase();
     res.json({ storage: status });
+  });
+
+  r.post('/admin/probe-spacetimedb', requireOwner, async (req, res) => {
+    const stdb = await spacetime.probe();
+    res.json({ spacetimedb: stdb, storage: store.getStorageStatus() });
   });
 
   r.delete('/admin/messages/:id', requireOwner, async (req, res) => {

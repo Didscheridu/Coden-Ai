@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('./db');
 const Core = require('../shared/games-core');
+const spacetime = require('./spacetimedb');
 
 const DEFAULT_SB_URL = 'https://qirskbwoulmlijffidys.supabase.co';
 const DEFAULT_SB_KEY = 'sb_publishable_NH0XlSfPSDTX316Pj2lOMQ__eJjp5gq';
@@ -56,8 +57,10 @@ function resetStoreState() {
 
 function getStorageStatus() {
   const cfg = sbConfig();
+  const stdb = spacetime.getStatus();
   return {
     primary: 'supabase',
+    liveDb: 'spacetimedb',
     fallback: 'firebase',
     supabaseUrl: cfg.url,
     supabaseConfigured: !!cfg.url && !!cfg.key,
@@ -65,7 +68,8 @@ function getStorageStatus() {
     fallbackActive: sbState.activeBackend === 'firebase',
     supabaseTablesReady: sbState.tablesReady,
     lastSupabaseError: sbState.lastError || null,
-    lastCheckedAt: sbState.lastCheckedAt ? new Date(sbState.lastCheckedAt).toISOString() : null
+    lastCheckedAt: sbState.lastCheckedAt ? new Date(sbState.lastCheckedAt).toISOString() : null,
+    spacetimedb: stdb
   };
 }
 
@@ -387,7 +391,7 @@ async function listAllProfiles() {
 
 async function saveProfile(profile) {
   const row = profileToSbRow(profile);
-  return withFallback(
+  const saved = await withFallback(
     async () => {
       const rows = await sbRequest('POST', 'cg_profiles', {
         query: 'on_conflict=uid',
@@ -401,6 +405,10 @@ async function saveProfile(profile) {
       return rowToProfile(row);
     }
   );
+  if (spacetime.isConfigured()) {
+    spacetime.syncProfile(saved).catch(() => {});
+  }
+  return saved;
 }
 
 // ---------- Freundschaften ----------
@@ -694,7 +702,7 @@ async function createMessage(msg) {
     game_tag: msg.gameTag || '',
     created_at: msg.createdAt || db.nowIso()
   };
-  return withFallback(
+  const saved = await withFallback(
     async () => {
       const rows = await sbRequest('POST', 'cg_messages', {
         body: row,
@@ -707,6 +715,10 @@ async function createMessage(msg) {
       return rowToMessage(row);
     }
   );
+  if (spacetime.isConfigured()) {
+    spacetime.syncMessage(saved).catch(() => {});
+  }
+  return saved;
 }
 
 async function deleteMessage(id) {
