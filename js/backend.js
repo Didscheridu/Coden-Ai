@@ -3,8 +3,15 @@ import { auth } from './auth.js';
 
 async function send(path, options, forceRefresh) {
     const token = await auth.currentUser.getIdToken(forceRefresh);
+    const body = options.body != null && typeof options.body === 'object'
+        && !(options.body instanceof FormData) && !(options.body instanceof Blob)
+        && !(options.body instanceof URLSearchParams) && !(options.body instanceof ArrayBuffer)
+        && !ArrayBuffer.isView(options.body)
+        ? JSON.stringify(options.body)
+        : options.body;
     return fetch(`/api${path}`, {
         ...options,
+        body,
         headers: { 'Content-Type': 'application/json', ...(options.headers || {}), Authorization: `Bearer ${token}` }
     });
 }

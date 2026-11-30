@@ -6,10 +6,17 @@
 // - Freunde, Spielersuche, Profile & Bestenlisten
 // - Owner-Dashboard (alle Spielerdaten, Statistiken, DB-Status Supabase/Firebase, Moderation)
 // - Kleines Pop-up in den unteren ~25% bei neuem Chat mit "Jetzt spielen"-Button
-import { apiJson } from './backend.js';
+import { apiJson as rawApiJson } from './backend.js';
 import { auth } from './auth.js';
 import { Router } from './router.js';
 import { toast } from './toast.js';
+
+const apiJson = (path, options) => {
+    if (options && options.body != null && typeof options.body === 'object' && typeof options.body !== 'string') {
+        return rawApiJson(path, { ...options, body: JSON.stringify(options.body) });
+    }
+    return rawApiJson(path, options);
+};
 
 const ACTIVE_SESS_KEY = 'codengames.active';
 const POPUP_DISMISSED_KEY = 'codengames.popup.dismissed';
@@ -700,6 +707,32 @@ async function selectDm(appName) {
     refreshGamesNavBadge();
 }
 
+function buildMessageNodes() {
+    if (!st.messages.length) {
+        return [h('div', { style: 'margin:auto;text-align:center;color:var(--text-muted);font-size:14px;padding:24px' },
+            h('p', { text: st.discordMode === 'dm' && !st.activeDmPeer ? 'Wähle links einen Chat oder klicke bei einem Freund auf „Schreiben“.' : 'Noch keine Nachrichten hier. Schreib einfach Hallo!' })
+        )];
+    }
+    return st.messages.map((m) => h('div', { class: 'cg-msg' },
+        h('div', { class: 'cg-msg-av', style: `background:${m.senderColor || '#3B82F6'}` }, (m.senderName || 'S')[0].toUpperCase()),
+        h('div', { class: 'cg-msg-body' },
+            h('div', { class: 'cg-msg-meta' },
+                h('span', { class: 'cg-msg-name', text: m.senderName }),
+                m.gameTag && gameLabel(m.gameTag) ? h('span', { class: 'cg-pill ok', text: gameLabel(m.gameTag) }) : null,
+                h('span', { class: 'cg-msg-time', text: fmtTime(m.createdAt) })
+            ),
+            h('div', { class: 'cg-msg-text', text: m.body })
+        )
+    ));
+}
+
+function renderDiscordMessages() {
+    const box = document.getElementById('cg-msg-list');
+    if (!box) return renderMain();
+    box.replaceChildren(...buildMessageNodes());
+    scrollChatBottom();
+}
+
 async function refreshActiveChat(silent = false) {
     try {
         if (st.discordMode === 'server' && st.activeChannelId) {
@@ -708,16 +741,15 @@ async function refreshActiveChat(silent = false) {
             const prevLast = st.messages[prevLen - 1]?.id;
             st.messages = res.messages || [];
             if (st.messages.length !== prevLen || st.messages[st.messages.length - 1]?.id !== prevLast) {
-                renderMain();
-                scrollChatBottom();
+                renderDiscordMessages();
             }
         } else if (st.discordMode === 'dm' && st.activeDmPeer) {
             const res = await apiJson('/games/dms/' + encodeURIComponent(st.activeDmPeer.appName));
-            const prevLast = st.messages[st.messages.length - 1]?.id;
+            const prevLen = st.messages.length;
+            const prevLast = st.messages[prevLen - 1]?.id;
             st.messages = res.messages || [];
-            if (st.messages[st.messages.length - 1]?.id !== prevLast) {
-                renderMain();
-                scrollChatBottom();
+            if (st.messages.length !== prevLen || st.messages[st.messages.length - 1]?.id !== prevLast) {
+                renderDiscordMessages();
             }
         }
     } catch (e) {
@@ -894,14 +926,15 @@ function renderDiscordView() {
     }
 
     // 3. Chat-Bereich
+    const chatDisabled = (st.discordMode === 'dm' && !st.activeDmPeer) || (st.discordMode === 'server' && !st.serverDetail);
     const msgInput = h('input', {
         type: 'text',
         class: 'cg-input',
         maxlength: '1200',
         placeholder: st.discordMode === 'dm'
             ? (st.activeDmPeer ? `Nachricht an ${st.activeDmPeer.appName} …` : 'Wähle zuerst einen Gesprächspartner …')
-            : `Nachricht in #${activeCh?.name || 'allgemein'} schreiben …`,
-        disabled: st.discordMode === 'dm' && !st.activeDmPeer
+            : (st.serverDetail ? `Nachricht in #${activeCh?.name || 'allgemein'} schreiben …` : 'Kanäle werden geladen …'),
+        disabled: chatDisabled
     });
     const tagSel = h('select', { 'aria-label': 'Spiel-Tag' },
         h('option', { value: '', text: 'Kein Spiel-Tag' }),
@@ -931,8 +964,8 @@ function renderDiscordView() {
                     st.messages.push(r.message);
                     broadcastChannelPing('ch-' + st.activeChannelId);
                 }
-                renderMain();
-                scrollChatBottom();
+                renderDiscordMessages();
+                msgInput.focus();
             } catch (ex) {
                 msgInput.value = body;
                 toast(ex.message || 'Nachricht konnte nicht gesendet werden.', { type: 'warn' });
@@ -941,26 +974,10 @@ function renderDiscordView() {
     },
         st.discordMode === 'server' ? tagSel : null,
         msgInput,
-        h('button', { type: 'submit', class: 'cg-btn pri', disabled: st.discordMode === 'dm' && !st.activeDmPeer }, ic('send'))
+        h('button', { type: 'submit', class: 'cg-btn pri', disabled: chatDisabled }, ic('send'))
     );
 
-    const msgList = h('div', { class: 'cg-msg-list', id: 'cg-msg-list' },
-        st.messages.length
-            ? st.messages.map((m) => h('div', { class: 'cg-msg' },
-                h('div', { class: 'cg-msg-av', style: `background:${m.senderColor || '#3B82F6'}` }, (m.senderName || 'S')[0].toUpperCase()),
-                h('div', { class: 'cg-msg-body' },
-                    h('div', { class: 'cg-msg-meta' },
-                        h('span', { class: 'cg-msg-name', text: m.senderName }),
-                        m.gameTag && gameLabel(m.gameTag) ? h('span', { class: 'cg-pill ok', text: gameLabel(m.gameTag) }) : null,
-                        h('span', { class: 'cg-msg-time', text: fmtTime(m.createdAt) })
-                    ),
-                    h('div', { class: 'cg-msg-text', text: m.body })
-                )
-            ))
-            : h('div', { style: 'margin:auto;text-align:center;color:var(--text-muted);font-size:14px;padding:24px' },
-                h('p', { text: st.discordMode === 'dm' && !st.activeDmPeer ? 'Wähle links einen Chat oder klicke bei einem Freund auf „Schreiben“.' : 'Noch keine Nachrichten hier. Schreib einfach Hallo!' })
-            )
-    );
+    const msgList = h('div', { class: 'cg-msg-list', id: 'cg-msg-list' }, ...buildMessageNodes());
 
     const chatCol = h('section', { class: 'cg-chat-col' },
         h('header', { class: 'cg-chat-head' },
