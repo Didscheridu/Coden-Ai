@@ -62,6 +62,7 @@
     <link rel="stylesheet" href="css/motion.css">
     <link rel="stylesheet" href="css/hubs.css">
     <link rel="stylesheet" href="css/widgets-pro.css">
+    <link rel="stylesheet" href="css/codengames.css">
 
     <style>
         .sidebar.collapsed { display: none; }
@@ -219,6 +220,7 @@
                 <a href="#/verbindungen" class="sb-item" id="open-mcp-btn" data-route="verbindungen"><span class="material-symbols-outlined">hub</span><span class="sb-label">Konnektoren</span></a>
                 <a href="#/browser" class="sb-item" id="open-browser-btn" data-route="browser" title="Coden Browser (Tabs, Visual-Proxy &amp; Live-Suche)"><span class="material-symbols-outlined">public</span><span class="sb-label">Browser</span></a>
                 <a href="#/buddy" class="sb-item" id="open-buddy-btn" data-route="buddy"><span class="material-symbols-outlined">diversity_3</span><span class="sb-label">Code Buddy</span><span class="bd-nav-badge" style="display:none"></span></a>
+                <a href="#/games" class="sb-item" id="open-games-btn" data-route="games" title="CodenGames – Arena Zero, Leuchtfeuer, Mondfeger &amp; Gaming-Community"><span class="material-symbols-outlined">sports_esports</span><span class="sb-label">CodenGames</span><span class="bd-nav-badge" id="games-nav-badge" style="display:none"></span></a>
                 <button type="button" class="sb-item sb-more-toggle" id="sb-more-toggle" aria-expanded="false" aria-controls="sb-more-group" onclick="const g=document.getElementById('sb-more-group');const open=g.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!open));this.querySelector('.sb-label').textContent=open?'Mehr':'Weniger';"><span class="material-symbols-outlined">more_horiz</span><span class="sb-label">Mehr</span></button>
                 <div id="sb-more-group" class="sb-more-group collapsed">
                     <a href="#/morgenbrief" class="sb-item" id="open-brief-btn" data-route="morgenbrief"><span class="material-symbols-outlined">wb_twilight</span><span class="sb-label">Morgenbrief</span></a>
@@ -650,6 +652,7 @@
     <script src="shared/offline-core.js"></script>
     <script src="shared/apps-info-core.js"></script>
     <script src="shared/context-tools-core.js"></script>
+    <script src="shared/games-core.js"></script>
     <script src="shared/upload-check.js"></script>
     <script src="js/vendor/qrcode.js"></script>
     <script type="module" src="js/app.js"></script>

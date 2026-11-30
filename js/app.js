@@ -3244,16 +3244,20 @@ function contextCounts({ session, settings, aiPrefs, projectId }) {
     if (!temp) { const n = normalizeWeakTopics(settings?.weakTopics).length; if (n) c.lernstand = `${n} Themen`; }
     try { if (StudyStore.handwritingContext()) c.handschrift = true; } catch (_) {}
     try { if (ResearchLib.prompt(projectId)) c.research = true; } catch (_) {}
-    if (!temp && auth.currentUser) c.morgenbrief = true;
+    if (!temp && auth.currentUser) {
+        c.morgenbrief = true;
+        c.codengames = true;
+    }
     return c;
 }
 function contextCatalog(env) {
     const CT = CtxTools(); if (!CT) return '';
-    return CT.catalog(contextCounts(env), { pastRef: !env.session?.temp && CT.mentionsPast(env.text), chatMemory: env.aiPrefs?.pastChatMemory !== false });
+    const gamesRef = !env.session?.temp && !!window.CodenGamesCore?.mentionsGames?.(env.text);
+    return CT.catalog(contextCounts(env), { pastRef: !env.session?.temp && CT.mentionsPast(env.text), chatMemory: env.aiPrefs?.pastChatMemory !== false, gamesRef });
 }
 async function loadContextTopic({ topic, q }, env) {
     const temp = !!env.session?.temp;
-    const priv = ['schule', 'chats', 'gedaechtnis', 'lernstand', 'morgenbrief'];
+    const priv = ['schule', 'chats', 'gedaechtnis', 'lernstand', 'morgenbrief', 'codengames'];
     if (temp && priv.includes(topic)) return 'In einem temporären Chat ist dieses Thema nicht verfügbar.';
     switch (topic) {
         case 'schule': return StudyStore.context() || 'Im Lern-Studio ist noch nichts eingetragen.';
@@ -3277,6 +3281,15 @@ async function loadContextTopic({ topic, q }, env) {
             if (!last) return 'Es gibt noch keinen Morgenbrief.';
             const full = await apiJson('/brief/' + last.id).catch(() => null);
             return `Morgenbrief „${last.title || ''}“ vom ${last.date || String(last.at || '').slice(0, 10)}:\n${String(full?.text || '').replace(/<handwriting[\s\S]*?<\/handwriting>/gi, '[Handschrift-Seite]').slice(0, 7000)}`;
+        }
+        case 'codengames': {
+            // Zuerst eventuelle frische lokale Spielstände aus dem Browser synchronisieren, damit Coden den absolut neuesten Stand kennt
+            try {
+                const { syncLocalGameStats } = await import('./codengames.js');
+                await syncLocalGameStats().catch(() => {});
+            } catch (_) {}
+            const r = await apiJson('/games/ai-context');
+            return r?.text || 'Noch kein CodenGames-Spielstatus vorhanden.';
         }
         default: return '';
     }
