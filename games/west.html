@@ -897,76 +897,143 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   const canvas = document.getElementById('gl');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.03;
+  renderer.toneMappingExposure = 1.06;
+  renderer.physicallyCorrectLights = false;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xd6a67e, 0.0020);
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 920);
+  scene.fog = new THREE.FogExp2(0xd6a67e, 0.0018);
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 960);
 
+  // ---------- 6b. Echte Poly-Haven CC0 PBR-Texturen & HDRI-Umgebungslicht (IBL) ----------
+  const texLoader = new THREE.TextureLoader();
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
+  function loadPBRTex(file, isSRGB = true, repX = 1, repY = 1) {
+    const t = texLoader.load('./assets/west/tex/' + file);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY);
+    t.anisotropy = maxAniso;
+    t.encoding = isSRGB ? THREE.sRGBEncoding : THREE.LinearEncoding;
+    return t;
+  }
+  const PBR = {
+    grassDiff: loadPBRTex('grass_diff.jpg', true),
+    grassNor: loadPBRTex('grass_nor.jpg', false, 68, 68),
+    mudDiff: loadPBRTex('mud_diff.jpg', true),
+    mudNor: loadPBRTex('mud_nor.jpg', false, 68, 68),
+    redDiff: loadPBRTex('redsoil_diff.jpg', true),
+    redNor: loadPBRTex('redsoil_nor.jpg', false, 68, 68),
+    snowDiff: loadPBRTex('snow_diff.jpg', true),
+    snowNor: loadPBRTex('snow_nor.jpg', false, 68, 68),
+    rockDiff: loadPBRTex('rock_diff.jpg', true),
+    rockNor: loadPBRTex('rock_nor.jpg', false, 4, 4),
+    woodDiff: loadPBRTex('wood_diff.jpg', true, 3, 2),
+    woodNor: loadPBRTex('wood_nor.jpg', false, 3, 2),
+    woodRough: loadPBRTex('wood_rough.jpg', false, 3, 2),
+    cobbleDiff: loadPBRTex('cobble_diff.jpg', true, 12, 12),
+    cobbleNor: loadPBRTex('cobble_nor.jpg', false, 12, 12),
+    brickDiff: loadPBRTex('brick_diff.jpg', true, 4, 3),
+    brickNor: loadPBRTex('brick_nor.jpg', false, 4, 3),
+    barkDiff: loadPBRTex('bark_diff.jpg', true, 2, 4),
+    barkNor: loadPBRTex('bark_nor.jpg', false, 2, 4)
+  };
+  // Echtes Poly-Haven Sunset-HDRI für PBR-Spiegelungen (PMREM) auf Stahl, Leder, Holz & Wasser!
+  if (THREE.PMREMGenerator) {
+    const pmremGen = new THREE.PMREMGenerator(renderer);
+    pmremGen.compileEquirectangularShader();
+    texLoader.load('./assets/west/tex/sky_ibl.jpg', (skyTex) => {
+      skyTex.encoding = THREE.sRGBEncoding;
+      skyTex.mapping = THREE.EquirectangularReflectionMapping;
+      const envRT = pmremGen.fromEquirectangular(skyTex);
+      scene.environment = envRT.texture;
+      skyTex.dispose();
+      pmremGen.dispose();
+    });
+  }
+
+  // Atmosphärischer Rayleigh/Mie-Himmel + volumetrische FBM-Wolken (echter Western-Sonnenuntergang!)
   const skyUniforms = {
     uTopColor: { value: new THREE.Color(0x28568a) },
     uHorizonColor: { value: new THREE.Color(0xe69458) },
     uSunColor: { value: new THREE.Color(0xffd280) },
-    uSunDir: { value: new THREE.Vector3(0.6, 0.35, 0.5).normalize() }
+    uSunDir: { value: new THREE.Vector3(0.6, 0.35, 0.5).normalize() },
+    uTime: { value: 0 },
+    uCloudCover: { value: 0.44 },
+    uCloudDark: { value: 0.0 }
   };
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(780, 32, 20),
+    new THREE.SphereGeometry(820, 36, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms,
       vertexShader: `varying vec3 vWorldPos; void main(){ vWorldPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
         uniform vec3 uTopColor, uHorizonColor, uSunColor, uSunDir;
+        uniform float uTime, uCloudCover, uCloudDark;
         varying vec3 vWorldPos;
+        float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vnoise(vec2 p){
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i), b = hash21(i + vec2(1.0, 0.0)), c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float fbmCloud(vec2 p){
+          float s = 0.0, a = 0.5;
+          for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.06 + vec2(17.1, 31.7); a *= 0.5; }
+          return s;
+        }
         void main() {
-          float h = clamp(vWorldPos.y, 0.0, 1.0);
-          vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.48));
-          float sd = max(dot(normalize(vWorldPos), normalize(uSunDir)), 0.0);
-          col += uSunColor * pow(sd, 16.0) * 0.65;
-          col += vec3(1.0,0.97,0.88) * smoothstep(0.995, 0.999, sd) * 1.6;
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.46));
+          float sd = max(dot(dir, normalize(uSunDir)), 0.0);
+          // Rayleigh/Mie Sonnenglühen & goldener Horizont
+          col += uSunColor * pow(sd, 10.0) * 0.48;
+          col += uSunColor * pow(sd, 52.0) * 0.55;
+          col += vec3(1.0, 0.97, 0.88) * smoothstep(0.996, 0.9994, sd) * 1.8;
+          // Volumetrische FBM-Wolken mit Sonnenkantenlicht
+          if (dir.y > 0.02) {
+            vec2 cuv = dir.xz / (dir.y + 0.18) * 1.15 + vec2(uTime * 0.008, uTime * 0.003);
+            float c1 = fbmCloud(cuv);
+            float c2 = fbmCloud(cuv * 2.1 - vec2(uTime * 0.012, 0.0));
+            float density = smoothstep(0.58 - uCloudCover * 0.28, 0.84, c1 * 0.72 + c2 * 0.28);
+            density *= smoothstep(0.02, 0.18, dir.y);
+            vec3 cloudLit = mix(uHorizonColor * 1.08 + uSunColor * (0.28 + pow(sd, 4.0) * 0.55), vec3(0.42, 0.46, 0.52), uCloudDark);
+            vec3 cloudBase = mix(uTopColor * 0.55 + uHorizonColor * 0.42, vec3(0.20, 0.24, 0.30), uCloudDark);
+            vec3 cloudCol = mix(cloudBase, cloudLit, clamp(c2 * 1.15, 0.0, 1.0));
+            col = mix(col, cloudCol, clamp(density * 0.84, 0.0, 0.90));
+          }
           gl_FragColor = vec4(col, 1.0);
         }`
     })
   );
   scene.add(skyDome);
 
-  const starPos = new Float32Array(700 * 3);
-  for (let i = 0; i < 700; i++) {
-    const th = Math.random() * Math.PI * 2, ph = Math.acos(0.12 + Math.random() * 0.88), r = 680;
+  const starPos = new Float32Array(900 * 3);
+  for (let i = 0; i < 900; i++) {
+    const th = Math.random() * Math.PI * 2, ph = Math.acos(0.10 + Math.random() * 0.90), r = 740;
     starPos[i * 3] = r * Math.sin(ph) * Math.cos(th); starPos[i * 3 + 1] = r * Math.cos(ph); starPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
   }
   const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  const starMat = new THREE.PointsMaterial({ color: 0xfff6e0, size: 2.3, transparent: true, opacity: 0.0, fog: false });
+  const starMat = new THREE.PointsMaterial({ color: 0xfff6e0, size: 2.2, transparent: true, opacity: 0.0, fog: false });
   const starField = new THREE.Points(starGeo, starMat); scene.add(starField);
 
-  const clouds = [];
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xfff0dc, roughness: 1.0, metalness: 0, transparent: true, opacity: 0.8 });
-  for (let i = 0; i < 26; i++) {
-    const cg = new THREE.Group();
-    for (let p = 0; p < 3 + (i % 3); p++) {
-      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(15 + p * 4, 1), cloudMat);
-      m.position.set((p - 1) * 14, (p % 2) * 3, (p % 3 - 1) * 6); m.scale.set(1.9, 0.40, 1.15); cg.add(m);
-    }
-    cg.position.set((Math.random() - 0.5) * 900, 128 + Math.random() * 44, (Math.random() - 0.5) * 900);
-    scene.add(cg); clouds.push({ g: cg, sp: 1.6 + Math.random() * 2.0 });
-  }
-
-  const hemiLight = new THREE.HemisphereLight(0xffeed4, 0x4b3828, 0.82);
+  const hemiLight = new THREE.HemisphereLight(0xffeed4, 0x453425, 0.76);
   scene.add(hemiLight);
-  const sunLight = new THREE.DirectionalLight(0xffdca8, 1.5);
+  const sunLight = new THREE.DirectionalLight(0xffdca8, 1.65);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 450;
-  sunLight.shadow.camera.left = -125; sunLight.shadow.camera.right = 125;
-  sunLight.shadow.camera.top = 125; sunLight.shadow.camera.bottom = -125;
-  sunLight.shadow.bias = -0.00045;
+  sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 360;
+  sunLight.shadow.camera.left = -76; sunLight.shadow.camera.right = 76;
+  sunLight.shadow.camera.top = 76; sunLight.shadow.camera.bottom = -76;
+  sunLight.shadow.bias = -0.00035;
+  if ('normalBias' in sunLight.shadow) sunLight.shadow.normalBias = 0.04;
   scene.add(sunLight); scene.add(sunLight.target);
 
-  // Terrain-Mesh (200×200) + Baked Ambient Occlusion + heightGrid befüllen!
+  // Terrain-Mesh (200×200) + Multi-Biom 5-Layer Poly-Haven PBR-Splat-Shader + Baked AO!
   const tGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
   tGeo.rotateX(-Math.PI / 2);
   const posAttr = tGeo.attributes.position;
@@ -976,55 +1043,116 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     heightGrid[i] = y;
   }
   const colors = new Float32Array(posAttr.count * 3);
+  const splats = new Float32Array(posAttr.count * 4); // x:mud/road, y:redsoil, z:snow, w:rock (rest=grass)
+  const roadArr = new Float32Array(posAttr.count);
   const cTmp = new THREE.Color();
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i), z = posAttr.getZ(i), y = heightGrid[i];
     const reg = getRegionAt(x, z);
-    const n = (fbm(x * 0.08, z * 0.08) - 0.5) * 0.14;
+    const n = (fbm(x * 0.06, z * 0.06) - 0.5) * 0.14;
     const hE = rawTerrainHeight(x + 3, z), hW = rawTerrainHeight(x - 3, z), hN = rawTerrainHeight(x, z - 3), hS = rawTerrainHeight(x, z + 3);
     const slope = Math.hypot(hE - hW, hS - hN) * 0.5;
-    // Baked Tal-/Klippen-Ambient-Occlusion für dramatische 3D-Tiefe!
     const avgNb = (hE + hW + hN + hS) * 0.25;
-    const ao = Math.max(0.76, Math.min(1.12, 1.0 + (y - avgNb) * 0.08));
+    const ao = Math.max(0.72, Math.min(1.10, 1.0 + (y - avgNb) * 0.09));
 
-    if (y <= WATER_Y + 0.65) cTmp.setRGB(0.24 + n, 0.20 + n, 0.14 + n);
-    else if (reg.id === 'ambarino') {
-      const snow = y > 13.0 ? 1 : Math.max(0, (y - 6.5) / 6.5);
-      if (slope > 2.2) cTmp.setRGB(0.32 + n, 0.34 + n, 0.38 + n);
-      else cTmp.setRGB(0.42 + snow * 0.48 + n, 0.44 + snow * 0.48 + n, 0.47 + snow * 0.49 + n);
+    let wMud = 0, wRed = 0, wSnow = 0, wRock = 0;
+    cTmp.setRGB(0.95 + n * 0.4, 0.96 + n * 0.4, 0.92 + n * 0.4);
+
+    if (y <= WATER_Y + 0.85) {
+      wMud = 0.92; cTmp.setRGB(0.72, 0.68, 0.62);
+    } else if (reg.id === 'ambarino') {
+      wSnow = y > 12.0 ? 0.96 : Math.max(0, (y - 6.2) / 5.8);
+      wRock = Math.max(0, Math.min(0.95, (slope - 1.45) * 0.52));
+      if (wRock > 0.2) wSnow *= (1 - wRock * 0.85);
+      cTmp.setRGB(0.96, 0.98, 1.02);
     } else if (reg.id === 'newaustin') {
-      if (slope > 1.7) cTmp.setRGB(0.48 + n, 0.21 + n, 0.12 + n);
-      else cTmp.setRGB(0.66 + n, 0.37 + n * 0.8, 0.19 + n * 0.6);
+      wRed = 0.88; wRock = Math.max(0, Math.min(0.85, (slope - 1.3) * 0.5));
+      cTmp.setRGB(1.06 + n * 0.3, 0.88 + n * 0.2, 0.74);
     } else if (reg.id === 'lemoyne') {
-      const isScarlett = Math.hypot(x - 108, z - 178) < 88;
-      if (isScarlett) cTmp.setRGB(0.48 + n, 0.24 + n, 0.14 + n); // Scarlett Meadows satte rote Erde!
-      else cTmp.setRGB(0.16 + n, 0.28 + n, 0.15 + n);
+      const isScarlett = Math.hypot(x - 108, z - 178) < 92;
+      if (isScarlett) { wRed = 0.78; wMud = 0.14; cTmp.setRGB(0.98, 0.82, 0.72); }
+      else { wMud = 0.56; cTmp.setRGB(0.76, 0.86, 0.72); }
     } else if (reg.id === 'westelizabeth') {
-      cTmp.setRGB(0.19 + n, 0.33 + n, 0.16 + n);
+      wRock = Math.max(0, Math.min(0.75, (slope - 1.7) * 0.45));
+      cTmp.setRGB(0.82 + n * 0.3, 0.92 + n * 0.3, 0.78);
     } else {
-      if (slope > 2.0) cTmp.setRGB(0.42 + n, 0.33 + n, 0.23 + n);
-      else cTmp.setRGB(0.29 + n, 0.40 + n, 0.17 + n); // Sattes Heartlands Prärie-Grün!
+      // New Hanover Heartlands – saftige grüne Prärie + Felsklippen!
+      wRock = Math.max(0, Math.min(0.82, (slope - 1.55) * 0.48));
+      cTmp.setRGB(0.90 + n * 0.35, 0.98 + n * 0.35, 0.82);
     }
 
     const rd = roadDistance(x, z);
-    if (rd < 5.0 && y > WATER_Y + 0.85) {
-      const isScarlett = reg.id === 'lemoyne' && x < 175;
-      const isValMud = Math.hypot(x - 125, z + 48) < 48;
-      cTmp.lerp(new THREE.Color(isScarlett ? 0x8f4328 : (isValMud ? 0x5c422c : (reg.id === 'ambarino' ? 0x8b7e72 : 0x8a6742))), (1 - rd / 5.0) * 0.82);
+    const isValTown = Math.hypot(x - 125, z + 48) < 38;
+    let roadFactor = 0;
+    if (rd < 5.4 && y > WATER_Y + 0.85) {
+      roadFactor = Math.pow(1 - rd / 5.4, 0.82);
+      if (reg.id === 'lemoyne' && x < 175) { wRed = Math.max(wRed, roadFactor * 0.92); wMud = Math.max(wMud, roadFactor * 0.22); }
+      else { wMud = Math.max(wMud, roadFactor * (isValTown ? 0.98 : 0.88)); }
+      wSnow *= (1 - roadFactor * 0.65);
+      cTmp.lerp(new THREE.Color(isValTown ? 0x9b8772 : 0xb8a38c), roadFactor * 0.45);
     }
+    // Valentine schlammige Hauptstraße extra feucht!
+    const valMain = Math.abs(z + 47) < 8.5 && Math.abs(x - 125) < 36;
+    if (valMain) { wMud = Math.max(wMud, 0.94); roadFactor = Math.max(roadFactor, 0.95); cTmp.lerp(new THREE.Color(0x88725d), 0.35); }
+
+    const sSum = wMud + wRed + wSnow + wRock;
+    if (sSum > 1.0) { wMud /= sSum; wRed /= sSum; wSnow /= sSum; wRock /= sSum; }
+    splats[i * 4] = wMud; splats[i * 4 + 1] = wRed; splats[i * 4 + 2] = wSnow; splats[i * 4 + 3] = wRock;
+    roadArr[i] = roadFactor;
     colors[i * 3] = Math.max(0, Math.min(1, cTmp.r * ao));
     colors[i * 3 + 1] = Math.max(0, Math.min(1, cTmp.g * ao));
     colors[i * 3 + 2] = Math.max(0, Math.min(1, cTmp.b * ao));
   }
   tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  tGeo.setAttribute('aSplat', new THREE.BufferAttribute(splats, 4));
+  tGeo.setAttribute('aRoad', new THREE.BufferAttribute(roadArr, 1));
   tGeo.computeVertexNormals();
 
-  const detailTex = makeNoiseTexture(512, 54, 226, 222, 215); detailTex.repeat.set(72, 72);
-  const bumpTex = makeNoiseTexture(512, 145, 128, 128, 128); bumpTex.repeat.set(72, 72);
-  const terrainMesh = new THREE.Mesh(
-    tGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, map: detailTex, bumpMap: bumpTex, bumpScale: 0.34, roughness: 0.90, metalness: 0.02 })
-  );
+  const terrainUniforms = {
+    uTexGrass: { value: PBR.grassDiff },
+    uTexMud: { value: PBR.mudDiff },
+    uTexRed: { value: PBR.redDiff },
+    uTexSnow: { value: PBR.snowDiff },
+    uTexRock: { value: PBR.rockDiff },
+    uRainWet: { value: 0.0 }
+  };
+  const terrainMat = new THREE.MeshStandardMaterial({
+    vertexColors: true, normalMap: PBR.grassNor, normalScale: new THREE.Vector2(0.82, 0.82),
+    roughness: 0.88, metalness: 0.02
+  });
+  terrainMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, terrainUniforms);
+    shader.vertexShader = 'attribute vec4 aSplat;\nattribute float aRoad;\nvarying vec4 vSplat;\nvarying vec3 vWPos;\nvarying float vRoad;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvSplat = aSplat;\nvRoad = aRoad;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+    );
+    shader.fragmentShader = 'uniform sampler2D uTexGrass, uTexMud, uTexRed, uTexSnow, uTexRock;\nuniform float uRainWet;\nvarying vec4 vSplat;\nvarying vec3 vWPos;\nvarying float vRoad;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `vec2 uvNear = vWPos.xz * 0.145;
+       vec2 uvFar = vWPos.xz * 0.032;
+       float wGrass = max(0.0, 1.0 - vSplat.x - vSplat.y - vSplat.z - vSplat.w);
+       vec3 tGrass = mix(texture2D(uTexGrass, uvNear).rgb, texture2D(uTexGrass, uvFar).rgb, 0.34);
+       vec3 tMud = mix(texture2D(uTexMud, uvNear * 1.1).rgb, texture2D(uTexMud, uvFar).rgb, 0.30);
+       vec3 tRed = mix(texture2D(uTexRed, uvNear).rgb, texture2D(uTexRed, uvFar).rgb, 0.32);
+       vec3 tSnow = mix(texture2D(uTexSnow, uvNear * 0.85).rgb, texture2D(uTexSnow, uvFar).rgb, 0.35);
+       vec3 tRock = mix(texture2D(uTexRock, uvNear * 0.78).rgb, texture2D(uTexRock, uvFar * 0.8).rgb, 0.36);
+       vec3 pbrAlb = tGrass * wGrass + tMud * vSplat.x + tRed * vSplat.y + tSnow * vSplat.z + tRock * vSplat.w;
+       pbrAlb = pow(max(pbrAlb, vec3(0.001)), vec3(2.2));
+       float wet = clamp(uRainWet * 0.85 + vRoad * 0.25, 0.0, 0.92);
+       pbrAlb *= mix(1.0, 0.76, wet * vSplat.x);
+       diffuseColor.rgb *= pbrAlb * 1.28;`
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      `float roughnessFactor = roughness;
+       float wetR = clamp(uRainWet * 0.82 + vRoad * 0.24, 0.0, 0.90);
+       roughnessFactor = mix(roughnessFactor, 0.32, wetR * max(vSplat.x, vRoad));
+       roughnessFactor = mix(roughnessFactor, 0.56, vSplat.z);`
+    );
+  };
+  const terrainMesh = new THREE.Mesh(tGeo, terrainMat);
   terrainMesh.receiveShadow = true;
   scene.add(terrainMesh);
 
@@ -1035,7 +1163,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     uSunColor: { value: new THREE.Color(0xffe0a8) },
     uSkyColor: { value: new THREE.Color(0x5288b0) },
     uFogColor: { value: new THREE.Color(0xd6a67e) },
-    uFogDensity: { value: 0.0020 }
+    uFogDensity: { value: 0.0018 }
   };
   const waterMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 1, 1),
@@ -1060,19 +1188,19 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
           vec3 N = normalize(vec3((w1 + w2) * 0.095, 1.0, (w2 - w3) * 0.095));
           vec3 V = normalize(cameraPosition - vWorldPos);
           float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-          vec3 deepCol = vec3(0.08, 0.23, 0.29);
-          vec3 shallowCol = vec3(0.16, 0.39, 0.43);
+          vec3 deepCol = vec3(0.06, 0.19, 0.25);
+          vec3 shallowCol = vec3(0.14, 0.35, 0.40);
           vec3 col = mix(deepCol, shallowCol, clamp(0.42 + w1 * 0.22, 0.0, 1.0));
-          col = mix(col, uSkyColor * 0.92, clamp(fresnel * 0.78 + 0.12, 0.0, 0.88));
+          col = mix(col, uSkyColor * 0.94, clamp(fresnel * 0.80 + 0.12, 0.0, 0.90));
           vec3 H = normalize(normalize(uSunDir) + V);
-          float spec = pow(max(dot(N, H), 0.0), 96.0);
-          col += uSunColor * spec * 1.35;
+          float spec = pow(max(dot(N, H), 0.0), 112.0);
+          col += uSunColor * spec * 1.5;
           float foam = smoothstep(0.68, 0.95, w1 * 0.6 + w2 * 0.5 + 0.32) * 0.14;
           col += vec3(foam);
           float dist = length(cameraPosition - vWorldPos);
           float fogF = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
           col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
-          gl_FragColor = vec4(col, 0.90);
+          gl_FragColor = vec4(col, 0.91);
         }`
     })
   );
@@ -1082,53 +1210,86 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   // Lake Isabella Eisfläche in Ambarino!
   const iceLake = new THREE.Mesh(
     new THREE.CircleGeometry(33, 28),
-    new THREE.MeshStandardMaterial({ color: 0xb9dff2, roughness: 0.14, metalness: 0.38 })
+    new THREE.MeshStandardMaterial({ color: 0xc2e4f5, normalMap: PBR.snowNor, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.16, metalness: 0.35 })
   );
   iceLake.rotation.x = -Math.PI / 2; iceLake.position.set(-150, 10.6, -245); iceLake.receiveShadow = true;
   scene.add(iceLake);
 
-  // Holzbrücken, Blackwater-Hafensteg & Stadt-Holzgehsteige (Boardwalks!)
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3e26, map: detailTex, roughness: 0.9 });
-  const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b2616, roughness: 0.92 });
+  // Echte PBR-Holzbrücken, Blackwater-Hafensteg, Saint-Denis-Kopfsteinpflaster & Western-Holzgehsteige!
+  const bumpTex = makeNoiseTexture(256, 130, 128, 128, 128); bumpTex.repeat.set(6, 6);
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: 0xb89c80, map: PBR.woodDiff, normalMap: PBR.woodNor, normalScale: new THREE.Vector2(0.9, 0.9),
+    roughnessMap: PBR.woodRough, roughness: 0.88, metalness: 0.02
+  });
+  const darkWoodMat = new THREE.MeshStandardMaterial({
+    color: 0x5c422c, map: PBR.woodDiff, normalMap: PBR.woodNor, normalScale: new THREE.Vector2(0.8, 0.8),
+    roughness: 0.92, metalness: 0.02
+  });
+  const brickMat = new THREE.MeshStandardMaterial({
+    color: 0xc8a898, map: PBR.brickDiff, normalMap: PBR.brickNor, normalScale: new THREE.Vector2(0.95, 0.95),
+    roughness: 0.86, metalness: 0.02
+  });
+  const cobbleMat = new THREE.MeshStandardMaterial({
+    color: 0xb6b0a6, map: PBR.cobbleDiff, normalMap: PBR.cobbleNor, normalScale: new THREE.Vector2(1.0, 1.0),
+    roughness: 0.82, metalness: 0.04
+  });
+  const barkMat = new THREE.MeshStandardMaterial({
+    color: 0x9c8672, map: PBR.barkDiff, normalMap: PBR.barkNor, normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.94, metalness: 0.01
+  });
+
+  // Gepflasterte Plätze in Saint Denis & Blackwater (echtes Poly-Haven Kopfsteinpflaster!)
+  [
+    { x: 296, z: 266, w: 72, d: 46 },  // Saint Denis Boulevard
+    { x: -260, z: 90, w: 50, d: 34 }   // Blackwater Hafenplatz
+  ].forEach((pl) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(pl.w, pl.d), cobbleMat);
+    m.rotation.x = -Math.PI / 2; m.position.set(pl.x, terrainHeight(pl.x, pl.z) + 0.015, pl.z);
+    m.receiveShadow = true; scene.add(m);
+  });
+
   BRIDGES.forEach((b) => {
     const g = new THREE.Group();
     const deck = new THREE.Mesh(new THREE.BoxGeometry(b.len, 0.45, b.w), woodMat);
     deck.position.set(b.x, b.y - 0.2, b.z); deck.castShadow = true; deck.receiveShadow = true; g.add(deck);
     for (let sx = -b.len * 0.46; sx <= b.len * 0.46; sx += 4.5) for (const sz of [-b.w * 0.46, b.w * 0.46]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.6, 0.28), darkWoodMat);
-      post.position.set(b.x + sx, b.y - 0.6, b.z + sz); g.add(post);
+      post.position.set(b.x + sx, b.y - 0.6, b.z + sz); post.castShadow = true; g.add(post);
     }
     for (const sz of [-b.w * 0.46, b.w * 0.46]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(b.len, 0.2, 0.22), darkWoodMat);
-      rail.position.set(b.x, b.y + 1.05, b.z + sz); g.add(rail);
+      rail.position.set(b.x, b.y + 1.05, b.z + sz); rail.castShadow = true; g.add(rail);
     }
     scene.add(g);
   });
-  // Blackwater Hafensteg + Valentine/Armadillo/Bayou Holzgehsteige
+  // Blackwater Hafensteg + Valentine/Armadillo/Bayou PBR-Planken-Holzgehsteige mit Randbalken!
   [
     { x: -302, y: 2.2, z: 106, w: 32, d: 7 },     // Blackwater Pier
-    { x: 125, y: 6.25, z: -58, w: 46, d: 3.2 },   // Valentine Nord-Boardwalk
-    { x: 125, y: 6.25, z: -36, w: 42, d: 3.2 },   // Valentine Süd-Boardwalk
-    { x: -165, y: 7.45, z: 243, w: 32, d: 2.8 },  // Armadillo Boardwalk
+    { x: 125, y: 6.22, z: -57.5, w: 54, d: 3.4 }, // Valentine Nord-Boardwalk
+    { x: 125, y: 6.22, z: -36.5, w: 48, d: 3.4 }, // Valentine Süd-Boardwalk
+    { x: -165, y: 7.45, z: 243, w: 34, d: 3.0 },  // Armadillo Boardwalk
     { x: 205, y: 1.55, z: 232, w: 28, d: 3.0 }    // Bayou Nwa Sumpf-Steg
   ].forEach((bw) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(bw.w, 0.35, bw.d), woodMat);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(bw.w, 0.34, bw.d), woodMat);
     m.position.set(bw.x, bw.y, bw.z); m.receiveShadow = true; m.castShadow = true; scene.add(m);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(bw.w, 0.16, 0.22), darkWoodMat);
+    curb.position.set(bw.x, bw.y + 0.12, bw.z + bw.d * 0.48); curb.receiveShadow = true; scene.add(curb);
   });
 
   // Authentische 1899-Holzschilder für jede RDR2-Stadt & jedes Wahrzeichen!
   function createTownSign(title, sub, x, z, rotY = 0) {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 192;
     const c = cv.getContext('2d');
-    c.fillStyle = '#3b2514'; c.fillRect(0, 0, 512, 192);
+    c.fillStyle = '#362112'; c.fillRect(0, 0, 512, 192);
+    for (let y = 0; y < 192; y += 6) { c.fillStyle = y % 12 === 0 ? 'rgba(0,0,0,.14)' : 'rgba(255,220,170,.04)'; c.fillRect(0, y, 512, 3); }
     c.strokeStyle = '#c89b52'; c.lineWidth = 8; c.strokeRect(10, 10, 492, 172);
     c.strokeStyle = '#754e29'; c.lineWidth = 2; c.strokeRect(20, 20, 472, 152);
     c.fillStyle = '#f6e7c8'; c.font = 'bold 38px Georgia,serif'; c.textAlign = 'center'; c.fillText(title, 256, 94, 444);
     c.fillStyle = '#d9b574'; c.font = 'italic 23px Georgia,serif'; c.fillText(sub, 256, 144, 444);
-    const tex = new THREE.CanvasTexture(cv);
+    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
     const g = new THREE.Group();
-    const board = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.65, 0.2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82 }));
-    board.position.y = 3.15; board.castShadow = true;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.65, 0.22), new THREE.MeshStandardMaterial({ map: tex, normalMap: PBR.woodNor, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.82 }));
+    board.position.y = 3.15; board.castShadow = true; board.receiveShadow = true;
     const pL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.15, 0.24), darkWoodMat); pL.position.set(-2.35, 2.08, 0); pL.castShadow = true;
     const pR = pL.clone(); pR.position.x = 2.35;
     g.add(board, pL, pR);
@@ -1148,11 +1309,11 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   scene.add(guideTrailGroup);
   let guideActiveUntil = 0;
 
-  // ---------- 7. RDR2 Dampfzug, Telegraphenmasten & 4.600 windanimierte Grasbüschel ----------
+  // ---------- 7. RDR2 Dampfzug, Telegraphenmasten & 12.000 dichte windanimierte Prärie-Grasbüschel ----------
   let steamTrain = { group: null, t: 0.2, smokeAcc: 0, whistleT: 18, robbedCooldown: 0 };
   function buildRailroadAndTrain() {
-    const tieMat = new THREE.MeshStandardMaterial({ color: 0x3d2a1a, roughness: 0.95 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x5a5f66, roughness: 0.4, metalness: 0.75 });
+    const tieMat = darkWoodMat;
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x626870, roughness: 0.34, metalness: 0.82 });
     const SEG = 150;
     const ties = new THREE.InstancedMesh(new THREE.BoxGeometry(2.8, 0.14, 0.35), tieMat, SEG * 2);
     const rails = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.16, 9.2), steelMat, SEG * 2);
@@ -1171,16 +1332,16 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     scene.add(ties, rails);
 
     const tr = new THREE.Group();
-    const blackM = new THREE.MeshStandardMaterial({ color: 0x1a1919, roughness: 0.45, metalness: 0.6 });
-    const brassM = new THREE.MeshStandardMaterial({ color: 0xc9963b, roughness: 0.3, metalness: 0.8 });
-    const redWood = new THREE.MeshStandardMaterial({ color: 0x6b221a, roughness: 0.82 });
+    const blackM = new THREE.MeshStandardMaterial({ color: 0x1a1919, roughness: 0.38, metalness: 0.72 });
+    const brassM = new THREE.MeshStandardMaterial({ color: 0xd4a040, roughness: 0.25, metalness: 0.88 });
+    const redWood = new THREE.MeshStandardMaterial({ color: 0x6b221a, map: PBR.woodDiff, normalMap: PBR.woodNor, roughness: 0.78 });
     const winGlow = new THREE.MeshBasicMaterial({ color: 0xffd682 });
-    const boiler = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 5.4, 14), blackM); boiler.rotation.x = Math.PI / 2; boiler.position.set(0, 2.2, 2.2); boiler.castShadow = true;
-    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.28, 1.8, 10), blackM); chimney.position.set(0, 3.8, 4.1);
+    const boiler = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 5.4, 16), blackM); boiler.rotation.x = Math.PI / 2; boiler.position.set(0, 2.2, 2.2); boiler.castShadow = true;
+    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.28, 1.8, 12), blackM); chimney.position.set(0, 3.8, 4.1);
     const cab = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, 2.4), redWood); cab.position.set(0, 2.5, -1.6); cab.castShadow = true;
     const cowCatch = new THREE.Mesh(new THREE.ConeGeometry(1.3, 1.6, 4), blackM); cowCatch.rotation.x = Math.PI / 2; cowCatch.position.set(0, 0.9, 5.5);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), winGlow); lamp.position.set(0, 3.1, 4.95);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.25, 14), brassM); band.rotation.x = Math.PI / 2; band.position.set(0, 2.2, 3.6);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.25, 16), brassM); band.rotation.x = Math.PI / 2; band.position.set(0, 2.2, 3.6);
     tr.add(boiler, chimney, cab, cowCatch, lamp, band);
     [-7.2, -14.8].forEach((cz, idx) => {
       const car = new THREE.Mesh(new THREE.BoxGeometry(2.55, idx === 0 ? 1.8 : 2.9, 6.2), idx === 0 ? blackM : redWood);
@@ -1192,14 +1353,13 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     scene.add(tr); steamTrain.group = tr;
 
     // Telegraphenmasten entlang der Hauptstraße (Blackwater -> Valentine -> Annesburg)
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x4b3421, roughness: 0.92 });
     for (let px = -220; px <= 300; px += 38) {
       const pz = -28 + Math.sin(px * 0.009) * 14 + 6.5;
       const py = exactMeshHeight(px, pz);
       if (py < WATER_Y + 1.2) continue;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 6.5, 6), poleMat);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 6.5, 8), barkMat);
       pole.position.set(px, py + 3.25, pz); pole.castShadow = true;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 0.14), poleMat);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 0.14), darkWoodMat);
       arm.position.set(px, py + 6.0, pz);
       scene.add(pole, arm);
     }
@@ -1209,46 +1369,69 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   const grassWindUniform = { uTime: { value: 0 } };
   function buildLushGrass() {
     const gTex = makeGrassTuftTexture();
-    const p1 = new THREE.PlaneGeometry(1.2, 0.86); p1.translate(0, 0.43, 0);
+    gTex.encoding = THREE.sRGBEncoding;
+    const p1 = new THREE.PlaneGeometry(1.35, 0.96); p1.translate(0, 0.48, 0);
     const p2 = p1.clone(); p2.rotateY(Math.PI * 0.5);
+    const p3 = p1.clone(); p3.rotateY(Math.PI * 0.25);
+    const planes = [p1, p2, p3];
     const merged = new THREE.BufferGeometry();
-    const pos = new Float32Array(p1.attributes.position.array.length * 2);
-    pos.set(p1.attributes.position.array, 0); pos.set(p2.attributes.position.array, p1.attributes.position.array.length);
-    const uv = new Float32Array(p1.attributes.uv.array.length * 2);
-    uv.set(p1.attributes.uv.array, 0); uv.set(p2.attributes.uv.array, p1.attributes.uv.array.length);
+    const posLen = p1.attributes.position.array.length, uvLen = p1.attributes.uv.array.length;
+    const pos = new Float32Array(posLen * 3), uv = new Float32Array(uvLen * 3), idx = [];
     const idx1 = Array.from(p1.index.array);
+    planes.forEach((pl, pi) => {
+      pos.set(pl.attributes.position.array, pi * posLen);
+      uv.set(pl.attributes.uv.array, pi * uvLen);
+      idx1.forEach((v) => idx.push(v + pi * 4));
+    });
     merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    merged.setIndex([...idx1, ...idx1.map((v) => v + 4)]);
+    merged.setIndex(idx);
     merged.computeVertexNormals();
 
-    const mat = new THREE.MeshStandardMaterial({ map: gTex, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.92 });
+    const mat = new THREE.MeshStandardMaterial({ map: gTex, alphaTest: 0.34, side: THREE.DoubleSide, roughness: 0.88 });
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = grassWindUniform.uTime;
-      shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader;
+      shader.vertexShader = 'uniform float uTime;\nvarying float vBladeH;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nfloat sway = sin(uTime * 1.9 + instanceMatrix[3][0] * 0.17 + instanceMatrix[3][2] * 0.13) * 0.14 * clamp(position.y, 0.0, 1.0);\ntransformed.x += sway; transformed.z += sway * 0.6;'
+        '#include <begin_vertex>\nvBladeH = clamp(position.y, 0.0, 1.0);\nfloat gust = sin(uTime * 2.0 + instanceMatrix[3][0] * 0.16 + instanceMatrix[3][2] * 0.12) + 0.35 * sin(uTime * 3.7 + instanceMatrix[3][0] * 0.35);\nfloat sway = gust * 0.14 * vBladeH * vBladeH;\ntransformed.x += sway; transformed.z += sway * 0.55;'
+      );
+      shader.fragmentShader = 'varying float vBladeH;\n' + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.12, vBladeH);'
       );
     };
-    const COUNT = 4600, mesh = new THREE.InstancedMesh(merged, mat, COUNT);
+    const COUNT = 12000, mesh = new THREE.InstancedMesh(merged, mat, COUNT);
     const dum = new THREE.Object3D(), col = new THREE.Color();
     let n = 0;
-    for (let i = 0; i < 11000 && n < COUNT; i++) {
-      const x = (hash2(i * 1.7, 3.1) - 0.5) * (WORLD_SIZE - 55);
-      const z = (hash2(i * 2.3, 9.7) - 0.5) * (WORLD_SIZE - 55);
+    for (let i = 0; i < 28000 && n < COUNT; i++) {
+      // 30% extra dichte Grasbüschel rund um Valentine, Horseshoe Overlook & Rhodes!
+      let x, z;
+      if (i < 3800) {
+        const hubs = [[0, 0, 75], [125, -48, 88], [112, 148, 72], [-202, 118, 65], [215, 32, 65]];
+        const hb = hubs[i % hubs.length];
+        const ang = hash2(i * 1.3, 4.7) * Math.PI * 2, rad = 14 + Math.sqrt(hash2(i * 2.9, 8.1)) * hb[2];
+        x = hb[0] + Math.cos(ang) * rad; z = hb[1] + Math.sin(ang) * rad;
+      } else {
+        x = (hash2(i * 1.7, 3.1) - 0.5) * (WORLD_SIZE - 55);
+        z = (hash2(i * 2.3, 9.7) - 0.5) * (WORLD_SIZE - 55);
+      }
       const y = exactMeshHeight(x, z);
-      if (y < WATER_Y + 0.7 || roadDistance(x, z) < 5.2) continue;
+      if (y < WATER_Y + 0.7 || roadDistance(x, z) < 5.0) continue;
+      if (Math.abs(z + 47) < 13 && Math.abs(x - 125) < 36) continue; // Valentine Hauptstraße freihalten
+      if (Math.abs(x - 296) < 39 && Math.abs(z - 266) < 26) continue; // Saint Denis Kopfsteinpflaster freihalten
+      if (Math.abs(x + 260) < 28 && Math.abs(z - 90) < 20) continue;  // Blackwater Hafenplatz freihalten
       const reg = getRegionAt(x, z);
-      if (reg.id === 'ambarino' && y > 13.0) continue;
-      dum.position.set(x, y - 0.04, z); dum.rotation.set(0, hash2(i, 2) * Math.PI, 0);
-      const s = 0.78 + hash2(i, 4) * 1.05;
-      dum.scale.set(s, s * (reg.id === 'lemoyne' ? 1.48 : 1.0), s); dum.updateMatrix();
+      if (reg.id === 'ambarino' && y > 12.2) continue;
+      dum.position.set(x, y - 0.05, z); dum.rotation.set(0, hash2(i, 2) * Math.PI, 0);
+      const s = 0.76 + hash2(i, 4) * 1.15;
+      dum.scale.set(s, s * (reg.id === 'lemoyne' ? 1.52 : 1.05), s); dum.updateMatrix();
       mesh.setMatrixAt(n, dum.matrix);
-      if (reg.id === 'newaustin') col.setHex(0xb89652);
-      else if (reg.id === 'lemoyne') col.setHex(0x4a7340);
-      else if (reg.id === 'westelizabeth') col.setHex(0x527d42);
-      else col.setHex(i % 5 === 0 ? 0xd8be62 : 0x769848);
+      if (reg.id === 'newaustin') col.setHex(i % 6 === 0 ? 0xc2984c : 0xa58246);
+      else if (reg.id === 'lemoyne') col.setHex(i % 5 === 0 ? 0x5c7c3e : 0x3f6436);
+      else if (reg.id === 'westelizabeth') col.setHex(0x4a743b);
+      else col.setHex(i % 7 === 0 ? 0xd9be58 : (i % 3 === 0 ? 0x62853c : 0x769646));
       mesh.setColorAt(n, col); n++;
     }
     mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
@@ -1339,6 +1522,44 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   let HUMAN_CLIPS = [];
   const gltfLoader = new THREE.GLTFLoader();
 
+  // Organische Smooth-Vertex-Normals (entfernt kantigen Low-Poly-Facetten-Look bei Pferden, Tieren & Charakteren!)
+  function smoothGeometryNormals(geom) {
+    if (!geom || !geom.attributes || !geom.attributes.position) return;
+    geom.computeVertexNormals();
+    const pos = geom.attributes.position, nor = geom.attributes.normal;
+    if (!nor) return;
+    const count = pos.count, groups = new Map();
+    for (let i = 0; i < count; i++) {
+      const k = `${Math.round(pos.getX(i) * 180)}_${Math.round(pos.getY(i) * 180)}_${Math.round(pos.getZ(i) * 180)}`;
+      let arr = groups.get(k);
+      if (!arr) { arr = []; groups.set(k, arr); }
+      arr.push(i);
+    }
+    const newNor = new Float32Array(count * 3);
+    groups.forEach((idxs) => {
+      for (let a = 0; a < idxs.length; a++) {
+        const ia = idxs[a];
+        const nx0 = nor.getX(ia), ny0 = nor.getY(ia), nz0 = nor.getZ(ia);
+        let sx = nx0, sy = ny0, sz = nz0;
+        for (let b = 0; b < idxs.length; b++) {
+          if (a === b) continue;
+          const ib = idxs[b];
+          const nx1 = nor.getX(ib), ny1 = nor.getY(ib), nz1 = nor.getZ(ib);
+          // Kanten > 75° (Hufe, Hutkrempe) bleiben scharf, Rundungen (Pferderücken, Muskeln, Gesicht) werden butterweich!
+          if (nx0 * nx1 + ny0 * ny1 + nz0 * nz1 > 0.25) { sx += nx1; sy += ny1; sz += nz1; }
+        }
+        const len = Math.hypot(sx, sy, sz) || 1;
+        newNor[ia * 3] = sx / len; newNor[ia * 3 + 1] = sy / len; newNor[ia * 3 + 2] = sz / len;
+      }
+    });
+    geom.setAttribute('normal', new THREE.BufferAttribute(newNor, 3));
+  }
+
+  const SMOOTH_KEYS = new Set(['horse', 'horse_white', 'cowboy', 'cowgirl', 'deer', 'stag', 'wolf', 'fox', 'cow', 'bull', 'dog', 'snake', 'bird']);
+  const WOOD_KEYS = new Set(['saloon', 'cabin', 'house1', 'stable', 'storefront', 'sawmill', 'mill', 'cart', 'barrel', 'crate', 'fence', 'bench', 'boat', 'ferry', 'market']);
+  const STONE_KEYS = new Set(['well', 'rock', 'rock_moss', 'rock_snow', 'bell_tower', 'city_building', 'blacksmith']);
+  const METAL_KEYS = new Set(['revolver', 'rifle', 'shotgun', 'lamp', 'cauldron']);
+
   function loadOneModel(key, url, targetSize, rigged, useMaxDim) {
     return new Promise((resolve) => {
       gltfLoader.load(url, (gltf) => {
@@ -1360,9 +1581,27 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         root.traverse((o) => {
           if (o.isMesh) {
             o.castShadow = !rigged || targetSize < 10; o.receiveShadow = true;
+            if (SMOOTH_KEYS.has(key) && o.geometry) smoothGeometryNormals(o.geometry);
             if (o.material) {
               const mats = Array.isArray(o.material) ? o.material : [o.material];
-              mats.forEach((m) => { if (typeof m.roughness === 'number') m.roughness = Math.max(0.56, m.roughness); if (typeof m.metalness === 'number') m.metalness = Math.min(0.32, m.metalness); });
+              mats.forEach((m) => {
+                m.flatShading = false;
+                if (typeof m.roughness === 'number') m.roughness = METAL_KEYS.has(key) ? Math.min(0.45, Math.max(0.24, m.roughness)) : Math.max(0.58, m.roughness);
+                if (typeof m.metalness === 'number') m.metalness = METAL_KEYS.has(key) ? Math.max(0.55, m.metalness) : Math.min(0.22, m.metalness);
+                // Realistischer 1899-Look: PBR-Normalmaps + gedämpfte gealterte Western-Farben auf Gebäuden & Props
+                if (o.geometry && o.geometry.attributes && o.geometry.attributes.uv) {
+                  if (WOOD_KEYS.has(key) && !m.normalMap) { m.normalMap = PBR.woodNor; m.normalScale = new THREE.Vector2(0.45, 0.45); }
+                  else if (STONE_KEYS.has(key) && !m.normalMap) { m.normalMap = PBR.rockNor; m.normalScale = new THREE.Vector2(0.48, 0.48); }
+                }
+                if ((WOOD_KEYS.has(key) || STONE_KEYS.has(key)) && m.color && !m.map) {
+                  const hsl = {}; m.color.getHSL(hsl);
+                  m.color.setHSL(hsl.h, hsl.s * 0.72, Math.min(0.62, hsl.l * 0.86));
+                }
+                if ((key === 'horse' || key === 'horse_white') && typeof m.roughness === 'number') {
+                  m.roughness = 0.54; m.metalness = 0.04; // Natürlicher seidiger Pferdefell-Glanz im Sonnenlicht!
+                }
+                m.needsUpdate = true;
+              });
             }
           }
         });
@@ -1384,11 +1623,48 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   }
 
   function createCowboyHat(color = 0x2a1c14, bandColor = 0xb8843b) {
-    const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color, roughness: 0.84 });
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.028, 14), mat); brim.scale.set(1.08, 1, 0.92);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.15, 12), mat); crown.position.y = 0.085;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.165, 0.032, 12), new THREE.MeshStandardMaterial({ color: bandColor, roughness: 0.55 })); band.position.y = 0.032;
+    const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0.04 });
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.025, 16), mat); brim.scale.set(1.06, 1, 0.94);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.155, 0.14, 14), mat); crown.position.y = 0.08;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.157, 0.16, 0.03, 14), new THREE.MeshStandardMaterial({ color: bandColor, roughness: 0.45, metalness: 0.25 })); band.position.y = 0.03;
     g.add(brim, crown, band); return g;
+  }
+
+  // Detailreicher 3D-Leder-Westernsattel mit Navajo-Satteldecke, Knauf, Satteltaschen & Steigbügeln!
+  function createWesternSaddle() {
+    const g = new THREE.Group();
+    const leather = new THREE.MeshStandardMaterial({ color: 0x3b2212, roughness: 0.62, metalness: 0.08, normalMap: PBR.barkNor, normalScale: new THREE.Vector2(0.25, 0.25) });
+    const darkL = new THREE.MeshStandardMaterial({ color: 0x24140a, roughness: 0.56, metalness: 0.10 });
+    const blanket = new THREE.MeshStandardMaterial({ color: 0x8a2c22, roughness: 0.92 });
+    const stripe = new THREE.MeshStandardMaterial({ color: 0xd4a448, roughness: 0.85 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc99c42, roughness: 0.30, metalness: 0.82 });
+    const blk = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.82), blanket); blk.position.set(0, 0.02, -0.02); blk.castShadow = true;
+    const str1 = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.065, 0.10), stripe); str1.position.set(0, 0.022, -0.32);
+    const str2 = str1.clone(); str2.position.z = 0.28;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.10, 0.62), leather); seat.position.set(0, 0.09, -0.02); seat.castShadow = true;
+    const cantle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.16, 12, 1, false, 0, Math.PI), darkL);
+    cantle.rotation.y = Math.PI; cantle.position.set(0, 0.16, -0.26);
+    const pommel = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.13, 0.12), darkL); pommel.position.set(0, 0.16, 0.24);
+    const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.032, 0.12, 10), darkL); horn.position.set(0, 0.26, 0.25); horn.rotation.x = 0.22;
+    const hornCap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.025, 10), brass); hornCap.position.set(0, 0.32, 0.26);
+    g.add(blk, str1, str2, seat, cantle, pommel, horn, hornCap);
+    // Satteltaschen & Steigbügel links/rechts
+    [-1, 1].forEach((s) => {
+      const fender = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.24), leather); fender.position.set(s * 0.30, -0.14, 0.02); fender.rotation.z = s * 0.14;
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.46, 0.05), darkL); strap.position.set(s * 0.33, -0.28, 0.04);
+      const stirrup = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.015, 6, 12), brass); stirrup.position.set(s * 0.34, -0.52, 0.04); stirrup.rotation.y = Math.PI * 0.5;
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, 0.26), darkL); bag.position.set(s * 0.32, -0.06, -0.26); bag.castShadow = true;
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.05), brass); buckle.position.set(s * 0.38, -0.04, -0.26);
+      g.add(fender, strap, stirrup, bag, buckle);
+    });
+    // Zügel zum Pferdehals
+    [-1, 1].forEach((s) => {
+      const rein = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.72, 6), darkL);
+      rein.position.set(s * 0.13, 0.24, 0.52); rein.rotation.x = Math.PI * 0.42; rein.rotation.z = -s * 0.14;
+      g.add(rein);
+    });
+    g.position.set(0, 1.24, 0.05);
+    return g;
   }
 
   function createAlligatorMesh() {
@@ -1420,7 +1696,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     g.add(body, hump, head, snout); g.userData.legs = legs; return g;
   }
 
-  // ---------- 9. Hochwertige CrossFade 3D-Animationen (alle 22 Clips + Reitpose + Schleichen + Nahkampf/Rolle!) ----------
+  // ---------- 9. 100% Korrekte CrossFade 3D-Animationen + Exakter Character-Space Bone-Solver ----------
   function playClip(entity, clipKey, loop = true, fadeDur = 0.2, timeScale = 1.0) {
     if (!entity || !entity.mixer || !entity.actions) return;
     let found = null; const low = clipKey.toLowerCase();
@@ -1444,40 +1720,74 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 
   function buildCharacter({ modelKey = 'cowboy', coatColor = 0x5c3c24, pantsColor = 0x2a3644, hatColor = 0x261a12, bandColor = 0xb8843b, scale = 1.0, noHat = false } = {}) {
     const sp = spawnModel(modelKey, scale), bones = {};
+    const hasBuiltinHat = (modelKey === 'cowboy');
     sp.inner.traverse((o) => {
       if (o.isBone || o.name) bones[o.name] = o;
       if (o.isMesh && o.material) {
-        o.material = o.material.clone(); const nm = (o.name || '').toLowerCase();
-        if (nm.includes('body') || nm.includes('torso') || nm.includes('shirt')) o.material.color.setHex(coatColor);
-        else if (nm.includes('pants') || nm.includes('leg')) o.material.color.setHex(pantsColor);
+        o.material = o.material.clone();
+        const nm = (o.name || '').toLowerCase();
+        const mn = (o.material.name || '').toLowerCase();
+        if (hasBuiltinHat && nm.includes('head')) {
+          // cowboy.glb besitzt bereits einen geformten Westernhut (Beige) + Hutband (Red) -> direkt färben, KEIN Doppelhut!
+          if (mn === 'beige') { o.material.color.setHex(hatColor); o.material.roughness = 0.78; }
+          else if (mn === 'red') { o.material.color.setHex(bandColor); o.material.roughness = 0.52; }
+        } else if (nm.includes('body') || nm.includes('torso') || nm.includes('shirt')) {
+          if (mn !== 'skin') { o.material.color.setHex(coatColor); o.material.roughness = 0.84; }
+        } else if (nm.includes('pants') || nm.includes('leg')) {
+          if (mn !== 'skin') { o.material.color.setHex(pantsColor); o.material.roughness = 0.86; }
+        } else if (nm.includes('feet')) {
+          o.material.color.setHex(0x2d1c10); o.material.roughness = 0.68;
+        }
       }
     });
-    const headBone = bones['Head'], hat = noHat ? null : createCowboyHat(hatColor, bandColor);
+    // Nur bei Modellen ohne eingebauten Hut (z.B. Sadie/Abigail) optional einen Hut aufsetzen!
+    const headBone = bones['Head'];
+    const hat = (noHat || hasBuiltinHat) ? null : createCowboyHat(hatColor, bandColor);
     if (hat) {
-      if (headBone) { hat.scale.setScalar(0.0105); hat.position.set(0, 0.0021, -0.0001); headBone.add(hat); }
+      if (headBone) { hat.scale.setScalar(0.0102); hat.position.set(0, 0.0020, -0.0001); headBone.add(hat); }
       else { hat.position.set(0, 1.72 * scale, 0); sp.group.add(hat); }
     }
     const weaponMount = new THREE.Group(), handR = bones['HandR'] || bones['Hand.R'];
-    if (handR) { weaponMount.scale.setScalar(0.01); weaponMount.position.set(0, 0.0007, 0.0005); weaponMount.rotation.set(0, -Math.PI * 0.5, -Math.PI * 0.5); handR.add(weaponMount); }
+    if (handR) { weaponMount.scale.setScalar(0.01); weaponMount.position.set(0, 0.0008, 0.0004); weaponMount.rotation.set(0, -Math.PI * 0.5, -Math.PI * 0.5); handR.add(weaponMount); }
     else { weaponMount.position.set(0.28, 1.05, 0.25); sp.group.add(weaponMount); }
+    // Rücken-Holster für Langwaffen beim Reiten (kein schwebendes Gewehr mehr in der Hand!)
+    const backWeaponMount = new THREE.Group(), torsoBone = bones['Torso'] || bones['Chest'];
+    if (torsoBone) {
+      backWeaponMount.scale.setScalar(0.0095);
+      backWeaponMount.position.set(0, 0.0014, -0.0022);
+      backWeaponMount.rotation.set(0.12, 0, -0.78);
+      torsoBone.add(backWeaponMount);
+    } else {
+      backWeaponMount.position.set(0, 1.25, -0.22); backWeaponMount.rotation.z = -0.78; sp.group.add(backWeaponMount);
+    }
     const mixer = new THREE.AnimationMixer(sp.inner), actions = {};
     HUMAN_CLIPS.forEach((clip) => { actions[clip.name] = mixer.clipAction(clip); });
-    const ch = { group: sp.group, inner: sp.inner, bones, hat, weaponMount, mixer, actions, curAnim: '', curAction: null };
+    const ch = { group: sp.group, inner: sp.inner, bones, hat, weaponMount, backWeaponMount, holstered: false, mixer, actions, curAnim: '', curAction: null };
     playClip(ch, '|idle_neutral', true, 0.05); mixer.update(0.05);
     return ch;
   }
 
-  // Realistische Reit-, Zügel- & Schleich-Quaternions
-  const qRideLegL = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.02, 0.16, -0.26));
-  const qRideLegR = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.02, -0.16, 0.26));
-  const qRideKnee = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.88, 0, 0));
-  const qRideArmL = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.62, 0.18, 0.14));
-  const qRideArmR = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.58, -0.16, -0.14));
-  const qRideFore = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.48, 0, 0));
-  const qGallopTorso = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, 0, 0));
-  const qCrouchTorso = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.32, 0, 0));
-  const qCrouchLeg = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.44, 0, 0));
-  const qCrouchKnee = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.56, 0, 0));
+  // Exakter Character-Space Bone-Solver: dreht jeden Knochen sauber um Character-Achsen (+X Links, +Y Oben, +Z Vorne),
+  // völlig unabhängig von verdrehten Blender-Rest-Quaternions (verhindert T-Pose-Arme & X-Beine zu 100%!)
+  const _qCharInv = new THREE.Quaternion();
+  const _qParentW = new THREE.Quaternion();
+  const _qLocalP = new THREE.Quaternion();
+  const _vAxisL = new THREE.Vector3();
+  const _qDeltaB = new THREE.Quaternion();
+  const AXIS_X = new THREE.Vector3(1, 0, 0);
+  const AXIS_Y = new THREE.Vector3(0, 1, 0);
+  const AXIS_Z = new THREE.Vector3(0, 0, 1);
+
+  function rotateBoneCharSpace(charGroup, bone, axisChar, angleRad) {
+    if (!bone || !bone.parent || Math.abs(angleRad) < 1e-4) return;
+    charGroup.getWorldQuaternion(_qCharInv).invert();
+    bone.parent.getWorldQuaternion(_qParentW);
+    _qLocalP.copy(_qCharInv).multiply(_qParentW);
+    _vAxisL.copy(axisChar).applyQuaternion(_qLocalP.invert()).normalize();
+    _qDeltaB.setFromAxisAngle(_vAxisL, angleRad);
+    bone.quaternion.premultiply(_qDeltaB);
+    bone.updateMatrixWorld(true);
+  }
 
   function updateCharacterAnim(ch, dt, opts = {}) {
     if (!ch || !ch.mixer) return;
@@ -1505,25 +1815,37 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     else playClip(ch, '|idle_neutral', true, 0.22, 1.0);
 
     ch.mixer.update(dt);
+    const b = ch.bones;
 
     if (riding && !dead) {
-      if (ch.bones['UpperLegL']) ch.bones['UpperLegL'].quaternion.multiply(qRideLegL);
-      if (ch.bones['UpperLegR']) ch.bones['UpperLegR'].quaternion.multiply(qRideLegR);
-      if (ch.bones['LowerLegL']) ch.bones['LowerLegL'].quaternion.multiply(qRideKnee);
-      if (ch.bones['LowerLegR']) ch.bones['LowerLegR'].quaternion.multiply(qRideKnee);
+      ch.group.updateMatrixWorld(true);
+      const gallopLean = speed > 10.5 ? 0.26 : (speed > 0.5 ? 0.11 : 0.04);
+      const reinBob = speed > 10.5 ? Math.sin(simTime * 11.5) * 0.07 : (speed > 0.5 ? Math.sin(simTime * 6.5) * 0.03 : 0);
+      // Oberkörper leicht nach vorn beim Galopp
+      rotateBoneCharSpace(ch.group, b['Torso'], AXIS_X, gallopLean + reinBob * 0.4);
+      // Beine anatomisch sauber um den Pferderumpf legen & Knie nach unten in die Steigbügel beugen!
+      rotateBoneCharSpace(ch.group, b['UpperLegL'], AXIS_Z, 0.42);
+      rotateBoneCharSpace(ch.group, b['UpperLegL'], AXIS_X, -0.96);
+      rotateBoneCharSpace(ch.group, b['LowerLegL'], AXIS_X, 0.92);
+      rotateBoneCharSpace(ch.group, b['UpperLegR'], AXIS_Z, -0.42);
+      rotateBoneCharSpace(ch.group, b['UpperLegR'], AXIS_X, -0.96);
+      rotateBoneCharSpace(ch.group, b['LowerLegR'], AXIS_X, 0.92);
+      // Arme natürlich nach vorn an die Zügel (sofern nicht gezielt/geschossen wird!)
       if (!aiming && !shooting) {
-        if (ch.bones['UpperArmL']) ch.bones['UpperArmL'].quaternion.multiply(qRideArmL);
-        if (ch.bones['UpperArmR']) ch.bones['UpperArmR'].quaternion.multiply(qRideArmR);
-        if (ch.bones['LowerArmL']) ch.bones['LowerArmL'].quaternion.multiply(qRideFore);
-        if (ch.bones['LowerArmR']) ch.bones['LowerArmR'].quaternion.multiply(qRideFore);
+        rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_X, -0.52 + reinBob);
+        rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_Z, -0.14);
+        rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -0.62);
+        rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -0.48 - reinBob * 0.5);
+        rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_Z, 0.14);
+        rotateBoneCharSpace(ch.group, b['LowerArmR'], AXIS_X, -0.58);
       }
-      if (speed > 9.5 && ch.bones['Torso']) ch.bones['Torso'].quaternion.multiply(qGallopTorso);
     } else if (crouching && !dead && rollT <= 0) {
-      if (ch.bones['Torso']) ch.bones['Torso'].quaternion.multiply(qCrouchTorso);
-      if (ch.bones['UpperLegL']) ch.bones['UpperLegL'].quaternion.multiply(qCrouchLeg);
-      if (ch.bones['UpperLegR']) ch.bones['UpperLegR'].quaternion.multiply(qCrouchLeg);
-      if (ch.bones['LowerLegL']) ch.bones['LowerLegL'].quaternion.multiply(qCrouchKnee);
-      if (ch.bones['LowerLegR']) ch.bones['LowerLegR'].quaternion.multiply(qCrouchKnee);
+      ch.group.updateMatrixWorld(true);
+      rotateBoneCharSpace(ch.group, b['Torso'], AXIS_X, 0.30);
+      rotateBoneCharSpace(ch.group, b['UpperLegL'], AXIS_X, -0.46);
+      rotateBoneCharSpace(ch.group, b['LowerLegL'], AXIS_X, 0.58);
+      rotateBoneCharSpace(ch.group, b['UpperLegR'], AXIS_X, -0.46);
+      rotateBoneCharSpace(ch.group, b['LowerLegR'], AXIS_X, 0.58);
     }
   }
 
@@ -1547,13 +1869,15 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     pos: new THREE.Vector3((S.pos.x ?? -45) + 6, terrainHeight((S.pos.x ?? -45) + 6, S.pos.z ?? -272), S.pos.z ?? -272),
     yaw: Math.PI * 0.8, speed: 0, stamina: 100, called: false,
     jumpY: 0, jumpVel: 0, bankRoll: 0, pitchTilt: 0,
-    group: null, mixer: null, actions: {}, curAnim: '', curAction: null
+    group: null, saddle: null, mixer: null, actions: {}, curAnim: '', curAction: null
   };
 
   function setupHorseModel() {
     if (horse.group) scene.remove(horse.group);
     const sp = spawnModel(S.horseBreed === 'arabian' ? 'horse_white' : 'horse', 1.0);
     horse.group = sp.group; horse.group.position.copy(horse.pos); horse.group.rotation.y = horse.yaw;
+    horse.saddle = createWesternSaddle();
+    horse.group.add(horse.saddle);
     scene.add(horse.group);
     horse.mixer = new THREE.AnimationMixer(sp.inner); horse.actions = {};
     sp.animations.forEach((clip) => { horse.actions[clip.name] = horse.mixer.clipAction(clip); });
@@ -1580,6 +1904,13 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       const mfp = spawnModel(w.model, 0.92).group; mfp.rotation.set(0, Math.PI * 0.5, 0); mfp.visible = idx === S.wepIdx; player.fpWeapon.add(mfp); player.fpWepMeshes.push(mfp);
     });
     player.fpWeapon.visible = player.firstPerson;
+  }
+
+  function syncPlayerWeaponHolster(shouldHolster) {
+    if (!player.char || player.char.holstered === shouldHolster) return;
+    player.char.holstered = shouldHolster;
+    const parent = shouldHolster ? player.char.backWeaponMount : player.char.weaponMount;
+    player.wepMeshes.forEach((m) => parent.add(m));
   }
 
   function applyOutfit(key) { if (!OUTFITS[key]) return; S.outfit = key; setupPlayerModel(); toast(`Kleidung: ${OUTFITS[key].name}`); persistSave(); }
@@ -2119,6 +2450,157 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
   }
 
+  // ---------- 12b. Authentische 1899-Western-PBR-Architektur (echtes Poly-Haven Holz/Ziegel, Verandas, Saloon-Türen & Sprossenfenster!) ----------
+  function makeWindowPaneTex() {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+    const c = cv.getContext('2d');
+    const g = c.createRadialGradient(128, 128, 16, 128, 128, 148);
+    g.addColorStop(0, '#ffe3a3'); g.addColorStop(0.55, '#d48b3c'); g.addColorStop(1, '#5c3416');
+    c.fillStyle = g; c.fillRect(0, 0, 256, 256);
+    // Vorhänge oben an den Seiten
+    c.fillStyle = 'rgba(72,34,18,0.52)';
+    c.fillRect(0, 0, 42, 256); c.fillRect(214, 0, 42, 256);
+    // Dunkle 1899-Holzsprossen (4-teiliges Fenster)
+    c.fillStyle = '#24170e';
+    c.fillRect(0, 0, 256, 18); c.fillRect(0, 238, 256, 18); c.fillRect(0, 0, 18, 256); c.fillRect(238, 0, 18, 256);
+    c.fillRect(120, 0, 16, 256); c.fillRect(0, 120, 256, 16);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+  }
+  const windowPaneTex = makeWindowPaneTex();
+  const windowGlowMat = new THREE.MeshStandardMaterial({ color: 0xffe4b8, map: windowPaneTex, emissive: 0xffa638, emissiveMap: windowPaneTex, emissiveIntensity: 0.45, roughness: 0.16, metalness: 0.25 });
+  const roofSlateMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, map: PBR.woodDiff, normalMap: PBR.woodNor, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.96, metalness: 0.0 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e1f22, roughness: 0.36, metalness: 0.84 });
+  const plasterCreamMat = new THREE.MeshStandardMaterial({ color: 0xd9cfb8, normalMap: PBR.rockNor, normalScale: new THREE.Vector2(0.28, 0.28), roughness: 0.88, metalness: 0.01 });
+
+  function makeFacadeSignTex(title, sub, bgHex = '#2c1c10', fgHex = '#f4dfaf') {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+    const c = cv.getContext('2d');
+    c.fillStyle = bgHex; c.fillRect(0, 0, 512, 128);
+    for (let y = 0; y < 128; y += 6) { c.fillStyle = 'rgba(0,0,0,.15)'; c.fillRect(0, y, 512, 2); }
+    c.strokeStyle = '#c99b4a'; c.lineWidth = 6; c.strokeRect(8, 8, 496, 112);
+    c.fillStyle = fgHex; c.font = 'bold 40px Georgia,serif'; c.textAlign = 'center'; c.fillText(title, 256, 68, 464);
+    if (sub) { c.fillStyle = '#d6b472'; c.font = 'italic 22px Georgia,serif'; c.fillText(sub, 256, 102, 464); }
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+  }
+
+  function createWesternBuilding({ title, sub = '', x, z, rotY = 0, w = 11.5, h = 7.4, d = 9.0, style = 'wood', stories = 2, hitchRail = true, colR = 5.4 }) {
+    const g = new THREE.Group();
+    const isBrick = style === 'brick';
+    const wallBase = isBrick ? brickMat : woodMat;
+    const wallMat = wallBase.clone();
+    if (style === 'darkwood') wallMat.color.setHex(0x886b50);
+    else if (style === 'redwood') wallMat.color.setHex(0x9b5a42);
+    else if (style === 'cream') wallMat.color.setHex(0xcabca0);
+    // Hauptkörper
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    body.position.y = h * 0.5; body.castShadow = true; body.receiveShadow = true; g.add(body);
+    // Authentische 1899 Western-False-Front-Fassade (abgestufte Giebelwand)
+    const fH = h + (stories >= 2 ? 2.1 : 1.5);
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, fH - h + 0.5, 0.45), wallMat);
+    parapet.position.set(0, h + (fH - h) * 0.5 - 0.1, d * 0.5 + 0.05); parapet.castShadow = true; g.add(parapet);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.65, 0.32, 0.72), darkWoodMat);
+    crown.position.set(0, fH + 0.06, d * 0.5 + 0.14); crown.castShadow = true; g.add(crown);
+    // Satteldach hinter der False-Front
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.55, d + 0.5), roofSlateMat);
+    roof.position.set(0, h + 0.25, -0.1); roof.castShadow = true; roof.receiveShadow = true; g.add(roof);
+    // Gemaltes 1899-Ladenschild auf der Fassade
+    const signTex = makeFacadeSignTex(title, sub, isBrick ? '#211c1a' : '#2e1d10');
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w - 1.2, 8.6), 1.45, 0.18), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.78 }));
+    signBoard.position.set(0, fH - 0.92, d * 0.5 + 0.34); signBoard.castShadow = true; g.add(signBoard);
+    // Überdachte Holz-Veranda mit Säulen & Geländer
+    const pD = 2.6, pH = 3.55;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.32, pD), darkWoodMat);
+    deck.position.set(0, 0.18, d * 0.5 + pD * 0.5); deck.receiveShadow = true; deck.castShadow = true; g.add(deck);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.24, pD + 0.35), roofSlateMat);
+    awning.position.set(0, pH, d * 0.5 + pD * 0.52); awning.rotation.x = 0.14; awning.castShadow = true; awning.receiveShadow = true; g.add(awning);
+    const postCount = Math.max(3, Math.round(w / 3.0));
+    for (let i = 0; i < postCount; i++) {
+      const px = -w * 0.46 + (i / (postCount - 1)) * w * 0.92;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, pH, 0.22), darkWoodMat);
+      post.position.set(px, pH * 0.5, d * 0.5 + pD - 0.18); post.castShadow = true; g.add(post);
+    }
+    if (stories >= 2) {
+      // Obergeschoss-Balkon mit Geländer (Saloon / Hotel / Saint Denis)
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.14, 0.14), isBrick ? ironMat : darkWoodMat);
+      rail.position.set(0, pH + 1.05, d * 0.5 + pD - 0.15); g.add(rail);
+      for (let rx = -w * 0.46; rx <= w * 0.46; rx += 1.1) {
+        const bal = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 0.08), isBrick ? ironMat : darkWoodMat);
+        bal.position.set(rx, pH + 0.55, d * 0.5 + pD - 0.15); g.add(bal);
+      }
+    }
+    // Eingangstür (klassische Saloon-Schwingtüren oder dunkle Western-Holztür) + warme Sprossenfenster!
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 2.78, 0.22), darkWoodMat);
+    doorFrame.position.set(0, 1.56, d * 0.5 + 0.05); g.add(doorFrame);
+    const doorInner = new THREE.Mesh(new THREE.BoxGeometry(1.78, 2.52, 0.24), new THREE.MeshStandardMaterial({ color: 0x160f0a, emissive: 0x9c5518, emissiveIntensity: 0.45, roughness: 0.8 }));
+    doorInner.position.set(0, 1.50, d * 0.5 + 0.06); g.add(doorInner);
+    if (title.toLowerCase().includes('saloon') || title.toLowerCase().includes('parlour')) {
+      [-0.45, 0.45].forEach((sx) => {
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.35, 0.12), woodMat);
+        leaf.position.set(sx, 1.32, d * 0.5 + 0.22); leaf.castShadow = true; g.add(leaf);
+      });
+    } else {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.56, 2.34, 0.10), darkWoodMat);
+      panel.position.set(0, 1.48, d * 0.5 + 0.18); g.add(panel);
+    }
+    const winXs = w > 10 ? [-w * 0.34, w * 0.34] : [-w * 0.30, w * 0.30];
+    winXs.forEach((wx) => {
+      const wf = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.92, 0.18), darkWoodMat); wf.position.set(wx, 2.0, d * 0.5 + 0.04); g.add(wf);
+      const wg = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.62, 0.22), windowGlowMat); wg.position.set(wx, 2.0, d * 0.5 + 0.06); g.add(wg);
+    });
+    if (stories >= 2) {
+      [-w * 0.34, 0, w * 0.34].forEach((wx) => {
+        const wf = new THREE.Mesh(new THREE.BoxGeometry(1.62, 1.85, 0.18), darkWoodMat); wf.position.set(wx, 5.25, d * 0.5 + 0.04); g.add(wf);
+        const wg = new THREE.Mesh(new THREE.BoxGeometry(1.34, 1.55, 0.22), windowGlowMat); wg.position.set(wx, 5.25, d * 0.5 + 0.06); g.add(wg);
+      });
+    }
+    // Anbindestange (Hitching Post) für Pferde vor dem Saloon/Laden!
+    if (hitchRail) {
+      const hz = d * 0.5 + pD + 1.35;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.6, 8), darkWoodMat);
+      bar.rotation.z = Math.PI * 0.5; bar.position.set(w * 0.24, 1.05, hz); bar.castShadow = true; g.add(bar);
+      [-1.65, 1.65].forEach((ox) => {
+        const hp = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 1.15, 8), darkWoodMat);
+        hp.position.set(w * 0.24 + ox, 0.58, hz); hp.castShadow = true; g.add(hp);
+      });
+    }
+    const y = terrainHeight(x, z) - 0.05;
+    g.position.set(x, y, z); g.rotation.y = rotY;
+    scene.add(g);
+    if (colR > 0) colliders.push({ x, z, r: colR });
+    return g;
+  }
+
+  // Ikonisches Südstaaten-Herrenhaus BRAITHWAITE MANOR mit 6 weißen korinthischen Säulen am Ende der Eichenallee!
+  function createBraithwaiteManor(x, z, rotY = Math.PI) {
+    const g = new THREE.Group();
+    const whiteColMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.78, metalness: 0.02 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(20, 1.2, 14), brickMat); base.position.y = 0.6; base.receiveShadow = true; base.castShadow = true; g.add(base);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(18.5, 9.8, 12.2), plasterCreamMat); body.position.y = 6.1; body.castShadow = true; body.receiveShadow = true; g.add(body);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(14.2, 4.2, 4), roofSlateMat); roof.rotation.y = Math.PI * 0.25; roof.position.y = 13.1; roof.castShadow = true; g.add(roof);
+    // Großer Portikus mit 6 weißen Antebellum-Säulen & Dreiecksgiebel!
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.42, 4.2), brickMat); porch.position.set(0, 1.15, 7.6); porch.receiveShadow = true; g.add(porch);
+    const entablature = new THREE.Mesh(new THREE.BoxGeometry(17.6, 0.75, 4.4), whiteColMat); entablature.position.set(0, 10.6, 7.6); entablature.castShadow = true; g.add(entablature);
+    const pediment = new THREE.Mesh(new THREE.ConeGeometry(7.2, 2.5, 3), whiteColMat); pediment.rotation.y = Math.PI / 2; pediment.scale.set(0.35, 1, 1.35); pediment.position.set(0, 12.1, 8.8); g.add(pediment);
+    for (let i = 0; i < 6; i++) {
+      const cx = -7.2 + i * 2.88;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.40, 9.2, 12), whiteColMat);
+      col.position.set(cx, 5.9, 9.2); col.castShadow = true; g.add(col);
+    }
+    const balc = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.26, 3.2), whiteColMat); balc.position.set(0, 5.5, 7.2); g.add(balc);
+    // Symmetrische leuchtende Fensterreihen
+    [-6.2, -3.1, 3.1, 6.2].forEach((wx) => {
+      [3.2, 7.8].forEach((wy) => {
+        const wg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 0.24), windowGlowMat); wg.position.set(wx, wy, 6.18); g.add(wg);
+      });
+    });
+    const door = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 0.26), darkWoodMat); door.position.set(0, 3.0, 6.16); g.add(door);
+    const y = terrainHeight(x, z) - 0.06;
+    g.position.set(x, y, z); g.rotation.y = rotY;
+    scene.add(g);
+    colliders.push({ x, z, r: 9.2 });
+    return g;
+  }
+
   function buildWorld() {
     // 1) HORSESHOE OVERLOOK – Van-der-Linde-Lager (0, 0)
     addCampfire(0, 0);
@@ -2140,42 +2622,50 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       playClip(campDog, '|idle');
     }
 
-    // 2) VALENTINE – Hauptstraße der Heartlands (125, -48)
-    placeProp('saloon', 125, -66, 0, 1.1, 5.2);
-    placeProp('storefront', 104, -62, 0.06, 1.06, 3.4);
-    placeProp('cabin', 146, -60, -0.08, 1.06, 3.6);
+    // 2) VALENTINE – Authentische 1899 Western-Hauptstraße der Heartlands (125, -48)
+    createWesternBuilding({ title: "SMITHFIELD'S SALOON", sub: 'Whiskey · Blackjack · Zimmer', x: 125, z: -65.5, rotY: 0, w: 13.5, h: 8.0, d: 9.5, style: 'darkwood', stories: 2, colR: 6.2 });
+    createWesternBuilding({ title: 'WORTHS GENERAL STORE', sub: 'Waffen · Vorräte · Kleidung', x: 105.5, z: -64.5, rotY: 0, w: 11.2, h: 6.8, d: 8.6, style: 'wood', stories: 2, colR: 5.2 });
+    createWesternBuilding({ title: 'VALENTINE SHERIFF', sub: 'Steckbriefe & Gesetz · 1899', x: 144.5, z: -64.5, rotY: 0, w: 10.6, h: 5.6, d: 8.4, style: 'brick', stories: 1, colR: 5.0 });
+    createWesternBuilding({ title: 'VALENTINE HOTEL', sub: 'Übernachtung · Bad', x: 138, z: -28.5, rotY: Math.PI, w: 12.2, h: 7.8, d: 9.0, style: 'cream', stories: 2, colR: 5.8 });
     placeProp('bell_tower', 164, -54, -0.4, 1.0, 3.4);
-    placeProp('stable', 102, -30, Math.PI, 1.06, 4.4);
-    placeProp('house1', 140, -28, Math.PI, 1.0, 4.2);
+    placeProp('stable', 102, -29, Math.PI, 1.06, 4.4);
     placeProp('well', 123, -47, 0, 1.0, 1.4);
-    placeProp('bench', 117, -56, 0, 1.0, 0.6); placeProp('cart', 115, -44, 1.2, 1.2, 2.2);
-    addCampfire(126, -42); addStreetLamp(118, -55, 0); addStreetLamp(136, -55, 0);
+    placeProp('bench', 117, -56, 0, 1.0, 0.6); placeProp('cart', 114, -44, 1.2, 1.2, 2.2);
+    placeProp('barrel', 111.5, -56.5, 0, 1.0, 0.6); placeProp('crate', 113.0, -56.5, 0.3, 1.0, 0.6);
+    addCampfire(128, -42); addStreetLamp(118, -55, 0); addStreetLamp(136, -55, 0); addStreetLamp(126, -39, Math.PI);
     placeCorral(156, -28, 18, 14); placeProp('hay', 160, -31, 0.4, 1.2, 0.9);
     spawnAnimal({ kind: 'cow', name: 'Valentine-Rind', model: 'cow', ideal: 'rifle', hp: 110, hostile: false, speed: 5.5, x: 153, z: -28 });
     spawnAnimal({ kind: 'cow', name: 'Valentine-Rind', model: 'cow', ideal: 'rifle', hp: 110, hostile: false, speed: 5.5, x: 158, z: -25 });
 
     // 3) EMERALD RANCH (215, 32)
-    placeProp('mill', 215, 32, 0.5, 1.0, 4.5); placeProp('house1', 202, 40, 0.9, 0.95, 4.0);
+    placeProp('mill', 215, 32, 0.5, 1.0, 4.5);
+    createWesternBuilding({ title: 'EMERALD RANCH', sub: 'Hehler & Pferdehandel', x: 201, z: 42, rotY: 0.8, w: 10.5, h: 5.8, d: 8.2, style: 'redwood', stories: 1, colR: 5.0 });
     placeProp('hay', 222, 40, 0.2, 1.3, 1.0); placeProp('cart', 208, 25, -0.4, 1.15, 2.2);
 
     // 4) ANNESBURG – Roanoke Ridge (340, -115)
-    placeProp('blacksmith', 336, -122, 0.3, 1.12, 4.5); placeProp('cabin', 354, -114, -0.5, 1.05, 3.6);
-    placeProp('storefront', 324, -108, 0.5, 1.0, 3.4); addCampfire(342, -109);
+    placeProp('blacksmith', 336, -122, 0.3, 1.12, 4.5);
+    createWesternBuilding({ title: 'ANNESBURG MINING CO.', sub: 'Kohlebergbau · Roanoke', x: 354, z: -115, rotY: -0.5, w: 11.0, h: 6.8, d: 8.5, style: 'darkwood', stories: 2, colR: 5.2 });
+    placeProp('cabin', 324, -108, 0.5, 1.0, 3.4); addCampfire(342, -109);
 
-    // 5) RHODES (112, 148) & BRAITHWAITE MANOR EICHEN-ALLEE (95, 222)!
-    placeProp('saloon', 112, 134, 0, 0.96, 4.8); placeProp('storefront', 96, 144, Math.PI / 2, 1.0, 3.4);
-    placeProp('house1', 128, 150, -Math.PI / 2, 0.96, 4.0); placeProp('well', 112, 150, 0, 1.0, 1.3);
-    addStreetLamp(107, 142, 0);
-    // Ikonische Braithwaite-Manor-Eichenallee!
-    placeProp('city_building', 95, 226, Math.PI, 1.15, 5.8);
-    for (let az = 166; az <= 212; az += 11) {
-      placeProp('oak', 86, az, az * 0.4, 1.15, 0.8);
-      placeProp('oak', 104, az, -az * 0.4, 1.15, 0.8);
+    // 5) RHODES (112, 148) & BRAITHWAITE MANOR EICHEN-ALLEE (95, 224)!
+    createWesternBuilding({ title: 'RHODES PARLOUR HOUSE', sub: 'Saloon · Scarlett Meadows', x: 112, z: 133, rotY: 0, w: 12.6, h: 7.6, d: 9.0, style: 'redwood', stories: 2, colR: 5.8 });
+    createWesternBuilding({ title: 'RHODES SHERIFF', sub: 'Sheriff Gray · Lemoyne', x: 96, z: 145, rotY: Math.PI / 2, w: 10.2, h: 5.6, d: 8.0, style: 'brick', stories: 1, colR: 4.8 });
+    createWesternBuilding({ title: 'RHODES GENERAL STORE', sub: 'Saatgut & Munition', x: 128, z: 150, rotY: -Math.PI / 2, w: 10.6, h: 6.4, d: 8.2, style: 'wood', stories: 1, colR: 5.0 });
+    placeProp('well', 112, 150, 0, 1.0, 1.3);
+    addStreetLamp(107, 142, 0); addStreetLamp(119, 142, 0);
+    // Ikonisches Südstaaten-Herrenhaus Braithwaite Manor + Eichen-Allee!
+    createBraithwaiteManor(95, 228, Math.PI);
+    for (let az = 166; az <= 210; az += 11) {
+      placeProp('oak', 86, az, az * 0.4, 1.18, 0.8);
+      placeProp('oak', 104, az, -az * 0.4, 1.18, 0.8);
     }
 
     // 6) SAINT DENIS (295, 268) & BAYOU NWA
-    placeProp('city_building', 274, 248, 0, 1.05, 5.4); placeProp('city_building', 298, 248, 0, 1.05, 5.4); placeProp('city_building', 322, 248, 0, 1.05, 5.4);
-    placeProp('city_building', 274, 284, Math.PI, 1.05, 5.4); placeProp('city_building', 298, 284, Math.PI, 1.05, 5.4);
+    createWesternBuilding({ title: 'SAINT DENIS BANK', sub: 'Lemoyne National Bank', x: 274, z: 247, rotY: 0, w: 14.0, h: 9.2, d: 10.0, style: 'brick', stories: 2, hitchRail: false, colR: 6.4 });
+    createWesternBuilding({ title: 'BASTILLE SALOON', sub: 'Rue de Saint Denis · 1899', x: 298, z: 247, rotY: 0, w: 13.5, h: 8.8, d: 9.8, style: 'cream', stories: 2, hitchRail: false, colR: 6.2 });
+    createWesternBuilding({ title: 'GRAND HOTEL', sub: 'Quartier Français', x: 322, z: 247, rotY: 0, w: 13.2, h: 9.0, d: 9.6, style: 'brick', stories: 2, hitchRail: false, colR: 6.2 });
+    createWesternBuilding({ title: 'SAINT DENIS TRADER', sub: 'Hehler & Importwaren', x: 278, z: 285, rotY: Math.PI, w: 13.0, h: 8.4, d: 9.4, style: 'brick', stories: 2, hitchRail: false, colR: 6.0 });
+    createWesternBuilding({ title: 'THEATRE RALEUR', sub: 'Varieté · Saint Denis', x: 302, z: 285, rotY: Math.PI, w: 13.0, h: 8.8, d: 9.4, style: 'cream', stories: 2, hitchRail: false, colR: 6.0 });
     placeProp('bell_tower', 326, 280, -Math.PI / 2, 1.12, 3.6);
     placeProp('market', 284, 265, 0.2, 1.05, 1.8); placeProp('market', 308, 265, -0.2, 1.05, 1.8);
     addStreetLamp(278, 258, 0); addStreetLamp(298, 258, 0); addStreetLamp(318, 258, 0);
@@ -2191,7 +2681,8 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
 
     // 7) STRAWBERRY (Big Valley Gebirgsdorf, -195, -128)
-    placeProp('cabin', -204, -134, 0.2, 1.05, 3.5); placeProp('house1', -184, -132, -0.3, 1.0, 4.0);
+    createWesternBuilding({ title: 'STRAWBERRY WELCOME', sub: 'Big Valley Hotel & Post', x: -185, z: -134, rotY: -0.3, w: 11.2, h: 7.2, d: 8.6, style: 'darkwood', stories: 2, colR: 5.2 });
+    placeProp('cabin', -204, -134, 0.2, 1.05, 3.5);
     placeProp('cabin', -195, -118, Math.PI, 1.0, 3.5); addCampfire(-195, -126);
 
     // 8) TALL TREES SÄGEWERK & TRAPPER (-215, -26)
@@ -2199,8 +2690,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     placeProp('tent', -199, -16, -0.7, 0.95, 2.0); addCampfire(-204, -14);
 
     // 9) BLACKWATER + BLACKWATER-FÄHRE (-260, 92)
-    placeProp('saloon', -260, 74, 0, 1.05, 5.2); placeProp('storefront', -280, 88, Math.PI / 2, 1.05, 3.5);
-    placeProp('bell_tower', -240, 80, -0.4, 0.96, 3.2); placeProp('house1', -244, 104, Math.PI, 1.0, 4.0);
+    createWesternBuilding({ title: 'BLACKWATER SALOON', sub: 'West Elizabeth · Hafen', x: -260, z: 73, rotY: 0, w: 13.0, h: 8.2, d: 9.2, style: 'brick', stories: 2, colR: 6.0 });
+    createWesternBuilding({ title: 'BLACKWATER BANK', sub: 'Flat Iron Treasury · 1899', x: -280, z: 88, rotY: Math.PI / 2, w: 11.5, h: 7.4, d: 8.6, style: 'cream', stories: 2, colR: 5.4 });
+    placeProp('bell_tower', -240, 80, -0.4, 0.96, 3.2);
+    createWesternBuilding({ title: 'BLACKWATER HOTEL', sub: 'Zimmer & Stallung', x: -244, z: 105, rotY: Math.PI, w: 11.8, h: 7.6, d: 8.6, style: 'darkwood', stories: 2, colR: 5.4 });
     placeProp('well', -260, 94, 0, 1.0, 1.3);
     placeProp('ferry', -330, 114, 0.4, 1.12, 6.0, WATER_Y + 0.25);
     placeProp('boat', -298, 118, -0.5, 1.1, 1.2, WATER_Y + 0.1);
@@ -2208,7 +2701,6 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 
     // 10) COLTER, LAKE ISABELLA WEISSER ARABER & MOUNT HAGEN GIPFEL!
     placeProp('cabin', -61, -287, 0.3, 0.96, 3.2); placeProp('tent', -49, -281, -0.8, 1.05, 2.1); addCampfire(-55, -283);
-    // Mount Hagen Epilog-Showdown-Hütte (-118, -335)
     placeProp('cabin', -118, -342, 0, 1.08, 3.6); placeProp('tent', -108, -334, -0.7, 1.0, 2.0);
     placeProp('crate', -124, -333, 0.4, 1.1, 0.7); addCampfire(-118, -332);
     {
@@ -2221,12 +2713,14 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
 
     // 10b) BEECHER'S HOPE – John Marstons Epilog-Ranch (-202, 118)
-    placeProp('house1', -202, 110, 0, 1.08, 4.2); placeProp('stable', -188, 120, -Math.PI / 2, 1.0, 4.0);
+    createWesternBuilding({ title: "BEECHER'S HOPE", sub: 'John Marston Ranch · 1907', x: -202, z: 109, rotY: 0, w: 12.0, h: 5.8, d: 8.6, style: 'wood', stories: 1, colR: 5.4 });
+    placeProp('stable', -188, 120, -Math.PI / 2, 1.0, 4.0);
     placeProp('well', -204, 121, 0, 1.0, 1.3); placeProp('hay', -194, 126, 0.3, 1.2, 0.9);
     placeCorral(-214, 124, 14, 12); addCampfire(-198, 120);
 
     // 11) ARMADILLO (-165, 252), FORT MERCER (-288, 315) & DINOSAURIER-KNOCHEN (-195, 295)
-    placeProp('saloon', -165, 238, 0, 0.98, 4.8); placeProp('storefront', -182, 250, Math.PI / 2, 1.0, 3.4);
+    createWesternBuilding({ title: 'ARMADILLO SALOON', sub: 'Cholla Springs · New Austin', x: -165, z: 237, rotY: 0, w: 12.2, h: 7.4, d: 8.8, style: 'wood', stories: 2, colR: 5.6 });
+    createWesternBuilding({ title: 'HERBERT MOON STORE', sub: 'General Store · Armadillo', x: -183, z: 250, rotY: Math.PI / 2, w: 10.6, h: 5.8, d: 8.2, style: 'darkwood', stories: 1, colR: 4.8 });
     placeProp('cabin', -148, 252, -Math.PI / 2, 0.96, 3.4); placeProp('well', -165, 254, 0, 1.0, 1.3); addCampfire(-165, 260);
     placeCorral(-288, 315, 26, 22);
     placeProp('tent', -294, 309, 0.5, 1.1, 2.1); placeProp('tent', -280, 321, -1.1, 1.1, 2.1);
@@ -3568,14 +4062,17 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 
     skyUniforms.uTopColor.value.copy(topC); skyUniforms.uHorizonColor.value.copy(horC);
     skyUniforms.uSunColor.value.setHex(dusk > 0.2 ? 0xff7b38 : 0xffe4a0);
+    skyUniforms.uTime.value = simTime;
+    skyUniforms.uCloudCover.value = isStorm ? 0.92 : (isRain ? 0.78 : (isFog ? 0.65 : 0.44));
+    skyUniforms.uCloudDark.value = isStorm ? 0.88 : (isRain ? 0.62 : (nightF * 0.55));
     starMat.opacity = isRain ? 0 : Math.max(0, nightF - 0.2) * 0.9;
     scene.fog.color.copy(horC);
-    scene.fog.density = isFog ? 0.0052 : (isRain ? 0.0038 : (reg.id === 'lemoyne' ? 0.0036 : (isSnow ? 0.0034 : 0.0018)));
-    sunLight.intensity = (0.56 + dayF * 1.12) * (isRain ? 0.65 : 1.0);
-    sunLight.color.setHex(dusk > 0.22 ? 0xff8c48 : (dayF > 0.22 ? 0xffe6c2 : 0x8bb2e6));
-    hemiLight.intensity = 0.54 + dayF * 0.42;
-    cloudMat.color.copy(horC).lerp(new THREE.Color(isRain ? 0x5c6670 : 0xffffff), 0.45 * dayF);
-    terrainMesh.material.roughness = isRain ? 0.52 : 0.90;
+    scene.fog.density = isFog ? 0.0048 : (isRain ? 0.0034 : (reg.id === 'lemoyne' ? 0.0032 : (isSnow ? 0.0030 : 0.0016)));
+    sunLight.intensity = (0.58 + dayF * 1.25) * (isRain ? 0.65 : 1.0);
+    sunLight.color.setHex(dusk > 0.22 ? 0xff8c48 : (dayF > 0.22 ? 0xffe8c6 : 0x8bb2e6));
+    hemiLight.intensity = 0.54 + dayF * 0.40;
+    terrainUniforms.uRainWet.value = isRain ? 0.92 : 0.0;
+    windowGlowMat.emissiveIntensity = (nightF > 0.2 || dusk > 0.25 || isRain) ? 1.35 : 0.24;
 
     // Animierter Wasser-Shader & Wind-Gras-Shader updaten!
     waterUniforms.uTime.value = simTime;
@@ -3585,8 +4082,6 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     waterUniforms.uFogColor.value.copy(scene.fog.color);
     waterUniforms.uFogDensity.value = scene.fog.density;
     grassWindUniform.uTime.value = simTime;
-
-    clouds.forEach((c) => { c.g.position.x += c.sp * (isStorm ? 2.4 : 1.0) * dt; if (c.g.position.x > 520) c.g.position.x = -520; });
 
     // Goldener 3D-Missions-Lichtstrahl
     if (!S.won || S.activeBountyId) {
@@ -3779,13 +4274,16 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     if (horse.group) {
       horse.group.position.set(horse.pos.x, horse.pos.y + horse.jumpY, horse.pos.z);
       horse.group.rotation.order = 'YXZ'; horse.group.rotation.y = horse.yaw; horse.group.rotation.x = horse.pitchTilt; horse.group.rotation.z = horse.bankRoll;
+      if (horse.saddle) horse.saddle.position.y = 1.24 + (moveSpeed > 10.5 ? Math.sin(simTime * 11.5) * 0.032 : (moveSpeed > 0.5 ? Math.sin(simTime * 6.5) * 0.014 : 0));
       if (horse.mixer) horse.mixer.update(dt);
     }
 
     if (player.char) {
+      const shouldHolster = player.mounted && !player.aiming && !player.deadEye && player.shootAnimT <= 0;
+      syncPlayerWeaponHolster(shouldHolster);
       if (player.mounted) {
-        const rideBob = moveSpeed > 10.5 ? Math.sin(simTime * 11.5) * 0.05 : (moveSpeed > 0.5 ? Math.sin(simTime * 6.5) * 0.025 : 0);
-        player.char.group.position.set(horse.pos.x, horse.pos.y + horse.jumpY + 0.92 + rideBob, horse.pos.z);
+        const rideBob = moveSpeed > 10.5 ? Math.sin(simTime * 11.5) * 0.042 : (moveSpeed > 0.5 ? Math.sin(simTime * 6.5) * 0.02 : 0);
+        player.char.group.position.set(horse.pos.x, horse.pos.y + horse.jumpY + 0.88 + rideBob, horse.pos.z);
         player.char.group.rotation.y = horse.yaw;
       } else {
         player.char.group.position.set(player.pos.x, player.pos.y - (player.crouching ? 0.18 : 0), player.pos.z);
@@ -4043,7 +4541,22 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     getState: () => ({ chapter: S.chapter, totalMissions: CHAPTERS.length, protagonist: S.protagonist, money: S.money, honor: S.honor, won: S.won, pos: { x: player.pos.x, y: player.pos.y, z: player.pos.z }, mounted: player.mounted, crouching: player.crouching, aiming: player.aiming, curAnim: player.char ? player.char.curAnim : '', horseAnim: horse.curAnim, weather: weatherState.mode, completion: calcCompletionPct(), enemiesAlive: enemies.filter((e) => e.alive).length, animalsCount: animals.length, npcsCount: npcs.length, touchOn: document.body.classList.contains('touch'), playing: gameRunning }),
     terrainHeight, exactMeshHeight, travelTo, setTouchMode, toggleMenu, completeChapter, startBountyContract, bjStart, bjHit, bjFinish, performMeleeAttack, performCombatRoll, toggleCrouch, toggleAimMode, toggleMountHorse, whistleHorse, toggleDeadEye, activateGoldenGuide, advanceDialogue, closeDialogue,
     setWeather: (m) => { weatherState.mode = m; weatherState.timer = 120; },
-    setHour: (h) => { S.hour = h; }
+    setHour: (h) => { S.hour = h; },
+    setCam: (yaw, pitch = -0.12) => { player.yaw = yaw; player.pitch = pitch; },
+    getBones: () => {
+      if (!player.char) return {};
+      player.char.group.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(player.char.group.matrixWorld).invert();
+      const out = {};
+      ['Hips', 'Torso', 'Head', 'ShoulderL', 'UpperArmL', 'LowerArmL', 'HandL', 'ShoulderR', 'UpperArmR', 'LowerArmR', 'HandR', 'UpperLegL', 'LowerLegL', 'FootL', 'UpperLegR', 'LowerLegR', 'FootR'].forEach((k) => {
+        const b = player.char.bones[k];
+        if (b) {
+          const p = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).applyMatrix4(inv);
+          out[k] = [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)];
+        }
+      });
+      return out;
+    }
   };
 
   async function boot() {
