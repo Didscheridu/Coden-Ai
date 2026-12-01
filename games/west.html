@@ -60,6 +60,54 @@ body.dead-cutscene canvas#gl{filter:grayscale(.72) contrast(1.24) brightness(.80
 #dcBlack{position:fixed;inset:0;z-index:44;background:#050302;opacity:0;pointer-events:none;transition:opacity .52s ease}
 #dcBlack.on{opacity:1}
 
+/* Cinematic Post-Mission Cutscene Overlay */
+body.mission-cutscene #cinTop,body.mission-cutscene #cinBot{height:11vh}
+body.mission-cutscene #hud,body.mission-cutscene #touchUI,body.mission-cutscene #reticle,body.mission-cutscene #lockTag,body.mission-cutscene #questPin3D,body.mission-cutscene #enemyMarkers{opacity:0!important;pointer-events:none!important}
+body.mission-cutscene canvas#gl{filter:contrast(1.12) saturate(1.14) sepia(.12);transition:filter .75s ease}
+#missionCutscene{position:fixed;inset:0;z-index:36;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .45s ease,visibility .45s ease;display:flex;flex-direction:column;justify-content:space-between;padding:max(13vh,54px) max(22px,env(safe-area-inset-right)) max(12.5vh,52px) max(22px,env(safe-area-inset-left))}
+#missionCutscene.show{opacity:1;visibility:visible}
+.mc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.mc-card{background:linear-gradient(90deg,rgba(14,9,6,.9),rgba(14,9,6,.35));border-left:3px solid var(--gold2);padding:8px 16px;border-radius:0 8px 8px 0;backdrop-filter:blur(4px);max-width:min(460px,72vw)}
+.mc-kicker{font-family:var(--serif);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold2)}
+.mc-title{font-family:var(--serif);font-size:clamp(18px,2.8vw,28px);font-weight:700;color:#fff4e2;margin-top:2px;text-shadow:0 2px 12px #000}
+.mc-step{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:rgba(244,228,200,.82);background:rgba(14,9,6,.76);border:1px solid var(--border);border-radius:999px;padding:4px 12px}
+.mc-sub{align-self:center;width:min(760px,94vw);background:linear-gradient(180deg,rgba(16,10,7,.92),rgba(10,6,4,.96));border:1px solid var(--border2);border-top:2px solid var(--gold);border-radius:10px;padding:14px 18px;box-shadow:0 16px 44px rgba(0,0,0,.85);pointer-events:auto;display:flex;flex-direction:column;gap:8px}
+.mc-head{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid rgba(218,176,120,.2);padding-bottom:6px}
+.mc-speaker{font-family:var(--serif);font-size:15px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--gold2)}
+.mc-role{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.mc-line{font-family:var(--serif);font-size:clamp(14px,2vw,17px);line-height:1.5;color:#faf0df;min-height:42px}
+.mc-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
+.mc-dots{display:flex;gap:6px;align-items:center}
+.mc-dot{width:8px;height:8px;border-radius:50%;background:rgba(244,228,200,.24);transition:background .2s,transform .2s}
+.mc-dot.on{background:var(--gold2);transform:scale(1.25)}
+.mc-btns{display:flex;gap:8px}
+
+/* Hands-On Interactive Action Mini-Game Overlay */
+#actionBox{position:fixed;left:50%;bottom:max(108px,16vh);transform:translateX(-50%);z-index:34;width:min(400px,92vw);background:linear-gradient(180deg,rgba(24,15,10,.96),rgba(12,8,6,.98));border:1.5px solid var(--gold);border-radius:12px;padding:14px 16px;box-shadow:0 16px 48px rgba(0,0,0,.86),inset 0 1px 0 rgba(255,232,190,.16);display:flex;flex-direction:column;gap:9px;pointer-events:auto}
+#actionBox .ab-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#actionBox .ab-title{font-family:var(--serif);font-size:15px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gold2)}
+#actionBox .ab-badge{font-size:11px;font-weight:700;letter-spacing:.08em;color:#fff4e2;background:rgba(201,59,43,.32);border:1px solid rgba(232,193,122,.45);border-radius:999px;padding:2px 9px}
+#actionBox .ab-desc{font-size:12.5px;color:#dfd0ba;line-height:1.35}
+.ab-track{position:relative;height:26px;border-radius:13px;background:rgba(8,5,4,.92);border:1.5px solid rgba(218,176,120,.38);overflow:hidden;box-shadow:inset 0 2px 8px rgba(0,0,0,.85)}
+.ab-zone{position:absolute;top:0;bottom:0;background:linear-gradient(180deg,rgba(104,196,112,.55),rgba(48,136,64,.72));border-left:2px solid #b8f2bc;border-right:2px solid #b8f2bc;box-shadow:0 0 12px rgba(104,196,112,.45)}
+.ab-zone.gold{background:linear-gradient(180deg,rgba(236,188,88,.58),rgba(168,112,28,.78));border-left-color:#fff0bf;border-right-color:#fff0bf;box-shadow:0 0 14px rgba(236,188,88,.5)}
+.ab-zone.red{background:linear-gradient(180deg,rgba(232,74,54,.62),rgba(160,26,18,.82));border-left-color:#ffb7ac;border-right-color:#ffb7ac}
+.ab-fill{position:absolute;left:0;top:0;bottom:0;width:0%;background:linear-gradient(90deg,#c94526,#e8a63c,#f6d47a);transition:width .06s linear}
+.ab-needle{position:absolute;top:-2px;bottom:-2px;width:6px;margin-left:-3px;border-radius:3px;background:#fff7e8;box-shadow:0 0 10px #fff,0 0 4px #000}
+.ab-pips{display:flex;gap:7px;justify-content:center}
+.ab-pip{width:28px;height:7px;border-radius:4px;background:rgba(255,235,205,.15);border:1px solid rgba(218,176,120,.3);transition:background .18s,box-shadow .18s}
+.ab-pip.ok{background:linear-gradient(90deg,#52a858,#92e698);border-color:#c6f8ca;box-shadow:0 0 10px rgba(104,196,112,.6)}
+.ab-pip.fail{background:#d63b2b;border-color:#ff9e92}
+.ab-actions{display:flex;gap:8px;margin-top:2px}
+#btnActDo{flex:1;padding:11px 14px;font-family:var(--serif);font-size:14px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;border-radius:8px;border:1.5px solid rgba(244,210,145,.82);background:linear-gradient(180deg,#c63c27,#7f1e14);color:#fff7ea;box-shadow:0 6px 18px rgba(0,0,0,.65);cursor:pointer;touch-action:manipulation}
+#btnActDo.ready-go{background:linear-gradient(180deg,#48a854,#24662d);border-color:#bdf5c4;box-shadow:0 0 18px rgba(82,196,96,.65)}
+#btnActDo:active{transform:scale(.96)}
+
+/* Interior Location Indicator & Door Transition */
+#interiorBadge{position:fixed;top:max(92px,calc(env(safe-area-inset-top) + 84px));right:max(14px,env(safe-area-inset-right));z-index:16;background:rgba(16,10,7,.92);border:1px solid var(--gold);border-radius:999px;padding:4px 14px;font-family:var(--serif);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gold2);box-shadow:0 6px 20px rgba(0,0,0,.65);pointer-events:none}
+#doorFade{position:fixed;inset:0;z-index:43;background:#070403;opacity:0;pointer-events:none;transition:opacity .24s ease}
+#doorFade.on{opacity:1}
+
 /* Interactive Story Dialogue UI */
 #dlgOverlay{position:fixed;inset:0;z-index:28;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 16px max(11vh,22px)}
 #dlgCard{pointer-events:auto;width:min(760px,95vw);background:linear-gradient(180deg,rgba(18,12,9,.95),rgba(10,7,5,.98));border:1px solid var(--border2);border-top:2px solid var(--gold);border-radius:10px;padding:16px 20px;box-shadow:0 18px 50px rgba(0,0,0,.86);display:flex;flex-direction:column;gap:10px}
@@ -432,6 +480,52 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   </div>
 </div>
 <div id="dcBlack"></div>
+<div id="doorFade"></div>
+<div id="interiorBadge" class="hid">INNENRAUM</div>
+
+<!-- Cinematic Post-Mission Cutscene Overlay -->
+<div id="missionCutscene" aria-live="polite">
+  <div class="mc-top">
+    <div class="mc-card">
+      <div class="mc-kicker" id="mcKicker">KAPITEL ABGESCHLOSSEN</div>
+      <div class="mc-title" id="mcTitle">ABENDROT 1899</div>
+    </div>
+    <div class="mc-step" id="mcStep">SZENE 1/3</div>
+  </div>
+  <div class="mc-sub">
+    <div class="mc-head">
+      <span class="mc-speaker" id="mcSpeaker">ARTHUR MORGAN</span>
+      <span class="mc-role" id="mcRole">Van-der-Linde-Bande</span>
+    </div>
+    <div class="mc-line" id="mcLine"></div>
+    <div class="mc-foot">
+      <div class="mc-dots" id="mcDots"></div>
+      <div class="mc-btns">
+        <button class="btn sm" id="btnMcSkip" type="button">Überspringen</button>
+        <button class="btn pri sm" id="btnMcNext" type="button">Weiter</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Hands-On Interactive Action Mini-Game Overlay (Lockpick / Dynamite / Pry / Quick-Draw) -->
+<div id="actionBox" class="hid">
+  <div class="ab-head">
+    <span class="ab-title" id="abTitle">AKTION</span>
+    <span class="ab-badge" id="abBadge">1 / 3</span>
+  </div>
+  <div class="ab-desc" id="abDesc">Tippe im markierten Bereich, um die Aktion auszuführen.</div>
+  <div class="ab-track" id="abTrack">
+    <div class="ab-fill" id="abFill"></div>
+    <div class="ab-zone" id="abZone"></div>
+    <div class="ab-needle" id="abNeedle"></div>
+  </div>
+  <div class="ab-pips" id="abPips"></div>
+  <div class="ab-actions">
+    <button id="btnActDo" type="button">AUSFÜHREN!</button>
+    <button class="btn sm" id="btnActCancel" type="button">Abbrechen</button>
+  </div>
+</div>
 
 <!-- Interactive Cinematic Dialogue UI -->
 <div id="dlgOverlay" class="hid">
@@ -864,6 +958,25 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         tone(78, 1.35, 'sine', 0.30, 34);
         tone(146.8, 1.85, 'triangle', 0.14, 110);
         setTimeout(() => { tone(110, 1.5, 'sine', 0.16, 65); tone(220, 1.1, 'triangle', 0.07, 164.8); }, 340);
+      },
+      door() {
+        noise(0.16, 0.16, 520);
+        tone(165, 0.22, 'sawtooth', 0.06, 112);
+        setTimeout(() => tone(92, 0.09, 'triangle', 0.12, 64), 170);
+      },
+      lockClick(ok = true) {
+        if (ok) { tone(980, 0.07, 'triangle', 0.16, 1320); noise(0.04, 0.12, 2600); }
+        else { tone(180, 0.14, 'sawtooth', 0.12, 110); noise(0.08, 0.14, 900); }
+      },
+      explosion() {
+        noise(1.15, 0.42, 320);
+        tone(68, 0.95, 'sawtooth', 0.26, 24);
+        setTimeout(() => noise(0.65, 0.22, 180), 180);
+      },
+      cutsceneChord() {
+        tone(146.8, 1.6, 'triangle', 0.08, 146.8);
+        setTimeout(() => tone(220.0, 1.4, 'triangle', 0.065, 220.0), 140);
+        setTimeout(() => tone(293.7, 1.5, 'sine', 0.055, 277.2), 300);
       },
       mark() { tone(680, 0.08, 'triangle', 0.12, 920); },
       hoof() { noise(0.05, 0.065, 340); },
@@ -1959,7 +2072,8 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       else { hat.position.set(0, 1.72 * scale, 0); sp.group.add(hat); }
     }
     const weaponMount = new THREE.Group(), handR = bones['HandR'] || bones['Hand.R'];
-    if (handR) { weaponMount.scale.setScalar(0.01); weaponMount.position.set(0, 0.0008, 0.0004); weaponMount.rotation.set(0, -Math.PI * 0.5, -Math.PI * 0.5); handR.add(weaponMount); }
+    // Exakte HandR-Ausrichtung: Waffen-Lauf (+X) zeigt entlang HandR +Y (gerade nach vorn aus dem Unterarm!), Visier (+Y) zeigt entlang HandR +Z (nach oben!)
+    if (handR) { weaponMount.scale.setScalar(0.01); weaponMount.position.set(0.0001, 0.0009, 0.0002); weaponMount.rotation.set(Math.PI * 0.5, Math.PI * 0.5, 0); handR.add(weaponMount); }
     else { weaponMount.position.set(0.28, 1.05, 0.25); sp.group.add(weaponMount); }
     // Rücken-Holster für Langwaffen beim Reiten (kein schwebendes Gewehr mehr in der Hand!)
     const backWeaponMount = new THREE.Group(), torsoBone = bones['Torso'] || bones['Chest'];
@@ -2155,33 +2269,47 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
           rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_Z, -0.34);
           rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -0.92 + cyc * 0.28);
         } else if (!aiming && !shooting) {
-          // Natürliche 1899-Waffen-Haltepose (bereit in der Hand, leicht angewinkelt + sanftes Ziehen beim Waffenwechsel!)
-          const drawDip = drawT > 0 ? Math.sin(Math.min(1, drawT / 0.32) * Math.PI) * 0.45 : 0;
-          const sway = speed > 0.4 ? Math.sin(simTime * (speed > 5.5 ? 9.5 : 6.2)) * 0.06 : Math.sin(simTime * 1.9) * 0.018;
-          const readyBoost = gunReady * 0.48;
+          // Natürliche 1899-Waffen-Haltepose (bereit in der Hand, Lauf sauber nach vorn gerichtet!)
+          const drawDip = drawT > 0 ? Math.sin(Math.min(1, drawT / 0.32) * Math.PI) * 0.42 : 0;
+          const sway = speed > 0.4 ? Math.sin(simTime * (speed > 5.5 ? 9.2 : 6.0)) * 0.05 : Math.sin(simTime * 1.9) * 0.016;
+          const readyBoost = gunReady * 0.52;
           if (twoHand) {
-            // Gewehr / Flinte sauber mit BEIDEN Händen quer vor dem Körper / bereit gehalten
-            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -0.56 - readyBoost * 0.65 + drawDip + sway);
-            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_Z, -0.14);
-            rotateBoneCharSpace(ch.group, b['LowerArmR'], AXIS_X, -0.84 + readyBoost * 0.35);
-            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_X, -0.64 - readyBoost * 0.65 + drawDip * 0.5 - sway * 0.6);
-            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_Z, -0.40);
-            rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -0.78);
+            // Gewehr / Flinte sauber mit BEIDEN Händen im Anschlag (Rechte Hand am Abzug, Linke Hand am Vorderschaft!)
+            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -0.58 - readyBoost * 0.72 + drawDip + sway);
+            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_Z, -0.10);
+            rotateBoneCharSpace(ch.group, b['LowerArmR'], AXIS_X, -0.76 + readyBoost * 0.45);
+            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_X, -0.78 - readyBoost * 0.55 + drawDip * 0.4 - sway * 0.5);
+            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_Z, -0.46);
+            rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -0.68 + readyBoost * 0.25);
           } else if (wepType === 'bow') {
-            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -0.44 - readyBoost + sway);
-            rotateBoneCharSpace(ch.group, b['LowerArmR'], AXIS_X, -0.68);
-            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_X, -0.52 - readyBoost * 0.5);
-            rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -0.48);
+            // Jagdbogen aufrecht in der Hand, Sehnenhand bereit
+            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -0.66 - readyBoost * 0.65 + sway);
+            rotateBoneCharSpace(ch.group, b['LowerArmR'], AXIS_X, -0.52 + readyBoost * 0.35);
+            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_X, -0.56 - readyBoost * 0.45);
+            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_Z, -0.28);
+            rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -0.74);
           } else {
-            // Revolver sichtbar bereit im Hüft-/Brustanschlag (kein schlaffes Hängen mehr!)
-            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -0.52 - readyBoost * 0.95 + drawDip + sway);
-            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_Z, -0.06);
-            rotateBoneCharSpace(ch.group, b['LowerArmR'], AXIS_X, -0.86 + readyBoost * 0.48);
+            // Revolver sichtbar bereit im Hüft-/Brustanschlag (Lauf zeigt sauber nach vorn!)
+            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -0.46 - readyBoost * 0.92 + drawDip + sway);
+            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_Z, -0.04);
+            rotateBoneCharSpace(ch.group, b['LowerArmR'], AXIS_X, -0.84 + readyBoost * 0.56);
           }
-        } else if (recoil > 0.02) {
-          // Spürbarer Waffen-Rückstoß beim Schießen
-          rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -recoil * 0.24);
-          rotateBoneCharSpace(ch.group, b['Torso'], AXIS_X, -recoil * 0.06);
+        } else {
+          // Zielen / Schießen: Zweihand-Stütze für Gewehr/Flinte + spürbarer Rückstoß!
+          if (twoHand) {
+            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_X, -1.12);
+            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_Z, -0.52);
+            rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -0.42);
+            rotateBoneCharSpace(ch.group, b['Torso'], AXIS_Y, -0.18);
+          } else if (wepType === 'bow') {
+            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_X, -1.18);
+            rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_Z, -0.35);
+            rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -1.05);
+          }
+          if (recoil > 0.02) {
+            rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -recoil * 0.24);
+            rotateBoneCharSpace(ch.group, b['Torso'], AXIS_X, -recoil * 0.06);
+          }
         }
       }
       ch.hadPostPose = true;
@@ -2241,8 +2369,19 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     player.fpWeapon = new THREE.Group(); player.fpWeapon.position.set(0.28, -0.24, -0.52);
     camera.add(player.fpWeapon); scene.add(camera);
     player.fpWepMeshes = [];
+    const WEP_GRIP = {
+      revolver: { pos: [0.09, -0.06, 0.0], rot: [0, 0, 0] },
+      rifle:    { pos: [0.22, -0.05, 0.0], rot: [0, 0, 0] },
+      shotgun:  { pos: [0.16, -0.05, 0.0], rot: [0, 0, 0] },
+      bow:      { pos: [0.03, -0.54, 0.0], rot: [0, 0, 0] }
+    };
     WEAPONS.forEach((w, idx) => {
-      const m3 = spawnModel(w.model, 1.0).group; m3.visible = idx === S.wepIdx; player.char.weaponMount.add(m3); player.wepMeshes.push(m3);
+      const m3 = spawnModel(w.model, w.id === 'rifle' ? 1.12 : (w.id === 'shotgun' ? 1.08 : 1.0)).group;
+      const g = WEP_GRIP[w.id] || WEP_GRIP.revolver;
+      m3.userData.gripPos = g.pos; m3.userData.gripRot = g.rot;
+      m3.position.set(g.pos[0], g.pos[1], g.pos[2]);
+      m3.rotation.set(g.rot[0], g.rot[1], g.rot[2]);
+      m3.visible = idx === S.wepIdx; player.char.weaponMount.add(m3); player.wepMeshes.push(m3);
       const mfp = spawnModel(w.model, 0.92).group; mfp.rotation.set(0, Math.PI * 0.5, 0); mfp.visible = idx === S.wepIdx; player.fpWeapon.add(mfp); player.fpWepMeshes.push(mfp);
     });
     player.fpWeapon.visible = player.firstPerson;
@@ -2252,7 +2391,11 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     if (!player.char || player.char.holstered === shouldHolster) return;
     player.char.holstered = shouldHolster;
     const parent = shouldHolster ? player.char.backWeaponMount : player.char.weaponMount;
-    player.wepMeshes.forEach((m) => parent.add(m));
+    player.wepMeshes.forEach((m) => {
+      parent.add(m);
+      if (shouldHolster) { m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); }
+      else if (m.userData.gripPos) { m.position.set(...m.userData.gripPos); m.rotation.set(...m.userData.gripRot); }
+    });
   }
 
   function applyOutfit(key) { if (!OUTFITS[key]) return; S.outfit = key; setupPlayerModel(); toast(`Kleidung: ${OUTFITS[key].name}`); persistSave(); }
@@ -3428,6 +3571,291 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     return g;
   }
 
+  // ---------- 11c. BETRETBARE GEBÄUDE MIT ECHTEN 3D-INNENRÄUMEN (9 WAHRZEICHEN, 60 FPS!) ----------
+  const INTERIOR_Y = -90;
+  const INTERIOR_DOORS = [
+    { id: 'val_saloon', name: "Smithfield's Saloon", town: 'Valentine', type: 'saloon', x: 125, z: -58.2, exitYaw: 0 },
+    { id: 'val_store', name: 'Worths General Store', town: 'Valentine', type: 'store', x: 105.5, z: -58.0, exitYaw: 0 },
+    { id: 'val_sheriff', name: 'Valentine Sheriff-Büro', town: 'Valentine', type: 'sheriff', x: 144.5, z: -58.2, exitYaw: 0 },
+    { id: 'rhodes_saloon', name: 'Rhodes Parlour House', town: 'Rhodes', type: 'saloon', x: 112, z: 140.0, exitYaw: 0 },
+    { id: 'sd_bank', name: 'Lemoyne National Bank', town: 'Saint Denis', type: 'bank', x: 274, z: 254.6, exitYaw: 0 },
+    { id: 'sd_saloon', name: 'Bastille Saloon', town: 'Saint Denis', type: 'saloon', x: 298, z: 254.4, exitYaw: 0 },
+    { id: 'bw_saloon', name: 'Blackwater Saloon', town: 'Blackwater', type: 'saloon', x: -260, z: 80.2, exitYaw: 0 },
+    { id: 'beechers_hope', name: 'Beecher’s Hope Farmhaus', town: 'West Elizabeth', type: 'ranch', x: -202, z: 115.6, exitYaw: 0 },
+    { id: 'colter_cabin', name: 'Colter Schutzhütte', town: 'Ambarino', type: 'cabin', x: -59.5, z: -283.0, exitYaw: 0 }
+  ];
+
+  const interiorGroup = new THREE.Group();
+  interiorGroup.position.set(0, INTERIOR_Y, 0);
+  interiorGroup.visible = false;
+  scene.add(interiorGroup);
+
+  const interiorState = {
+    active: false, transitioning: false, door: null,
+    returnPos: new THREE.Vector3(), returnYaw: 0,
+    npcs: [], stations: [], colliders: [], vaultCracked: false
+  };
+
+  function setExteriorVisible(vis) {
+    terrainMesh.visible = vis;
+    waterMesh.visible = vis;
+    if (typeof sunLight !== 'undefined' && sunLight) sunLight.visible = vis;
+    if (typeof grassMesh !== 'undefined' && grassMesh) grassMesh.visible = vis;
+    if (typeof precipPoints !== 'undefined' && precipPoints) precipPoints.visible = vis;
+    worldChunks.forEach((c) => { c.visible = vis; });
+    if (typeof trainGroup !== 'undefined' && trainGroup) trainGroup.visible = vis;
+    if (horse.group) horse.group.visible = vis;
+    if (campDog && campDog.group) campDog.group.visible = vis;
+    if (wildArabian && wildArabian.group) wildArabian.group.visible = vis;
+    if (swampGhost && swampGhost.group) swampGhost.group.visible = vis;
+    if (dinoBoneSite && dinoBoneSite.group) dinoBoneSite.group.visible = vis;
+    missionObjGroup.visible = vis;
+    npcs.forEach((n) => { if (n.char) n.char.group.visible = vis; });
+    enemies.forEach((e) => { if (e.char) e.char.group.visible = vis; });
+    animals.forEach((a) => { if (a.group) a.group.visible = vis; });
+    birds.forEach((b) => { if (b.group) b.group.visible = vis; });
+  }
+
+  function buildInteriorRoom(door) {
+    while (interiorGroup.children.length) interiorGroup.remove(interiorGroup.children[0]);
+    interiorState.npcs = []; interiorState.stations = []; interiorState.colliders = [];
+
+    const W = 13.6, D = 11.2, H = 4.6;
+    const floorMat = door.type === 'bank'
+      ? new THREE.MeshStandardMaterial({ color: 0x8f887d, roughness: 0.45, metalness: 0.1 })
+      : new THREE.MeshStandardMaterial({ map: PBR.woodTex, normalMap: PBR.woodNor, color: 0x4f321e, roughness: 0.86 });
+    const wallMat = door.type === 'bank'
+      ? new THREE.MeshStandardMaterial({ color: 0x9c9282, roughness: 0.80 })
+      : (door.type === 'sheriff'
+        ? new THREE.MeshStandardMaterial({ map: PBR.brickTex, color: 0x7a4838, roughness: 0.88 })
+        : new THREE.MeshStandardMaterial({ map: PBR.woodTex, normalMap: PBR.woodNor, color: door.type === 'saloon' ? 0x522b18 : 0x5d4129, roughness: 0.88 }));
+    const darkMat = new THREE.MeshStandardMaterial({ map: PBR.woodTex, color: 0x2a180e, roughness: 0.86 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xc89538, roughness: 0.34, metalness: 0.72 });
+    const greenFeltMat = new THREE.MeshStandardMaterial({ color: 0x164e2a, roughness: 0.86 });
+    const ironBarMat = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.45, metalness: 0.78 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+
+    // Boden, Decke, 4 Wände & Holzbalken
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 0.24, D), floorMat);
+    floor.position.set(0, -0.12, 0); floor.receiveShadow = true; interiorGroup.add(floor);
+    const ceil = new THREE.Mesh(new THREE.BoxGeometry(W, 0.24, D), darkMat);
+    ceil.position.set(0, H, 0); interiorGroup.add(ceil);
+    const backW = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.3), wallMat); backW.position.set(0, H * 0.5, -D * 0.5); interiorGroup.add(backW);
+    const frontW = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.3), wallMat); frontW.position.set(0, H * 0.5, D * 0.5); interiorGroup.add(frontW);
+    const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.3, H, D), wallMat); leftW.position.set(-W * 0.5, H * 0.5, 0); interiorGroup.add(leftW);
+    const rightW = new THREE.Mesh(new THREE.BoxGeometry(0.3, H, D), wallMat); rightW.position.set(W * 0.5, H * 0.5, 0); interiorGroup.add(rightW);
+    for (let bx = -4.2; bx <= 4.2; bx += 4.2) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, D - 0.3), darkMat);
+      beam.position.set(bx, H - 0.28, 0); interiorGroup.add(beam);
+    }
+
+    // Warmes, stimmungsvolles 1899-Kronleuchter- & Laternenlicht (kein grelles Sonnenlicht innen!)
+    const mainLight = new THREE.PointLight(0xffad52, 1.45, 20, 1.5);
+    mainLight.position.set(0, H - 0.9, -0.5); interiorGroup.add(mainLight);
+    const fillLight = new THREE.PointLight(0xffcb82, 0.65, 14, 1.7);
+    fillLight.position.set(0, 2.5, 3.0); interiorGroup.add(fillLight);
+    // Kronleuchter-Ring mit 4 Kerzen
+    const chanRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.06, 6, 16), brassMat);
+    chanRing.rotation.x = Math.PI * 0.5; chanRing.position.set(0, H - 0.85, -0.5); interiorGroup.add(chanRing);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), glowMat);
+      bulb.position.set(Math.cos(a) * 0.95, H - 0.72, -0.5 + Math.sin(a) * 0.95); interiorGroup.add(bulb);
+    }
+
+    // Leuchtende Ausgangstür an der Südwand (+Z)
+    const exitFrame = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.9, 0.28), darkMat);
+    exitFrame.position.set(0, 1.45, D * 0.5 - 0.16); interiorGroup.add(exitFrame);
+    const exitPanel = new THREE.Mesh(new THREE.BoxGeometry(1.86, 2.62, 0.3), new THREE.MeshStandardMaterial({ color: 0x3b2414, emissive: 0x7c4616, emissiveIntensity: 0.38 }));
+    exitPanel.position.set(0, 1.42, D * 0.5 - 0.14); interiorGroup.add(exitPanel);
+    const exitMat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.04, 1.1), new THREE.MeshStandardMaterial({ color: 0x8e3826, roughness: 0.92 }));
+    exitMat.position.set(0, 0.02, D * 0.5 - 0.9); interiorGroup.add(exitMat);
+    interiorState.stations.push({ kind: 'exit', x: 0, z: D * 0.5 - 1.25, r: 2.2, short: 'Raus', label: `<kbd>E</kbd> ${door.name} verlassen (nach draußen)` });
+
+    // Hilfsfunktion für Innenraum-NPCs
+    const addIntNpc = (def) => {
+      const ch = buildCharacter({ modelKey: def.modelKey || 'cowboy', coatColor: def.coat, pantsColor: def.pants || 0x262422, hatColor: def.hat || 0x241911, bandColor: def.band || 0xd4a448 });
+      ch.group.position.set(def.x, 0, def.z);
+      ch.group.rotation.y = def.yaw || 0;
+      interiorGroup.add(ch.group);
+      interiorState.npcs.push({ ...def, pos: new THREE.Vector3(def.x, INTERIOR_Y, def.z), localPos: new THREE.Vector3(def.x, 0, def.z), yaw: def.yaw || 0, char: ch, waveT: 0 });
+    };
+
+    // Raum-spezifische 3D-Einrichtung & interaktive Stationen
+    if (door.type === 'saloon') {
+      // Lange Mahagoni-Bar + Regal + Whiskey-Flaschen
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.18, 1.05), darkMat);
+      bar.position.set(-1.6, 0.59, -3.4); interiorGroup.add(bar);
+      interiorState.colliders.push({ x: -1.6, z: -3.4, hw: 3.8, hd: 0.7 });
+      const barTop = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.1, 1.2), new THREE.MeshStandardMaterial({ color: 0x5c341d, roughness: 0.38 }));
+      barTop.position.set(-1.6, 1.22, -3.4); interiorGroup.add(barTop);
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(6.8, 2.4, 0.45), darkMat);
+      shelf.position.set(-1.6, 1.9, -5.2); interiorGroup.add(shelf);
+      for (let i = -2.6; i <= 0.4; i += 0.65) {
+        const btl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.34, 7), new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x99581a : 0x2a6634, roughness: 0.25 }));
+        btl.position.set(i, 1.44, -3.45); interiorGroup.add(btl);
+      }
+      // Grüner Blackjack-Spieltisch + Stühle
+      const bjTbl = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.25, 0.92, 14), darkMat);
+      bjTbl.position.set(3.5, 0.46, -0.4); interiorGroup.add(bjTbl);
+      const bjFelt = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.22, 0.04, 14), greenFeltMat);
+      bjFelt.position.set(3.5, 0.94, -0.4); interiorGroup.add(bjFelt);
+      interiorState.colliders.push({ x: 3.5, z: -0.4, hw: 1.5, hd: 1.5 });
+      // Holztisch links
+      const tblL = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.88, 1.3), darkMat);
+      tblL.position.set(-4.0, 0.44, 0.9); interiorGroup.add(tblL);
+      interiorState.colliders.push({ x: -4.0, z: 0.9, hw: 1.2, hd: 0.85 });
+
+      interiorState.stations.push({ kind: 'whiskey', x: -1.6, z: -2.2, r: 2.4, short: 'Whiskey', label: `<kbd>E</kbd> Whiskey bestellen ($3 · +Dead Eye & Gesundheit)` });
+      interiorState.stations.push({ kind: 'blackjack', x: 3.5, z: 1.1, r: 2.3, short: 'Blackjack', label: `<kbd>E</kbd> Saloon-Blackjack spielen ($10 Einsatz)` });
+
+      addIntNpc({ name: `Barkeeper (${door.town})`, role: 'bartender', x: -1.6, z: -4.35, yaw: 0, coat: 0xeee6d8, pants: 0x221c18, hat: 0x1e1612, band: 0xb83824 });
+      addIntNpc({ name: `Kartenspieler (${door.town})`, role: 'gambler', x: 4.9, z: -0.6, yaw: -Math.PI * 0.5, coat: 0x3b2a3e, pants: 0x201d24, hat: 0x241a24, band: 0xe2b85c });
+      addIntNpc({ name: `Saloon-Gast (${door.town})`, role: 'saloon_guest', modelKey: 'cowgirl', x: -3.8, z: 2.1, yaw: Math.PI * 0.25, coat: 0x7c2a3a, pants: 0x2c1b22, hat: 0x301b22, band: 0xe6c15a });
+    } else if (door.type === 'store') {
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.12, 1.0), darkMat);
+      counter.position.set(0, 0.56, -3.2); interiorGroup.add(counter);
+      interiorState.colliders.push({ x: 0, z: -3.2, hw: 3.6, hd: 0.7 });
+      [-5.6, 5.6].forEach((sx) => {
+        const sh = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.9, 6.4), darkMat);
+        sh.position.set(sx, 1.45, -0.5); interiorGroup.add(sh);
+        interiorState.colliders.push({ x: sx, z: -0.5, hw: 0.75, hd: 3.4 });
+      });
+      interiorState.stations.push({ kind: 'store_buy', x: 0, z: -1.9, r: 2.5, short: 'Handeln', label: `<kbd>E</kbd> Vorräte, Tonikum & Munition kaufen` });
+      addIntNpc({ name: `Gemischtwarenhändler (${door.town})`, role: 'storekeeper', x: 0, z: -4.2, yaw: 0, coat: 0x6b5640, pants: 0x2d2822, hat: 0x3a2a1e, band: 0xc9964a });
+      addIntNpc({ name: `Büchsenmacher (${door.town})`, role: 'gunsmith', x: -3.2, z: -1.4, yaw: 0.5, coat: 0x3d3b38, pants: 0x242220, hat: 0x211e1c, band: 0xb8843b });
+    } else if (door.type === 'sheriff') {
+      // Schreibtisch + Gefängniszelle mit Eisengittern!
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.0, 1.3), darkMat);
+      desk.position.set(-2.6, 0.5, -2.5); interiorGroup.add(desk);
+      interiorState.colliders.push({ x: -2.6, z: -2.5, hw: 1.8, hd: 0.85 });
+      const jailBack = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.6, 0.25), wallMat);
+      jailBack.position.set(3.8, 1.8, -5.0); interiorGroup.add(jailBack);
+      for (let gx = 1.4; gx <= 6.0; gx += 0.42) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.6, 6), ironBarMat);
+        bar.position.set(gx, 1.8, -1.6); interiorGroup.add(bar);
+      }
+      interiorState.colliders.push({ x: 3.8, z: -3.3, hw: 2.7, hd: 1.9 });
+      interiorState.stations.push({ kind: 'bounty_board', x: -2.6, z: -1.1, r: 2.5, short: 'Steckbriefe', label: `<kbd>E</kbd> Steckbrief-Brett öffnen (Kopfgeld-Aufträge)` });
+      addIntNpc({ name: `Sheriff (${door.town})`, role: 'sheriff_in', x: -2.6, z: -3.6, yaw: 0, coat: 0x263246, pants: 0x1c2028, hat: 0x1f1914, band: 0xebc65c });
+      addIntNpc({ name: 'O’Driscoll-Gefangener', role: 'prisoner', x: 3.8, z: -3.2, yaw: 0, coat: 0x5c5b56, pants: 0x3b3a36, hat: 0x363632, band: 0x222222 });
+    } else if (door.type === 'bank') {
+      const teller = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.2, 1.0), darkMat);
+      teller.position.set(0, 0.6, -1.2); interiorGroup.add(teller);
+      for (let gx = -4.0; gx <= 4.0; gx += 0.45) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6), brassMat);
+        bar.position.set(gx, 1.9, -1.2); interiorGroup.add(bar);
+      }
+      interiorState.colliders.push({ x: 0, z: -1.2, hw: 4.5, hd: 0.7 });
+      // Schwerer Stahltresor an der Rückwand!
+      const vault = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.0, 0.8), ironBarMat);
+      vault.position.set(0, 1.5, -4.9); interiorGroup.add(vault);
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 8, 16), brassMat);
+      wheel.position.set(0, 1.55, -4.45); interiorGroup.add(wheel);
+      interiorState.stations.push({ kind: 'bank_vault', x: 0, z: -3.6, r: 2.6, short: 'Tresor', label: `<kbd>E</kbd> Bank-Tresor knacken (Schlossknacken-Aktion!)` });
+      addIntNpc({ name: 'Bankdirektor (Saint Denis)', role: 'banker', x: -2.8, z: -2.3, yaw: 0, coat: 0x1f222a, pants: 0x181a20, hat: 0x15161b, band: 0xd9b252 });
+    } else {
+      // Ranch / Colter Schutzhütte: Prasselnder Steinkamin + Bett + Esstisch!
+      const hearth = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.4, 1.3), new THREE.MeshStandardMaterial({ color: 0x625a52, roughness: 0.94 }));
+      hearth.position.set(0, 1.7, -4.8); interiorGroup.add(hearth);
+      const fireMesh = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.95, 7), new THREE.MeshBasicMaterial({ color: 0xff7a1e }));
+      fireMesh.position.set(0, 0.55, -4.2); interiorGroup.add(fireMesh);
+      const fireL = new THREE.PointLight(0xff842b, 2.2, 14, 1.5);
+      fireL.position.set(0, 1.1, -3.8); interiorGroup.add(fireL);
+      interiorState.colliders.push({ x: 0, z: -4.6, hw: 1.8, hd: 0.9 });
+      // Bett rechts
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 3.1), new THREE.MeshStandardMaterial({ color: 0x7c362a, roughness: 0.9 }));
+      bed.position.set(4.5, 0.35, -2.4); interiorGroup.add(bed);
+      interiorState.colliders.push({ x: 4.5, z: -2.4, hw: 1.3, hd: 1.7 });
+      // Holztisch links
+      const tbl = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.88, 1.5), darkMat);
+      tbl.position.set(-3.8, 0.44, -1.2); interiorGroup.add(tbl);
+      interiorState.colliders.push({ x: -3.8, z: -1.2, hw: 1.5, hd: 0.95 });
+
+      interiorState.stations.push({ kind: 'sleep_bed', x: 3.1, z: -2.0, r: 2.5, short: 'Schlafen', label: `<kbd>E</kbd> Schlafen & vollständig heilen (+Kerne 100%)` });
+      interiorState.stations.push({ kind: 'warm_fire', x: 0, z: -3.1, r: 2.5, short: 'Aufwärmen', label: `<kbd>E</kbd> Am Kamin aufwärmen & Kaffee kochen` });
+      if (door.type === 'ranch') {
+        addIntNpc({ name: 'Abigail Marston', role: 'family', modelKey: 'cowgirl', x: -3.4, z: 0.2, yaw: 0.6, coat: 0x6b3a44, pants: 0x322226, hat: 0x3a281d, band: 0xdcb464 });
+      } else {
+        addIntNpc({ name: 'Hosea Matthews', role: 'gang_in', x: -2.6, z: -2.8, yaw: 0.4, coat: 0x4b4238, pants: 0x2c2824, hat: 0x2e241b, band: 0x998060 });
+      }
+    }
+  }
+
+  function enterInterior(door) {
+    if (!door || interiorState.active || interiorState.transitioning || player.death.active) return;
+    interiorState.transitioning = true;
+    AudioFX.door();
+    const fade = document.getElementById('doorFade');
+    fade.classList.add('on');
+    setTimeout(() => {
+      if (player.mounted) { player.mounted = false; horse.pos.set(door.x + 4.5, terrainHeight(door.x + 4.5, door.z + 2.5), door.z + 2.5); }
+      player.mountAnim.active = false;
+      interiorState.returnPos.set(door.x, terrainHeight(door.x, door.z), door.z);
+      interiorState.returnYaw = player.yaw;
+      interiorState.door = door;
+      interiorState.active = true;
+      buildInteriorRoom(door);
+      setExteriorVisible(false);
+      interiorGroup.visible = true;
+      if (scene.fog) { scene.fog.near = 28; scene.fog.far = 75; }
+      player.pos.set(0, INTERIOR_Y, 3.2);
+      player.yaw = 0; player.pitch = -0.06;
+      if (player.char) player.char.group.rotation.y = Math.PI;
+      camera.position.set(0.42, INTERIOR_Y + 2.05, 5.25);
+      camera.lookAt(0, INTERIOR_Y + 1.55, -3.5);
+      const badge = document.getElementById('interiorBadge');
+      badge.textContent = `INNENRAUM · ${door.name.toUpperCase()}`;
+      badge.classList.remove('hid');
+      updateHud();
+      toast(`${door.name} betreten`, 'grn');
+      requestAnimationFrame(() => { fade.classList.remove('on'); interiorState.transitioning = false; });
+    }, 140);
+  }
+
+  function exitInterior() {
+    if (!interiorState.active || interiorState.transitioning) return;
+    interiorState.transitioning = true;
+    AudioFX.door();
+    const fade = document.getElementById('doorFade');
+    fade.classList.add('on');
+    setTimeout(() => {
+      const door = interiorState.door;
+      interiorState.active = false; interiorState.door = null;
+      interiorGroup.visible = false;
+      setExteriorVisible(true);
+      if (scene.fog) { scene.fog.near = isFastGpu ? 70 : 120; scene.fog.far = isFastGpu ? 260 : 620; }
+      const rx = door ? door.x : interiorState.returnPos.x;
+      const rz = door ? door.z + 1.4 : interiorState.returnPos.z;
+      const ry = terrainHeight(rx, rz);
+      player.pos.set(rx, ry, rz);
+      player.yaw = door ? door.exitYaw : interiorState.returnYaw;
+      camera.position.set(rx + 0.45, ry + 2.2, rz + 3.9);
+      document.getElementById('interiorBadge').classList.add('hid');
+      updateWorldChunks(player.pos.x, player.pos.z);
+      updateHud();
+      toast('Zurück im Freien');
+      requestAnimationFrame(() => { fade.classList.remove('on'); interiorState.transitioning = false; });
+    }, 140);
+  }
+
+  function buildInteriorDoorMarkers() {
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xf4c76b, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false });
+    const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffd584 });
+    INTERIOR_DOORS.forEach((d) => {
+      const y = terrainHeight(d.x, d.z);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.02, 20), ringMat);
+      ring.rotation.x = -Math.PI * 0.5;
+      ring.position.set(d.x, y + 0.14, d.z);
+      getChunkGroup(d.x, d.z).add(ring);
+      [-1.15, 1.15].forEach((ox) => {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), lanternMat);
+        bulb.position.set(d.x + ox, y + 2.55, d.z - 0.35);
+        getChunkGroup(d.x, d.z).add(bulb);
+      });
+    });
+  }
+
   function buildWorld() {
     // 1) HORSESHOE OVERLOOK – Van-der-Linde-Lager (0, 0)
     addCampfire(0, 0);
@@ -3606,22 +4034,46 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       placed++;
     }
 
-    // 13) Bandenmitglieder, Fremde Personen & Stadt-NPCs
+    // 13) 31 Lebendige Bandenmitglieder, Fremde Personen & Stadt-NPCs + Betretbare Tür-Markierungen!
+    buildInteriorDoorMarkers();
     [
+      // Van-der-Linde Lager (Horseshoe Overlook)
       { name: 'Dutch van der Linde', role: 'mission', modelKey: 'cowboy', x: -2.8, z: -2.4, coat: 0x1e1818, pants: 0x1b1a1c, hat: 0x161414, band: 0xb52b22, lines: ['„Habe Vertrauen – ich habe einen Plan!“'] },
       { name: 'Pearson (Lagerkoch)', role: 'camp', modelKey: 'cowboy', x: 4.4, z: -2.4, coat: 0x6f5a44, pants: 0x3b352c, hat: 0x3d2e20, band: 0x7c6244, lines: ['„Der Eintopf köchelt schon!“'] },
       { name: 'John Marston', role: 'gang', modelKey: 'cowboy', x: -5.2, z: 3.1, coat: 0x383d46, pants: 0x26292e, hat: 0x2b221a, band: 0x8f7454, lines: ['„Wir müssen zusammenhalten!“'] },
       { name: 'Sadie Adler', role: 'gang', modelKey: 'cowgirl', x: 5.4, z: 4.0, coat: 0x7a5c38, pants: 0x3a2e22, hat: 0x3e2c1c, band: 0xd19c4b, lines: ['„Bereit für den nächsten Ritt!“'] },
+      { name: 'Hosea Matthews', role: 'gang', modelKey: 'cowboy', x: -1.4, z: 4.8, coat: 0x4f463c, pants: 0x2d2924, hat: 0x332820, band: 0xa4885c, lines: ['„Klugheit schlägt Blei, Arthur. Pass auf Dutch auf.“'] },
+      { name: 'Charles Smith', role: 'gang', modelKey: 'cowboy', x: 7.2, z: -1.8, coat: 0x5c422c, pants: 0x2f251b, hat: 0x2c2016, band: 0xb54428, lines: ['„Ich habe frische Hirschspuren am Fluss gesehen.“'] },
+      { name: 'Lenny Summers', role: 'gang', modelKey: 'cowboy', x: -6.8, z: -3.2, coat: 0x5e4d3a, pants: 0x2f2a24, hat: 0x36281c, band: 0xc29852, lines: ['„Ein Drink im Saloon von Valentine wäre mal wieder was!“'] },
+      { name: 'Uncle (Lager-Original)', role: 'gang', modelKey: 'cowboy', x: 2.2, z: 6.4, coat: 0x6d5d4e, pants: 0x3b332b, hat: 0x45382a, band: 0x8a7254, lines: ['„Mein Lumbago bringt mich noch um, Arthur…“'] },
       { name: 'Abigail Marston (Beecher’s Hope)', role: 'gang', modelKey: 'cowgirl', x: -196, z: 116, coat: 0x6b3a44, pants: 0x322226, hat: 0x3a281d, band: 0xdcb464, lines: ['„Endlich ein eigenes Zuhause, John.“'] },
+      // Valentine (New Hanover)
       { name: 'Sheriff Malloy (Valentine)', role: 'law', modelKey: 'cowboy', x: 141, z: -52, coat: 0x2a3548, pants: 0x1e2228, hat: 0x211b17, band: 0xe6c15a, lines: ['„Bleib sauber in Valentine.“'] },
       { name: 'Gemischtwarenhändler', role: 'shop', modelKey: 'cowboy', x: 108, z: -55, coat: 0x5c4b3b, pants: 0x2c2824, hat: 0x3a2c20, band: 0x8c7050, lines: ['„Hohe Ehre bringt 25% Rabatt!“'] },
-      { name: 'Trapper (Tall Trees)', role: 'trapper', modelKey: 'cowboy', x: -204, z: -18, coat: 0x4b3c28, pants: 0x2b2318, hat: 0x3a2a16, band: 0xb8402a, lines: ['„Perfekte 3-Sterne-Felle & Legendäre Trophäen kaufe ich sofort!“'] },
+      { name: 'Büchsenmacher (Valentine)', role: 'gunsmith', modelKey: 'cowboy', x: 114, z: -52, coat: 0x3c3a37, pants: 0x242220, hat: 0x241d18, band: 0xc8923e, lines: ['„Eine saubere Waffe rettet dir im Duell das Leben!“'] },
+      { name: 'Doktor (Valentine)', role: 'doctor', modelKey: 'cowboy', x: 132, z: -54, coat: 0x2c2e34, pants: 0x1e1f24, hat: 0x18191d, band: 0xd6ceb8, lines: ['„Brauchst du Tonikum oder Verbände, Fremder?“'] },
+      { name: 'Zeitungsjunge (Valentine)', role: 'news', modelKey: 'cowboy', x: 128, z: -48, coat: 0x665848, pants: 0x38322c, hat: 0x42382e, band: 0xb58d46, lines: ['„EXTRALBLATT! Überfall auf Cornwall-Zug im Herzland!“'] },
+      { name: 'Postkutschenfahrer', role: 'driver', modelKey: 'cowboy', x: 115, z: -38, coat: 0x543c26, pants: 0x2e241b, hat: 0x2b1e14, band: 0xa6743c, lines: ['„Die Straßen nach Rhodes wimmeln von Banditen!“'] },
+      { name: 'Viehtreiber (Valentine)', role: 'civilian', modelKey: 'cowboy', x: 148, z: -36, coat: 0x6b5239, pants: 0x332b23, hat: 0x423222, band: 0x99794c, lines: ['„Beste Rinder im ganzen New Hanover.“'] },
+      { name: 'Stadtbewohner (Valentine)', role: 'civilian', modelKey: 'cowboy', x: 121, z: -48, coat: 0x594438, pants: 0x2f2d2b, hat: 0x36281e, band: 0x77624c, lines: ['„Schöner Tag im Herzland.“'] },
+      // Rhodes & Lemoyne & Saint Denis
+      { name: 'Sheriff Leigh Gray (Rhodes)', role: 'law', modelKey: 'cowboy', x: 103, z: 145, coat: 0x333c48, pants: 0x22262c, hat: 0x28231c, band: 0xe6c15a, lines: ['„In Scarlett Meadows gilt das Wort der Grays.“'] },
+      { name: 'Schmied von Rhodes', role: 'gunsmith', modelKey: 'cowboy', x: 121, z: 152, coat: 0x47382e, pants: 0x282320, hat: 0x261e19, band: 0xb86832, lines: ['„Hufeisen, Gewehrläufe – ich schmiede alles.“'] },
+      { name: 'Südstaaten-Dame (Rhodes)', role: 'civilian', modelKey: 'cowgirl', x: 115, z: 146, coat: 0x824452, pants: 0x3f242c, hat: 0x4c2d35, band: 0xe8cb7c, lines: ['„Diese Hitze in Lemoyne ist kaum auszuhalten.“'] },
       { name: 'Hehler (Saint Denis)', role: 'trapper', modelKey: 'cowboy', x: 292, z: 264, coat: 0x2c2838, pants: 0x1d1c22, hat: 0x1a1820, band: 0x997a44, lines: ['„Keine Fragen – nur gute Geschäfte.“'] },
+      { name: 'Dame aus Saint Denis', role: 'civilian', modelKey: 'cowgirl', x: 288, z: 264, coat: 0x7a3446, pants: 0x3b1f29, hat: 0x28181f, band: 0xe2b866, lines: ['„Willkommen in Saint Denis.“'] },
+      { name: 'Hafenmeister (Saint Denis)', role: 'news', modelKey: 'cowboy', x: 312, z: 268, coat: 0x263547, pants: 0x1a222c, hat: 0x1c2530, band: 0xd4b254, lines: ['„Schiffe aus aller Welt legen hier an – und Pinkertons schauen zu.“'] },
+      { name: 'Straßenmusiker (Saint Denis)', role: 'civilian', modelKey: 'cowboy', x: 300, z: 262, coat: 0x5c362e, pants: 0x2a1e1a, hat: 0x261814, band: 0xd9a44e, lines: ['„Ein Lied über das alte Grenzland, mein Herr?“'] },
+      // West Elizabeth, Annesburg, Emerald Ranch, New Austin & Zufallsbegegnungen
+      { name: 'Trapper (Tall Trees)', role: 'trapper', modelKey: 'cowboy', x: -204, z: -18, coat: 0x4b3c28, pants: 0x2b2318, hat: 0x3a2a16, band: 0xb8402a, lines: ['„Perfekte 3-Sterne-Felle & Legendäre Trophäen kaufe ich sofort!“'] },
+      { name: 'Hafen-Kapitän (Blackwater)', role: 'news', modelKey: 'cowboy', x: -252, z: 92, coat: 0x233042, pants: 0x1b212b, hat: 0x19202a, band: 0xdec068, lines: ['„Seit dem Fähren-Überfall stehen hier überall Pinkertons!“'] },
+      { name: 'Pelzjäger (Strawberry)', role: 'trapper', modelKey: 'cowboy', x: -192, z: -124, coat: 0x58422d, pants: 0x32261a, hat: 0x3a2818, band: 0xb5502c, lines: ['„Oben am Lake Isabella streift der legendäre weiße Araber!“'] },
+      { name: 'Vorarbeiter (Annesburg)', role: 'civilian', modelKey: 'cowboy', x: 344, z: -112, coat: 0x3a3735, pants: 0x242220, hat: 0x26221e, band: 0x8f7448, lines: ['„Die Kohleminen fressen hier jeden Mann auf.“'] },
+      { name: 'Pferdehändler (Emerald Ranch)', role: 'shop', modelKey: 'cowboy', x: 208, z: 36, coat: 0x5e4934, pants: 0x30271e, hat: 0x36281c, band: 0xc29248, lines: ['„Ein gutes Pferd ist dein halbes Leben im Westen.“'] },
+      { name: 'Goldsucher (Heartlands)', role: 'news', modelKey: 'cowboy', x: 52, z: -32, coat: 0x6b5c46, pants: 0x3a3228, hat: 0x4a3c2a, band: 0xd9b84a, lines: ['„In den Bächen glitzert Gold – wenn dir kein Bär zuvorkommt!“'] },
       { name: 'Reisender (Schlangenbiss!)', role: 'encounter_snake', modelKey: 'cowboy', x: 64, z: 20, coat: 0x6b5b47, pants: 0x3b352c, hat: 0x453524, band: 0x8a6d48, lines: ['„Hilfe!! Eine Klapperschlange!“'] },
       { name: 'Entflohener Sträfling', role: 'encounter_convict', modelKey: 'cowboy', x: -82, z: 84, coat: 0x8e8d87, pants: 0x5d5c57, hat: 0x444444, band: 0x222222, lines: ['„Hilf mir aus den Ketten!“'] },
       { name: 'Jim „Boy“ Calloway (Duell!)', role: 'encounter_gunslinger', modelKey: 'cowboy', x: -162, z: 262, coat: 0x4a2626, pants: 0x221d1b, hat: 0x1c1512, band: 0xe6c15a, lines: ['„Bist du schnell genug für das Duell der Legenden?“'] },
-      { name: 'Stadtbewohner (Valentine)', role: 'civilian', modelKey: 'cowboy', x: 121, z: -48, coat: 0x594438, pants: 0x2f2d2b, hat: 0x36281e, band: 0x77624c, lines: ['„Schöner Tag im Herzland.“'] },
-      { name: 'Dame aus Saint Denis', role: 'civilian', modelKey: 'cowgirl', x: 288, z: 264, coat: 0x7a3446, pants: 0x3b1f29, hat: 0x28181f, band: 0xe2b866, lines: ['„Willkommen in Saint Denis.“'] },
       { name: 'Saloon-Wirt (Armadillo)', role: 'shop', modelKey: 'cowboy', x: -165, z: 246, coat: 0x6e472b, pants: 0x2c241d, hat: 0x332215, band: 0xd19a48, lines: ['„Heiß in New Austin, Partner! Lust auf Blackjack?“'] }
     ].forEach((d) => {
       const ch = buildCharacter({ modelKey: d.modelKey, coatColor: d.coat, pantsColor: d.pants, hatColor: d.hat, bandColor: d.band });
@@ -3774,6 +4226,16 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     const k = e.code;
     if (player.death.active) { if (k === 'Space' || k === 'Enter' || k === 'KeyE') { e.preventDefault(); requestDeathRespawn(); } return; }
+    if (missionCutscene.active) {
+      if (k === 'Space' || k === 'Enter' || k === 'KeyE') { e.preventDefault(); advanceMissionCutscene(); }
+      else if (k === 'Escape') { e.preventDefault(); endMissionCutscene(); }
+      return;
+    }
+    if (actionGame.active) {
+      if (k === 'Space' || k === 'Enter' || k === 'KeyE') { e.preventDefault(); triggerActionInput(); }
+      else if (k === 'Escape') { e.preventDefault(); cancelActionMiniGame(); }
+      return;
+    }
     if (dlgState.active) { if (k === 'Space' || k === 'Enter' || k === 'KeyE') { e.preventDefault(); advanceDialogue(); } return; }
     keys[k] = true;
     if (k === 'Tab' || k === 'KeyI') { e.preventDefault(); toggleMenu(); return; }
@@ -4194,25 +4656,594 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     updateHud();
   }
 
+  // ---------- 15b. ECHTE INTERAKTIVE AKTIONEN (KEIN LANGWEILIGES NUR-E-DRÜCKEN!) ----------
+  const actionGame = {
+    active: false, mode: 'pry_work', title: '', desc: '', btnLabel: 'AUSFÜHREN!',
+    step: 0, need: 3, needle: 0.1, dir: 1, speed: 0.72,
+    zoneStart: 0.36, zoneEnd: 0.64, charge: 0, armed: false,
+    onSuccess: null, onFail: null
+  };
+
+  function renderActionPips(failFlash = false) {
+    const pips = document.getElementById('abPips');
+    if (!pips) return;
+    pips.innerHTML = '';
+    if (actionGame.mode === 'dynamite' || actionGame.mode === 'quickdraw') {
+      pips.style.display = 'none';
+      return;
+    }
+    pips.style.display = 'flex';
+    for (let i = 0; i < actionGame.need; i++) {
+      const el = document.createElement('div');
+      el.className = 'ab-pip' + (i < actionGame.step ? ' ok' : (failFlash && i === actionGame.step ? ' fail' : ''));
+      pips.appendChild(el);
+    }
+  }
+
+  function setupActionZone() {
+    const ag = actionGame;
+    const zEl = document.getElementById('abZone');
+    const fillEl = document.getElementById('abFill');
+    const needleEl = document.getElementById('abNeedle');
+    const btn = document.getElementById('btnActDo');
+    const badge = document.getElementById('abBadge');
+    if (ag.mode === 'lockpick') {
+      const w = Math.max(0.18, 0.27 - ag.step * 0.03);
+      ag.zoneStart = 0.16 + Math.random() * (0.68 - w);
+      ag.zoneEnd = ag.zoneStart + w;
+      ag.speed = 0.78 + ag.step * 0.22;
+      zEl.className = 'ab-zone gold'; zEl.style.display = 'block';
+      zEl.style.left = (ag.zoneStart * 100) + '%'; zEl.style.width = ((ag.zoneEnd - ag.zoneStart) * 100) + '%';
+      fillEl.style.width = '0%'; needleEl.style.display = 'block';
+      badge.textContent = `BOLZEN ${ag.step + 1} / ${ag.need}`;
+      btn.textContent = ag.btnLabel || 'RASTEN!'; btn.classList.remove('ready-go');
+    } else if (ag.mode === 'dynamite') {
+      ag.charge = 0; ag.armed = false;
+      zEl.className = 'ab-zone red'; zEl.style.display = 'block';
+      zEl.style.left = '82%'; zEl.style.width = '18%';
+      fillEl.style.width = '0%'; needleEl.style.display = 'none';
+      badge.textContent = '0%';
+      btn.textContent = 'PUMPEN! (SCHNELL TIPPEN)'; btn.classList.remove('ready-go');
+    } else if (ag.mode === 'quickdraw') {
+      ag.needle = 0.02; ag.speed = 0.44;
+      ag.zoneStart = 0.66; ag.zoneEnd = 0.94;
+      zEl.className = 'ab-zone red'; zEl.style.display = 'block';
+      zEl.style.left = '66%'; zEl.style.width = '28%';
+      fillEl.style.width = '0%'; needleEl.style.display = 'block';
+      badge.textContent = 'FOKUS';
+      btn.textContent = 'WARTE AUF ROTEN BEREICH...'; btn.classList.remove('ready-go');
+    } else {
+      const w = 0.28;
+      ag.zoneStart = 0.22 + Math.random() * (0.56 - w);
+      ag.zoneEnd = ag.zoneStart + w;
+      ag.speed = 0.68 + ag.step * 0.15;
+      zEl.className = 'ab-zone'; zEl.style.display = 'block';
+      zEl.style.left = (ag.zoneStart * 100) + '%'; zEl.style.width = ((ag.zoneEnd - ag.zoneStart) * 100) + '%';
+      fillEl.style.width = '0%'; needleEl.style.display = 'block';
+      badge.textContent = `SCHRITT ${ag.step + 1} / ${ag.need}`;
+      btn.textContent = ag.btnLabel || 'AUSFÜHREN!'; btn.classList.remove('ready-go');
+    }
+    renderActionPips(false);
+  }
+
+  function startActionMiniGame({ mode = 'pry_work', title = 'AKTION', desc = '', btnLabel = 'AUSFÜHREN!', need = 3, onSuccess = null, onFail = null }) {
+    if (actionGame.active || player.death.active || missionCutscene.active) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    Object.assign(actionGame, { active: true, mode, title, desc, btnLabel, step: 0, need, needle: 0.08, dir: 1, charge: 0, armed: false, onSuccess, onFail });
+    document.getElementById('abTitle').textContent = title;
+    document.getElementById('abDesc').textContent = desc || (
+      mode === 'lockpick' ? 'Tippe RASTEN! genau im goldenen Schloss-Bereich (3 Bolzen).' :
+      mode === 'dynamite' ? 'Tippe schnell PUMPEN! bis 100% und dann ZÜNDEN!' :
+      mode === 'quickdraw' ? 'Warte bis die Nadel den roten ZIEH!-Bereich erreicht – dann sofort feuern!' :
+      'Tippe genau im grünen Bereich, um die Aktion sauber auszuführen.'
+    );
+    setupActionZone();
+    document.getElementById('actionBox').classList.remove('hid');
+    player.interactT = 1.2;
+  }
+
+  function cancelActionMiniGame() {
+    if (!actionGame.active) return;
+    actionGame.active = false;
+    document.getElementById('actionBox').classList.add('hid');
+    if (typeof actionGame.onFail === 'function') actionGame.onFail();
+  }
+
+  function completeActionMiniGame() {
+    const cb = actionGame.onSuccess;
+    const mode = actionGame.mode;
+    actionGame.active = false;
+    document.getElementById('actionBox').classList.add('hid');
+    player.interactT = 0.7;
+    if (mode === 'dynamite') {
+      AudioFX.explosion();
+      for (let i = 0; i < 18; i++) {
+        spawnParticle(
+          new THREE.Vector3(player.pos.x + (Math.random() - 0.5) * 1.5, player.pos.y + 0.8, player.pos.z + (Math.random() - 0.5) * 1.5),
+          new THREE.Vector3((Math.random() - 0.5) * 7.5, 2.5 + Math.random() * 5.2, (Math.random() - 0.5) * 7.5),
+          i % 2 === 0 ? 0xff7b22 : 0x5c4b3c, 0.85, 1.15, -5.5
+        );
+      }
+    } else {
+      AudioFX.honor(true);
+    }
+    if (typeof cb === 'function') cb();
+  }
+
+  function triggerActionInput() {
+    if (!actionGame.active) return;
+    const ag = actionGame;
+    player.interactT = 0.85;
+    if (ag.mode === 'dynamite') {
+      if (ag.armed) { completeActionMiniGame(); return; }
+      ag.charge = Math.min(100, ag.charge + 22);
+      AudioFX.lockClick(true);
+      document.getElementById('abFill').style.width = ag.charge + '%';
+      document.getElementById('abBadge').textContent = Math.round(ag.charge) + '%';
+      if (ag.charge >= 84) {
+        ag.armed = true;
+        const btn = document.getElementById('btnActDo');
+        btn.textContent = 'JETZT ZÜNDEN!'; btn.classList.add('ready-go');
+      }
+      return;
+    }
+    if (ag.mode === 'quickdraw') {
+      if (ag.needle >= ag.zoneStart && ag.needle <= ag.zoneEnd) {
+        AudioFX.shot('revolver');
+        completeActionMiniGame();
+      } else if (ag.needle < ag.zoneStart) {
+        AudioFX.lockClick(false);
+        toast('Zu früh gezogen! Warte auf den roten ZIEH!-Bereich!', 'red');
+        ag.needle = 0.02;
+      } else {
+        AudioFX.shot('revolver');
+        damagePlayer(22, 'Im Duell zu langsam gezogen');
+        ag.needle = 0.02;
+      }
+      return;
+    }
+    // lockpick oder pry_work
+    if (ag.needle >= ag.zoneStart && ag.needle <= ag.zoneEnd) {
+      AudioFX.lockClick(true);
+      ag.step++;
+      if (ag.step >= ag.need) { completeActionMiniGame(); return; }
+      setupActionZone();
+    } else {
+      AudioFX.lockClick(false);
+      renderActionPips(true);
+      toast(ag.mode === 'lockpick' ? 'Bolzen abgerutscht! Genau im goldenen Bereich rasten.' : 'Daneben! Im grünen Bereich tippen.', 'red');
+    }
+  }
+
+  function tickActionMiniGame(rawDt) {
+    if (!actionGame.active) return;
+    const ag = actionGame;
+    player.interactT = Math.max(player.interactT, 0.35);
+    if (ag.mode === 'dynamite') {
+      if (!ag.armed && ag.charge > 0) {
+        ag.charge = Math.max(0, ag.charge - rawDt * 18);
+        document.getElementById('abFill').style.width = ag.charge + '%';
+        document.getElementById('abBadge').textContent = Math.round(ag.charge) + '%';
+      }
+      return;
+    }
+    if (ag.mode === 'quickdraw') {
+      ag.needle += ag.speed * rawDt;
+      const inZone = ag.needle >= ag.zoneStart && ag.needle <= ag.zoneEnd;
+      const btn = document.getElementById('btnActDo');
+      btn.classList.toggle('ready-go', inZone);
+      btn.textContent = inZone ? 'JETZT ZIEHEN!' : 'WARTE AUF ROTEN BEREICH...';
+      document.getElementById('abBadge').textContent = inZone ? 'ZIEH!' : 'FOKUS';
+      if (ag.needle >= 0.99) {
+        AudioFX.shot('revolver');
+        damagePlayer(24, 'Im Duell erschossen');
+        ag.needle = 0.02;
+      }
+      document.getElementById('abNeedle').style.left = (Math.min(0.99, ag.needle) * 100) + '%';
+      return;
+    }
+    ag.needle += ag.dir * ag.speed * rawDt;
+    if (ag.needle >= 0.97) { ag.needle = 0.97; ag.dir = -1; }
+    else if (ag.needle <= 0.03) { ag.needle = 0.03; ag.dir = 1; }
+    document.getElementById('abNeedle').style.left = (ag.needle * 100) + '%';
+    const inZone = ag.needle >= ag.zoneStart && ag.needle <= ag.zoneEnd;
+    document.getElementById('btnActDo').classList.toggle('ready-go', inZone);
+  }
+
+  function detectMissionActionMode(st) {
+    const txt = ((st.prompt || '') + ' ' + (st.label || '') + ' ' + (st.short || '')).toLowerCase();
+    if (/spreng|barrikade|destille|dynamit|brücke/.test(txt)) return { mode: 'dynamite', btnLabel: 'PUMPEN!' };
+    if (/tresor|schloss|handschell|kette|kasse|knack|befrei|sicher/.test(txt)) return { mode: 'lockpick', btnLabel: 'RASTEN!' };
+    return { mode: 'pry_work', btnLabel: (st.short || 'AUSFÜHREN').toUpperCase() + '!' };
+  }
+
+  // ---------- 15c. KINO-CUTSCENES NACH JEDER MISSION (ALLE 20 KAPITEL · ECHTE RDR2-STORY!) ----------
+  const MISSION_CUTSCENES = {
+    1: {
+      kicker: 'KAPITEL 1 · COLTER ABGESCHLOSSEN', title: 'AUS DEM EISSTURM',
+      shots: [
+        { cam: 'hero_low', speaker: 'Arthur Morgan', role: 'Vollstrecker · Van-der-Linde-Bande', line: '„Der Schnee schluckt alles hier oben… die Spuren von Blackwater, unsere Fehler – aber nicht die Pinkertons.“' },
+        { cam: 'wide_pan', speaker: 'Dutch van der Linde', role: 'Bandenanführer · Grizzlies West', line: '„Hör mir zu, Arthur: Sobald der Sturm bricht, ziehen wir hinab ins Herzland. Ein paar große Coups – und dann segeln wir in die Freiheit.“' },
+        { cam: 'sunset_pullback', speaker: 'Hosea Matthews', role: 'Stimme der Vernunft', line: '„Bete nur, dass wir in diesen Bergen nicht mehr als unser Gold verloren haben, mein Junge…“' }
+      ]
+    },
+    2: {
+      kicker: 'KAPITEL 1 · DER ZUGÜBERFALL', title: 'CORNWALLS ZORN',
+      shots: [
+        { cam: 'hero_low', speaker: 'Arthur Morgan', role: 'Auf den Gleisen · Ambarino', line: '„Die Anleihen von Leviticus Cornwall sind in unseren Taschen. Aber ein Mann wie Cornwall vergisst niemals.“' },
+        { cam: 'wide_pan', speaker: 'Dutch van der Linde', role: 'Bandenanführer', line: '„Lass ihn ruhig toben! Der Frühling kommt – wir schlagen unser neues Lager bei Horseshoe Overlook auf!“' }
+      ]
+    },
+    3: {
+      kicker: 'KAPITEL 2 · HORSESHOE OVERLOOK', title: 'EIN FUNKE HOFFNUNG',
+      shots: [
+        { cam: 'hero_low', speaker: 'Pearson', role: 'Lagerkoch · Horseshoe Overlook', line: '„Frisches Wild über dem Feuer! Zum ersten Mal seit Blackwater lachen die Leute am Lagerfeuer wieder.“' },
+        { cam: 'wide_pan', speaker: 'Arthur Morgan', role: 'Blick über die Heartlands', line: '„Grüne Hügel, warmer Wind… Für einen kurzen Moment fühlt es sich an, als könnten wir diesem Leben wirklich entkommen.“' }
+      ]
+    },
+    4: {
+      kicker: 'KAPITEL 2 · VALENTINE', title: 'RUHE VOR DEM STURM',
+      shots: [
+        { cam: 'hero_low', speaker: 'Sheriff Malloy', role: 'Gesetzeshüter · Valentine', line: '„Die O’Driscolls sind raus aus meiner Stadt – aber behalt deinen Colt ruhig, Fremder. Ich habe Augen überall.“' },
+        { cam: 'over_shoulder', speaker: 'Arthur Morgan', role: 'Hauptstraße von Valentine', line: '„Noch kennen sie unseren Namen hier nicht. Doch Dutch plant bereits den nächsten großen Zug…“' }
+      ]
+    },
+    5: {
+      kicker: 'KAPITEL 2 · STRAWBERRY', title: 'EIN GEFÄHRLICHER FREUND',
+      shots: [
+        { cam: 'hero_low', speaker: 'Micah Bell', role: 'Gesetzloser · Big Valley', line: '„Haha! Gute Arbeit, Morgan! Ohne ein bisschen Blut und Pulverdampf macht das Leben doch keinen Spaß!“' },
+        { cam: 'over_shoulder', speaker: 'Arthur Morgan', role: 'Nachdenklich', line: '„Ich hätte ihn in dieser Zelle lassen sollen. Immer wenn Micah in Dutchs Nähe ist, werden die Pläne rücksichtsloser…“' }
+      ]
+    },
+    6: {
+      kicker: 'KAPITEL 2 · DIE SCHATZSUCHE', title: 'DER SCHATTEN DER PINKERTONS',
+      shots: [
+        { cam: 'wide_pan', speaker: 'Arthur Morgan', role: 'Am Dakota River', line: '„Agent Milton hat uns am Fluss gefunden. Er bot mir Freiheit für Dutchs Kopf – aber Verrat liegt mir nicht im Blut.“' },
+        { cam: 'sunset_pullback', speaker: 'Hosea Matthews', role: 'Ratgeber der Bande', line: '„Das Gesetz rückt enger, Arthur. Unsere Zeit im Herzland läuft ab – bald müssen wir weiter nach Süden.“' }
+      ]
+    },
+    7: {
+      kicker: 'KAPITEL 2 · DER SCHLAUERE WEG', title: 'BLUT IN VALENTINE',
+      shots: [
+        { cam: 'hero_low', speaker: 'Leviticus Cornwall', role: 'Industriemagnat · Valentine', line: '„Van der Linde! Sie können sich nicht ewig verstecken – meine Männer werden Sie bis ans Ende der Welt jagen!“' },
+        { cam: 'wide_pan', speaker: 'Dutch van der Linde', role: 'Aufbruch nach Lemoyne', line: '„Packt die Wagen zusammen! Horseshoe Overlook ist verbrannt – wir reiten hinunter nach Lemoyne!“' }
+      ]
+    },
+    8: {
+      kicker: 'KAPITEL 3 · CLEMENS POINT', title: 'DIE FEHDE DES SÜDENS',
+      shots: [
+        { cam: 'hero_low', speaker: 'Arthur Morgan', role: 'Scarlett Meadows · Lemoyne', line: '„Roter Staub, alte Plantagen und zwei reiche Familien voller Hass – Dutch glaubt, wir können beide austricksen.“' },
+        { cam: 'wide_pan', speaker: 'Hosea Matthews', role: 'Warnung', line: '„Wir sind nicht mehr so clever, wie Dutch glaubt, Arthur. Die Grays und Braithwaites sind gefährlicher, als sie aussehen.“' }
+      ]
+    },
+    9: {
+      kicker: 'KAPITEL 3 · RHODES', title: 'DER STERN DES HILFSSHERIFFS',
+      shots: [
+        { cam: 'hero_low', speaker: 'Arthur Morgan', role: 'Rhodes · Scarlett Meadows', line: '„Ein Gesetzloser mit einem Sheriff-Stern an der Brust – wenn Hosea recht hat, endet dieses Doppelspiel im Feuer.“' },
+        { cam: 'over_shoulder', speaker: 'Dutch van der Linde', role: 'Bandenanführer', line: '„Noch ein Schritt, Arthur – dann holen wir uns das Gold der Südstaaten-Familien!“' }
+      ]
+    },
+    10: {
+      kicker: 'KAPITEL 3 · BAYOU NWA', title: 'FLAMMEN IM SUMPF',
+      shots: [
+        { cam: 'wide_pan', speaker: 'Arthur Morgan', role: 'Über den brennenden Kesseln', line: '„Die Schwarzbrenner-Destille der Braithwaites brennt bis auf die Grundmauern nieder – der Rauch steigt über ganz Lemoyne auf.“' },
+        { cam: 'hero_low', speaker: 'John Marston', role: 'Entsetzt im Lager', line: '„Arthur! Schnell zurück! Die Braithwaites haben Jack aus dem Lager entführt!!“' }
+      ]
+    },
+    11: {
+      kicker: 'KAPITEL 3 · BRAITHWAITE MANOR', title: 'ASCHE ÜBER DER EICHEN-ALLEE',
+      shots: [
+        { cam: 'wide_pan', speaker: 'Arthur Morgan', role: 'Vor Braithwaite Manor', line: '„Wir ritten schweigend die alte Eichen-Allee hinunter – vereint wie in alten Tagen. Doch Jack ist bereits in Saint Denis.“' },
+        { cam: 'sunset_pullback', speaker: 'Dutch van der Linde', role: 'Blick nach Osten', line: '„Dann holen wir unseren Jungen aus den Klauen von Angelo Bronte – willkommen in der modernen Welt, Arthur!“' }
+      ]
+    },
+    12: {
+      kicker: 'KAPITEL 4 · SAINT DENIS', title: 'DIE STADT AUS RAUCH UND GOLD',
+      shots: [
+        { cam: 'wide_pan', speaker: 'Arthur Morgan', role: 'Straßen von Saint Denis', line: '„Straßenbahnen, Fabrikschlote und Männer in Anzügen, die mehr stehlen als jede Bande… Diese Welt hat keinen Platz mehr für uns.“' },
+        { cam: 'hero_low', speaker: 'John Marston', role: 'Mit Jack im Arm', line: '„Jack ist wieder bei Abigail. Danke, Arthur – ohne dich hätten wir ihn nie zurückbekommen.“' }
+      ]
+    },
+    13: {
+      kicker: 'KAPITEL 4 · DER BANKÜBERFALL', title: 'DER PREIS DER GIER',
+      shots: [
+        { cam: 'hero_low', speaker: 'Arthur Morgan', role: 'Flucht zu den Docks', line: '„Hosea… unser weisester Freund – erschossen vor der Bank. Mit ihm starb der letzte Rest von Dutchs Gewissen.“' },
+        { cam: 'sunset_pullback', speaker: 'Dutch van der Linde', role: 'Im Sturm auf See', line: '„Wir überleben das, Arthur! Ein letztes Mal Vertrauen – nur noch ein einziger Coup!“' }
+      ]
+    },
+    14: {
+      kicker: 'KAPITEL 5 · RÜCKKEHR AUS GUARMA', title: 'VERFOLGT IM NEBEL',
+      shots: [
+        { cam: 'wide_pan', speaker: 'Sadie Adler', role: 'Sumpfversteck Lakay', line: '„Während ihr verschollen wart, habe ich die Bande zusammengehalten. Aber jemand muss den Pinkertons unseren Standort verraten haben!“' },
+        { cam: 'hero_low', speaker: 'Arthur Morgan', role: 'Schwer atmend', line: '„Ein Verräter in unseren eigenen Reihen… und dieser verfluchte Husten lässt nicht mehr nach.“' }
+      ]
+    },
+    15: {
+      kicker: 'KAPITEL 5 · DIE DIAGNOSE', title: 'ZEIT DER WAHRHEIT',
+      shots: [
+        { cam: 'hero_low', speaker: 'Arthur Morgan', role: 'Allein auf den Straßen von Saint Denis', line: '„Tuberkulose. Unheilbar. Ein ganzes Leben im Sattel – und jetzt bleiben mir nur noch Wochen, um etwas Richtiges zu tun.“' },
+        { cam: 'sunset_pullback', speaker: 'Arthur Morgan', role: 'Entschlossen', line: '„Ich kann mich selbst nicht mehr retten… aber ich kann John, Abigail und dem kleinen Jack ein Leben schenken.“' }
+      ]
+    },
+    16: {
+      kicker: 'KAPITEL 6 · BEAVER HOLLOW', title: 'BRÜDER GEGEN DEN WAHN',
+      shots: [
+        { cam: 'hero_low', speaker: 'John Marston', role: 'Am Ufer von Annesburg', line: '„Dutch wollte mich einfach sterben lassen, Arthur! Micah hat ihn komplett vergiftet.“' },
+        { cam: 'over_shoulder', speaker: 'Arthur Morgan', role: 'Hand auf Johns Schulter', line: '„Wenn der Moment kommt, John, dann reite weg und schau niemals zurück. Versprich es mir!“' }
+      ]
+    },
+    17: {
+      kicker: 'KAPITEL 6 · MEIN LETZTER JUNGE', title: 'DER BRUCH MIT DUTCH',
+      shots: [
+        { cam: 'hero_low', speaker: 'Arthur Morgan', role: 'Vor den brennenden Ölfeldern', line: '„Dutch sah mich am Boden liegen – und ging einfach weiter. Zwanzig Jahre Treue, ausgelöscht in einem Augenblick.“' },
+        { cam: 'sunset_pullback', speaker: 'Arthur Morgan', role: 'Letzter Ritt ins Lager', line: '„Es ist vorbei. Ein letztes Mal reite ich zurück – für die Wahrheit über Micah und für Johns Familie.“' }
+      ]
+    },
+    18: {
+      kicker: 'KAPITEL 6 · RED DEAD REDEMPTION', title: 'IM GOLDENEN SONNENAUFGANG',
+      shots: [
+        { cam: 'hero_low', speaker: 'Arthur Morgan', role: '1899 · Letzte Worte', line: '„Ich habe dir alles gegeben, was ich hatte, Dutch… Ich habe es wirklich versucht.“' },
+        { cam: 'sunset_pullback', speaker: 'Erzähler', role: '1899 -> 1907 · Epilog beginnt', line: '„Mit dem Sonnenaufgang über den Bergen endet Arthur Morgans Reise in Frieden. Acht Jahre später übernimmst du die Rolle von JOHN MARSTON.“' }
+      ]
+    },
+    19: {
+      kicker: 'EPILOG I · 1907 · BEECHER’S HOPE', title: 'EIN NEUES LEBEN',
+      shots: [
+        { cam: 'wide_pan', speaker: 'John Marston', role: 'Rancher · Beecher’s Hope', line: '„Ein eigenes Dach, freies Land und ein Morgen ohne Flucht… Arthur hätte über diesen Anblick gelächelt.“' },
+        { cam: 'hero_low', speaker: 'Sadie Adler', role: 'Mit dem Gewehr im Sattel', line: '„Genieß diesen Frieden, John – aber morgen reiten Charles und ich zum Mount Hagen. Wir haben Micah Bell gefunden.“' }
+      ]
+    },
+    20: {
+      kicker: 'EPILOG II · FINALE · AMERICAN VENOM', title: 'LEGENDE DES WESTENS',
+      shots: [
+        { cam: 'hero_low', speaker: 'John Marston', role: 'Gipfel des Mount Hagen · 1907', line: '„Micah Bell ist Geschichte – das Blackwater-Gold gehört uns, und Arthurs Verrat ist endlich gesühnt.“' },
+        { cam: 'wide_pan', speaker: 'Abigail Marston', role: 'Beecher’s Hope · West Elizabeth', line: '„Du hast dein Versprechen gehalten, John. Willkommen zu Hause – für immer.“' },
+        { cam: 'sunset_pullback', speaker: 'ABENDROT 1899 · ABGESCHLOSSEN', role: '100% Open-World freigeschaltet', line: '„Die gesamte RDR2-Saga ist vollendet! Erkunde jetzt frei alle 5 Staaten, betritt Saloons & Banken, jage Legendäre Tiere und hol dir 100%!“' }
+      ]
+    }
+  };
+
+  const missionCutscene = { active: false, chNum: 0, data: null, shotIdx: 0, shotT: 0, onDone: null, typing: null };
+
+  function playMissionCutscene(ch, onDone = null) {
+    if (!ch || player.death.active) { if (onDone) onDone(); return; }
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (dlgState.active) closeDialogue();
+    if (actionGame.active) cancelActionMiniGame();
+    if (!menuModal.classList.contains('hid')) toggleMenu(false);
+    const data = MISSION_CUTSCENES[ch.num] || {
+      kicker: `${ch.act.toUpperCase()} · ABGESCHLOSSEN`,
+      title: ch.title,
+      shots: [{ cam: 'hero_low', speaker: heroDisplayName(), role: ch.place, line: '„Wieder einen Schritt näher an der Freiheit – weiter geht der Ritt.“' }]
+    };
+    missionCutscene.active = true; missionCutscene.chNum = ch.num; missionCutscene.data = data;
+    missionCutscene.shotIdx = 0; missionCutscene.shotT = 0; missionCutscene.onDone = onDone;
+    player.aiming = false; player.firstPerson = false;
+    if (player.char) player.char.group.visible = true;
+    if (player.fpWeapon) player.fpWeapon.visible = false;
+    document.getElementById('mcKicker').textContent = data.kicker;
+    document.getElementById('mcTitle').textContent = data.title;
+    document.body.classList.add('mission-cutscene');
+    document.getElementById('missionCutscene').classList.add('show');
+    AudioFX.cutsceneChord();
+    showMissionCutsceneShot(0);
+  }
+
+  function showMissionCutsceneShot(idx) {
+    const mc = missionCutscene;
+    if (!mc.active || !mc.data) return;
+    if (idx >= mc.data.shots.length) { endMissionCutscene(); return; }
+    mc.shotIdx = idx; mc.shotT = 0;
+    const sh = mc.data.shots[idx];
+    document.getElementById('mcStep').textContent = `SZENE ${idx + 1} / ${mc.data.shots.length}`;
+    document.getElementById('mcSpeaker').textContent = sh.speaker;
+    document.getElementById('mcRole').textContent = sh.role || 'Abendrot 1899';
+    document.getElementById('btnMcNext').textContent = idx + 1 >= mc.data.shots.length ? 'Fortfahren' : 'Weiter';
+    const dots = document.getElementById('mcDots');
+    dots.innerHTML = mc.data.shots.map((_, i) => `<span class="mc-dot${i === idx ? ' on' : ''}"></span>`).join('');
+    const lineEl = document.getElementById('mcLine');
+    clearInterval(mc.typing);
+    lineEl.textContent = '';
+    let ci = 0;
+    const pitch = sh.speaker.includes('Dutch') ? 132 : (sh.speaker.includes('Sadie') || sh.speaker.includes('Abigail') ? 220 : 150);
+    mc.typing = setInterval(() => {
+      ci += 2;
+      lineEl.textContent = sh.line.slice(0, ci);
+      if (ci % 8 === 0) AudioFX.voice(pitch);
+      if (ci >= sh.line.length) { clearInterval(mc.typing); mc.typing = null; }
+    }, 16);
+  }
+
+  function advanceMissionCutscene() {
+    const mc = missionCutscene;
+    if (!mc.active || !mc.data) return;
+    if (mc.typing) {
+      clearInterval(mc.typing); mc.typing = null;
+      const sh = mc.data.shots[mc.shotIdx];
+      if (sh) document.getElementById('mcLine').textContent = sh.line;
+      return;
+    }
+    showMissionCutsceneShot(mc.shotIdx + 1);
+  }
+
+  function endMissionCutscene() {
+    const mc = missionCutscene;
+    if (!mc.active) return;
+    clearInterval(mc.typing); mc.typing = null;
+    mc.active = false;
+    document.getElementById('missionCutscene').classList.remove('show');
+    document.body.classList.remove('mission-cutscene');
+    const cb = mc.onDone; mc.onDone = null;
+    if (typeof cb === 'function') cb();
+  }
+
+  // ---------- 15d. REICHE NPC-INTERAKTIONEN (DRAUSSEN & IN GEBÄUDEN!) ----------
+  function openRichNpcDialogue(n, isInterior = false) {
+    if (!n) return;
+    n.waveT = 2.0;
+    const role = n.role || 'civilian';
+    if (role === 'bartender') {
+      openDialogue([{
+        speaker: n.name, role: 'Saloon-Wirt', text: '„Was darf’s sein, Cowboy? Ein guter Kentucky-Whiskey wärmt das Blut – oder willst du die neuesten Gerüchte aus der Gegend hören?“',
+        choices: [
+          { label: 'Whiskey bestellen ($3 · +Gesundheit & +Dead Eye)', tag: 'DRINK', action: () => { if (S.money < 3) return toast('Nicht genug Geld ($3).', 'red'); S.money -= 3; S.cores.hpRing = Math.min(100, S.cores.hpRing + 35); S.cores.deRing = 100; S.cores.de = 100; updateHud(); toast('Whiskey getrunken! Dead Eye voll!', 'grn'); } },
+          { label: 'Nach Gerüchten & Beute fragen', honor: 2, reply: { speaker: n.name, role: 'Saloon-Wirt', text: '„Man munkelt, im Tresor der Lemoyne National Bank in Saint Denis liegen fette Goldbarren – und am Lake Isabella wurde ein schneeweißer Araber gesichtet!“' } },
+          { label: 'Nur ein freundlicher Gruß.', honor: 3 }
+        ]
+      }], isInterior ? null : n);
+      return;
+    }
+    if (role === 'gambler') {
+      openDialogue([{
+        speaker: n.name, role: 'Saloon-Spieler', text: '„Setz dich ruhig an den grünen Tisch! Traust du dich eine Runde Blackjack um $10?“',
+        choices: [
+          { label: 'An den Blackjack-Tisch setzen ($10)', tag: 'BLACKJACK', action: () => setTimeout(() => { toggleMenu(true, 'activities'); bjStart(); }, 120) },
+          { label: 'Vielleicht später.', tag: 'Weiter' }
+        ]
+      }], isInterior ? null : n);
+      return;
+    }
+    if (role === 'gunsmith') {
+      openDialogue([{
+        speaker: n.name, role: 'Büchsenmacher · 1899', text: '„Deine Läufe riechen nach Schwarzpulver! Soll ich dir Waffenöl geben oder möchtest du deine Waffe selbst auf Hochglanz reinigen?“',
+        choices: [
+          { label: 'Waffe jetzt selbst reinigen (Interaktive Aktion!)', tag: 'REINIGEN', action: () => setTimeout(() => startActionMiniGame({ mode: 'pry_work', title: 'WAFFE REINIGEN', desc: 'Poliere Lauf & Trommel sauber im grünen Bereich (3 Schritte)!', btnLabel: 'POLIEREN!', need: 3, onSuccess: () => { S.cond[S.wepIdx] = 100; updateHud(); toast(`${WEAPONS[S.wepIdx].name} auf 100% Hochglanz gebracht!`, 'grn'); } }), 120) },
+          { label: 'Munition für alle Waffen auffüllen ($12)', tag: 'MUNITION', action: () => { if (S.money < 12) return toast('Nicht genug Geld ($12).', 'red'); S.money -= 12; S.ammo = [54, 48, 24, 24]; updateHud(); toast('Alle Munitionsvorräte aufgefüllt!', 'grn'); } },
+          { label: 'Danke, ich schaue mich nur um.', tag: 'Weiter' }
+        ]
+      }], isInterior ? null : n);
+      return;
+    }
+    if (role === 'doctor') {
+      openDialogue([{
+        speaker: n.name, role: 'Arzt · 1899', text: '„Du siehst mitgenommen aus, Fremder. Ein Wunder-Tonikum stellt Gesundheit und Dead Eye sofort wieder her.“',
+        choices: [
+          { label: 'Wunder-Tonikum kaufen ($8)', tag: 'HEILUNG', action: () => { if (S.money < 8) return toast('Nicht genug Geld ($8).', 'red'); S.money -= 8; S.inv.tonic++; S.cores.hp = 100; S.cores.hpRing = 100; updateHud(); toast('Geheilt & +1 Tonikum im Inventar!', 'grn'); } },
+          { label: 'Mir geht es gut, Doktor.', honor: 2 }
+        ]
+      }], isInterior ? null : n);
+      return;
+    }
+    if (role === 'storekeeper') {
+      openDialogue([{
+        speaker: n.name, role: 'Gemischtwarenhändler', text: '„Willkommen in meinem Laden! Mit hoher Ehre bekommst du bei mir satte Rabatte auf Vorräte und Kleidung.“',
+        choices: [
+          { label: 'Laden & Trapper-Angebot öffnen', tag: 'HANDEL', action: () => setTimeout(() => toggleMenu(true, 'trapper'), 120) },
+          { label: 'Bis zum nächsten Mal.', honor: 2 }
+        ]
+      }], isInterior ? null : n);
+      return;
+    }
+    if (role === 'sheriff_in') {
+      openDialogue([{
+        speaker: n.name, role: 'Sheriff-Büro', text: S.bounty > 0 ? `„Du hast $${S.bounty} Kopfgeld auf deinem Kopf! Begleiche deine Schulden, sonst hetze ich dir die Kopfgeldjäger auf den Hals!“` : '„Hinter den Gittern sitzt wieder ein O’Driscoll. Wenn du ehrliches Geld verdienen willst, nimm dir einen Steckbrief vom Brett!“',
+        choices: [
+          { label: 'Steckbrief-Kopfgelder ansehen', tag: 'KOPFGELD', action: () => setTimeout(() => toggleMenu(true, 'activities'), 120) },
+          { label: 'Ich halte mich ans Gesetz, Sheriff.', honor: 4 }
+        ]
+      }], null);
+      return;
+    }
+    if (role === 'prisoner') {
+      openDialogue([{
+        speaker: n.name, role: 'Hinter Gittern', text: '„Hey! Lass mich hier raus, Cowboy – ich verrate dir auch ein Geheimnis über die O’Driscolls!“',
+        choices: [
+          { label: 'Bleib schön in deiner Zelle, Bandit.', honor: 6, reply: { speaker: n.name, role: 'Gefangener', text: '„Verfluchter Moralapostel!“' } },
+          { label: 'Spotten & weitergehen', honor: -2 }
+        ]
+      }], null);
+      return;
+    }
+    if (role === 'banker') {
+      openDialogue([{
+        speaker: n.name, role: 'Lemoyne National Bank', text: '„Guten Tag, mein Herr! Unser neuer Stahltresor im Hinterraum gilt als absolut unknackbar…“',
+        choices: [
+          { label: 'Beeindruckende Bank, mein Herr.', honor: 3 },
+          { label: 'Nichts ist unknackbar…', honor: -4 }
+        ]
+      }], null);
+      return;
+    }
+    if (role === 'news' || role === 'driver') {
+      openDialogue([{
+        speaker: n.name, role: 'Grenzland-Stimmen · 1899', text: n.lines ? n.lines[0] : '„Es liegen unruhige Zeiten in der Luft…“',
+        choices: [
+          { label: 'Neuigkeiten & Tipps anhören (+Ehre)', honor: 3, reply: { speaker: n.name, role: 'Hinweis', text: '„Tipp: Du kannst viele Saloons, Läden, Sheriff-Büros und sogar die Bank in Saint Denis direkt durch die leuchtende Eingangstür betreten!“' } },
+          { label: 'Weiterreiten.', tag: 'Weiter' }
+        ]
+      }], isInterior ? null : n);
+      return;
+    }
+    if (role === 'family' || role === 'gang_in' || role === 'saloon_guest') {
+      openDialogue([{
+        speaker: n.name, role: role === 'family' ? 'Beecher’s Hope' : 'Gespräch',
+        text: role === 'family' ? '„Es tut so gut, endlich nicht mehr auf der Flucht zu sein. Ruh dich ruhig am Kamin oder im Bett aus!“' :
+              role === 'gang_in' ? '„Draußen heult der Schneesturm, Arthur – bleib kurz am Kamin und wärm deine Knochen auf!“' :
+              '„Ein herrlicher Abend im Saloon! Wenn du ein ruhiges Händchen hast, probier dein Glück am Blackjack-Tisch.“',
+        choices: [
+          { label: 'Freundlich antworten (+Ehre)', honor: 4, reply: { speaker: n.name, role: 'Antwort', text: '„Pass gut auf dich auf da draußen.“' } },
+          { label: 'Bis gleich.', tag: 'Weiter' }
+        ]
+      }], null);
+      return;
+    }
+    // Standard-Stadtbewohner mit echter Auswahl (Grüßen / Plaudern / Provozieren / Ausrauben!)
+    const shortLine = (n.lines && n.lines[0]) || '„Guten Tag, Reisender.“';
+    openDialogue([{
+      speaker: n.name, role: 'Bewohner · 1899', text: shortLine,
+      choices: [
+        { label: 'Freundlich grüßen (+Ehre)', honor: 4, reply: { speaker: n.name, role: 'Freundlich', text: '„Freut mich, noch anständige Leute im Westen zu treffen!“' } },
+        { label: 'Nach der Gegend fragen', honor: 1, reply: { speaker: n.name, role: 'Tipp', text: '„Achte auf die goldenen Laternen an den Türen – in Saloons, Läden und die Bank kannst du richtig hineingehen!“' } },
+        { label: 'Provozieren (-Ehre)', honor: -5, reply: { speaker: n.name, role: 'Erschrocken', text: '„Such dir jemand anderen für Ärger, Cowboy!“' } }
+      ]
+    }], isInterior ? null : n);
+  }
+
   function findNearestContext() {
+    if (actionGame.active || missionCutscene.active || player.death.active) return null;
+    // A) IM INNENRAUM EINES BETRETBAREN GEBÄUDES!
+    if (interiorState.active) {
+      for (const st of interiorState.stations) {
+        if (Math.hypot(player.pos.x - st.x, player.pos.z - st.z) < st.r) {
+          return { kind: 'int_station', short: st.short, target: st, label: st.label };
+        }
+      }
+      let bestIn = null, bestD = 3.4;
+      for (const n of interiorState.npcs) {
+        const d = Math.hypot(player.pos.x - n.localPos.x, player.pos.z - n.localPos.z);
+        if (d < bestD) { bestD = d; bestIn = n; }
+      }
+      if (bestIn) {
+        return { kind: 'int_npc', short: 'Reden', target: bestIn, label: `<kbd>E</kbd> Mit ${bestIn.name} sprechen` };
+      }
+      return null;
+    }
+
+    // B) DRAUSSEN IN DER OFFENEN WELT
     if (activeMissionObj && activeMissionObj.pos.distanceTo(player.pos) < 5.2) {
       const st = activeMissionObj.st;
-      return { kind: 'mission_obj', short: st.short || 'Aktion', label: `<kbd>E</kbd> ${st.prompt || st.label}` };
+      return { kind: 'mission_obj', short: st.short || 'Aktion', label: `<kbd>E</kbd> ${st.prompt || st.label} (Aktion!)` };
+    }
+    // Betretbare Gebäude-Türen prüfen!
+    for (const d of INTERIOR_DOORS) {
+      if (Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < 3.7) {
+        return { kind: 'enter_door', short: 'Eintreten', target: d, label: `<kbd>E</kbd> Betreten: ${d.name}` };
+      }
     }
     if (wildArabian && !wildArabian.tamed && wildArabian.pos.distanceTo(player.pos) < 6.0) {
-      return { kind: 'tame_arabian', short: 'Zähmen', label: `<kbd>E</kbd> Legendären Weißen Araber zähmen (Nebenquest)` };
+      return { kind: 'tame_arabian', short: 'Zähmen', label: `<kbd>E</kbd> Legendären Weißen Araber zähmen (Aktion!)` };
     }
     if (dinoBoneSite && !S.sideQuests.dino_bones && dinoBoneSite.pos.distanceTo(player.pos) < 6.0) {
-      return { kind: 'dino_bones', short: 'Knochen', label: `<kbd>E</kbd> Dinosaurier-Knochen untersuchen (Nebenquest)` };
+      return { kind: 'dino_bones', short: 'Knochen', label: `<kbd>E</kbd> Dinosaurier-Knochen ausgraben (Aktion!)` };
     }
     if (swampGhost && !S.sideQuests.ghost_bayou && swampGhost.group.position.distanceTo(player.pos) < 9.0) {
       return { kind: 'ghost_bayou', short: 'Geist', label: `<kbd>E</kbd> Erscheinung im Bayou untersuchen (Nebenquest)` };
     }
     if (steamTrain.group && steamTrain.robbedCooldown <= 0 && steamTrain.group.position.distanceTo(player.pos) < 11.5) {
-      return { kind: 'rob_train', short: 'Zugraub', label: `<kbd>E</kbd> Dampfzug überfallen (+$110 Beute · -Ehre)` };
+      return { kind: 'rob_train', short: 'Zugraub', label: `<kbd>E</kbd> Zug-Safe knacken (+$110 Beute · Schlossknacken!)` };
     }
     for (const a of animals) {
-      if (!a.alive && !a.skinned && a.pos.distanceTo(player.pos) < 5.0) return { kind: 'skin', short: 'Häuten', target: a, label: `<kbd>E</kbd> ${a.name} häuten (${a.stars}/3 Sterne)` };
+      if (!a.alive && !a.skinned && a.pos.distanceTo(player.pos) < 5.0) return { kind: 'skin', short: 'Häuten', target: a, label: `<kbd>E</kbd> ${a.name} häuten (${a.stars}/3 Sterne · Aktion!)` };
     }
     let bestNpc = null, bestD = 6.0;
     for (const n of npcs) { const d = n.pos.distanceTo(player.pos); if (d < bestD) { bestD = d; bestNpc = n; } }
@@ -4223,11 +5254,15 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       if (bestNpc.role === 'gang') return { kind: 'gang', short: 'Reden', target: bestNpc, label: `<kbd>E</kbd> Mit ${bestNpc.name} sprechen` };
       if (bestNpc.role === 'trapper' || bestNpc.role === 'shop') return { kind: 'trapper', short: 'Handeln', target: bestNpc, label: `<kbd>E</kbd> Mit ${bestNpc.name} sprechen / Handeln` };
       if (bestNpc.role === 'law') return { kind: 'law', short: 'Sheriff', target: bestNpc, label: `<kbd>E</kbd> Mit ${bestNpc.name} sprechen` };
-      if (bestNpc.role === 'encounter_snake' && !bestNpc.helped) return { kind: 'snake', short: 'Retten', target: bestNpc, label: `<kbd>E</kbd> Medizin geben (Nebenquest +Ehre)` };
-      if (bestNpc.role === 'encounter_convict' && !bestNpc.helped) return { kind: 'convict', short: 'Befreien', target: bestNpc, label: `<kbd>E</kbd> Ketten öffnen (Nebenquest +$50)` };
-      if (bestNpc.role === 'encounter_gunslinger' && !S.sideQuests.gunslinger) return { kind: 'gunslinger', short: 'Duell', target: bestNpc, label: `<kbd>E</kbd> Jim „Boy“ Calloway zum Duell fordern (Nebenquest)` };
+      if (bestNpc.role === 'gunsmith' || bestNpc.role === 'doctor' || bestNpc.role === 'news' || bestNpc.role === 'driver') {
+        const shortNpc = bestNpc.name.split(' (')[0];
+        return { kind: 'rich_npc', short: 'Reden', target: bestNpc, label: `<kbd>E</kbd> Mit ${shortNpc} sprechen` };
+      }
+      if (bestNpc.role === 'encounter_snake' && !bestNpc.helped) return { kind: 'snake', short: 'Retten', target: bestNpc, label: `<kbd>E</kbd> Schlangenbiss verbinden (Aktion +Ehre)` };
+      if (bestNpc.role === 'encounter_convict' && !bestNpc.helped) return { kind: 'convict', short: 'Befreien', target: bestNpc, label: `<kbd>E</kbd> Ketten knacken (Schlossknacken +$50)` };
+      if (bestNpc.role === 'encounter_gunslinger' && !S.sideQuests.gunslinger) return { kind: 'gunslinger', short: 'Duell', target: bestNpc, label: `<kbd>E</kbd> Quick-Draw Duell gegen Jim Calloway!` };
       const shortNpc = bestNpc.name.split(' (')[0];
-      return { kind: 'npc', short: 'Grüßen', target: bestNpc, label: `<kbd>E</kbd> Grüßen · <kbd>R</kbd> Raub (${shortNpc})` };
+      return { kind: 'npc', short: 'Reden', target: bestNpc, label: `<kbd>E</kbd> Sprechen · <kbd>R</kbd> Raub (${shortNpc})` };
     }
     if (!player.mounted && horse.pos.distanceTo(player.pos) < 5.2) return { kind: 'horse', short: 'Reiten', target: horse, label: `<kbd>E</kbd> Auf ${S.horseName} aufsitzen · <kbd>T</kbd> Quest-Hilfe` };
     if (Math.hypot(player.pos.x, player.pos.z) < 5.5 || Math.hypot(player.pos.x + 198, player.pos.z - 120) < 5.5) return { kind: 'campfire', short: 'Rasten', label: `<kbd>E</kbd> Am Lagerfeuer rasten &amp; Eintopf essen` };
@@ -4236,28 +5271,96 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   }
 
   function handleContextAction() {
+    if (actionGame.active) { triggerActionInput(); return; }
+    if (missionCutscene.active) { advanceMissionCutscene(); return; }
+    if (player.death.active) { requestDeathRespawn(false); return; }
     const ctx = findNearestContext();
-    if (!ctx) { if (player.mounted) toggleMountHorse(); return; }
+    if (!ctx) { if (player.mounted && !interiorState.active) toggleMountHorse(); return; }
+
+    // Innenraum-Stationen & Innenraum-NPCs
+    if (ctx.kind === 'enter_door') { enterInterior(ctx.target); return; }
+    if (ctx.kind === 'int_npc') { openRichNpcDialogue(ctx.target, true); return; }
+    if (ctx.kind === 'int_station') {
+      const st = ctx.target;
+      if (st.kind === 'exit') { exitInterior(); return; }
+      if (st.kind === 'whiskey') {
+        if (S.money < 3) return toast('Nicht genug Geld ($3).', 'red');
+        S.money -= 3; S.cores.hpRing = Math.min(100, S.cores.hpRing + 35); S.cores.deRing = 100; S.cores.de = 100;
+        player.interactT = 0.65; AudioFX.honor(true); updateHud();
+        toast('Kentucky-Whiskey genossen! +Gesundheit & Dead Eye 100%', 'grn'); return;
+      }
+      if (st.kind === 'blackjack') { toggleMenu(true, 'activities'); bjStart(); return; }
+      if (st.kind === 'store_buy') { toggleMenu(true, 'trapper'); return; }
+      if (st.kind === 'bounty_board') { toggleMenu(true, 'activities'); return; }
+      if (st.kind === 'sleep_bed') {
+        S.cores.hp = S.cores.st = S.cores.de = S.cores.hpRing = S.cores.stRing = S.cores.deRing = 100;
+        S.hour = 7.0; player.interactT = 0.6; updateHud(); persistSave();
+        toast('Ausgeruht bis zum Morgen – alle Kerne auf 100%!', 'grn'); return;
+      }
+      if (st.kind === 'warm_fire') {
+        S.cores.hp = Math.min(100, S.cores.hp + 30); S.cores.st = 100; S.cores.stRing = 100;
+        player.interactT = 0.65; updateHud();
+        toast('Am prasselnden Kamin aufgewärmt & heißen Kaffee getrunken!', 'grn'); return;
+      }
+      if (st.kind === 'bank_vault') {
+        if (interiorState.vaultCracked) return toast('Der Bank-Tresor wurde bereits ausgeräumt!', 'red');
+        startActionMiniGame({
+          mode: 'lockpick', title: 'BANK-TRESOR KNACKEN',
+          desc: 'Knacke alle 3 Stahl-Bolzen der Lemoyne National Bank!', btnLabel: 'BOLZEN RASTEN!', need: 3,
+          onSuccess: () => {
+            interiorState.vaultCracked = true; S.money += 180; shiftHonor(-18); addBounty(45);
+            toast('TRESOR GEKNACKT! +$180 Goldbarren erbeutet! Verschwinde bevor die Pinkertons kommen!', 'grn');
+            updateHud(); persistSave();
+          }
+        });
+        return;
+      }
+      return;
+    }
+
+    // Missions-Objekt: IMMER echte interaktive Aktion (Schlossknacken / Dynamit / Hebeln)!
     if (ctx.kind === 'mission_obj' && activeMissionObj) {
-      player.interactT = 0.72;
-      const msg = activeMissionObj.st.doneMsg || 'Missionsziel erfüllt!';
-      toast(msg, 'grn');
-      AudioFX.honor(true);
-      advanceMissionStage();
+      const objRef = activeMissionObj;
+      const spec = detectMissionActionMode(objRef.st);
+      startActionMiniGame({
+        mode: spec.mode,
+        title: (objRef.st.label || 'MISSIONSZIEL').toUpperCase(),
+        desc: objRef.st.prompt || objRef.st.obj,
+        btnLabel: spec.btnLabel,
+        need: 3,
+        onSuccess: () => {
+          const msg = objRef.st.doneMsg || 'Missionsziel erfüllt!';
+          toast(msg, 'grn');
+          advanceMissionStage();
+        }
+      });
       return;
     }
     if (ctx.kind === 'tame_arabian') {
-      player.interactT = 0.65;
-      wildArabian.tamed = true; scene.remove(wildArabian.group);
-      S.sideQuests.arabian = true; S.horseBreed = 'arabian'; S.horseName = 'Weißer Araber'; S.horseBond = Math.max(S.horseBond, 3);
-      setupHorseModel(); horse.pos.copy(player.pos).add(new THREE.Vector3(2.5, 0, 0));
-      toast('Nebenquest abgeschlossen: Legendären Weißen Araber am Lake Isabella gezähmt!', 'grn');
-      persistSave(); updateHud(); return;
+      startActionMiniGame({
+        mode: 'pry_work', title: 'WEISSEN ARABER ZÄHMEN',
+        desc: 'Beruhige das wilde Pferd im grünen Rhythmus-Bereich (3 Schritte)!', btnLabel: 'BERUHIGEN!', need: 3,
+        onSuccess: () => {
+          wildArabian.tamed = true; scene.remove(wildArabian.group);
+          S.sideQuests.arabian = true; S.horseBreed = 'arabian'; S.horseName = 'Weißer Araber'; S.horseBond = Math.max(S.horseBond, 3);
+          setupHorseModel(); horse.pos.copy(player.pos).add(new THREE.Vector3(2.5, 0, 0));
+          toast('Nebenquest abgeschlossen: Legendären Weißen Araber am Lake Isabella gezähmt!', 'grn');
+          persistSave(); updateHud();
+        }
+      });
+      return;
     }
     if (ctx.kind === 'dino_bones') {
-      player.interactT = 0.65; S.sideQuests.dino_bones = true; S.money += 85; shiftHonor(8);
-      toast('Nebenquest abgeschlossen: Dinosaurier-Knochen für Deborah MacGuinness gefunden! +$85', 'grn');
-      persistSave(); updateHud(); return;
+      startActionMiniGame({
+        mode: 'pry_work', title: 'FOSSIL AUSGRABEN',
+        desc: 'Lege die Dinosaurier-Knochen vorsichtig frei (3 Schritte)!', btnLabel: 'FREILEGEN!', need: 3,
+        onSuccess: () => {
+          S.sideQuests.dino_bones = true; S.money += 85; shiftHonor(8);
+          toast('Nebenquest abgeschlossen: Dinosaurier-Knochen für Deborah MacGuinness gefunden! +$85', 'grn');
+          persistSave(); updateHud();
+        }
+      });
+      return;
     }
     if (ctx.kind === 'ghost_bayou') {
       player.interactT = 0.65; S.sideQuests.ghost_bayou = true; S.money += 60; shiftHonor(6);
@@ -4266,26 +5369,40 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       persistSave(); updateHud(); return;
     }
     if (ctx.kind === 'rob_train') {
-      player.interactT = 0.7; steamTrain.robbedCooldown = 90;
-      const loot = 95 + Math.floor(Math.random() * 50);
-      S.money += loot; S.stats.trainsRobbed++; shiftHonor(-14);
-      toast(`ZUGÜBERFALL ERFOLGREICH! +$${loot} Beute! Flieh vor den Kopfgeldjägern!`, 'grn');
-      addBounty(35); persistSave(); updateHud(); return;
+      startActionMiniGame({
+        mode: 'lockpick', title: 'ZUG-SAFE KNACKEN',
+        desc: 'Knacke das Schloss des Gepäckwagen-Safes während der Fahrt (3 Bolzen)!', btnLabel: 'RASTEN!', need: 3,
+        onSuccess: () => {
+          steamTrain.robbedCooldown = 90;
+          const loot = 105 + Math.floor(Math.random() * 55);
+          S.money += loot; S.stats.trainsRobbed++; shiftHonor(-14);
+          toast(`ZUGÜBERFALL ERFOLGREICH! +$${loot} Beute! Flieh vor den Kopfgeldjägern!`, 'grn');
+          addBounty(35); persistSave(); updateHud();
+        }
+      });
+      return;
     }
     if (ctx.kind === 'horse') return toggleMountHorse();
     if (ctx.kind === 'fish') return toggleFishing();
     if (ctx.kind === 'skin') {
-      player.interactT = 0.75;
-      const a = ctx.target; a.skinned = true; S.stats.hunted++;
-      if (a.stars === 3) { S.inv.pelts3++; S.stats.perfectPelts++; } else if (a.stars === 2) S.inv.pelts2++; else S.inv.pelts1++;
-      S.inv.venison += 2;
-      toast(`Fell (${a.stars}/3 Sterne) & 2x Wildfleisch erhalten! (${S.stats.hunted} gejagt)`, 'grn');
-      const info = getActiveStage();
-      if (info && info.st.type === 'hunt' && S.stats.hunted >= (info.st.needHunted || 3)) {
-        toast('Genug Wild erlegt! Kehre jetzt zu Pearson ins Lager (0, 0) zurück!', 'grn');
-        advanceMissionStage();
-      }
-      checkChapterProgress(); persistSave(); return;
+      const a = ctx.target;
+      startActionMiniGame({
+        mode: 'pry_work', title: `${a.name.toUpperCase()} HÄUTEN`,
+        desc: 'Führe 3 saubere Schnitte im grünen Bereich aus, um das Fell zu sichern!', btnLabel: 'HÄUTEN!', need: 3,
+        onSuccess: () => {
+          a.skinned = true; S.stats.hunted++;
+          if (a.stars === 3) { S.inv.pelts3++; S.stats.perfectPelts++; } else if (a.stars === 2) S.inv.pelts2++; else S.inv.pelts1++;
+          S.inv.venison += 2;
+          toast(`Fell (${a.stars}/3 Sterne) & 2x Wildfleisch erhalten! (${S.stats.hunted} gejagt)`, 'grn');
+          const info = getActiveStage();
+          if (info && info.st.type === 'hunt' && S.stats.hunted >= (info.st.needHunted || 3)) {
+            toast('Genug Wild erlegt! Kehre jetzt zu Pearson ins Lager (0, 0) zurück!', 'grn');
+            advanceMissionStage();
+          }
+          checkChapterProgress(); persistSave();
+        }
+      });
+      return;
     }
     if (ctx.kind === 'mission') {
       ctx.target.waveT = 2.0;
@@ -4302,19 +5419,23 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
     if (ctx.kind === 'gang') {
       ctx.target.waveT = 2.0; const n = ctx.target;
-      openDialogue([{ speaker: n.name, role: S.protagonist === 'john' ? '1907 · Familie & Freunde' : 'Van-der-Linde-Bande', text: n.lines[0], choices: [{ label: 'Wir halten zusammen.', honor: 4, reply: { speaker: n.name, role: 'Vertrauter', text: '„Darauf kannst du zählen.“' } }, { label: 'Pass auf dich auf.', tag: 'Weiter' }] }], n);
+      openDialogue([{ speaker: n.name, role: S.protagonist === 'john' ? '1907 · Familie & Freunde' : 'Van-der-Linde-Bande', text: n.lines[0], choices: [{ label: 'Wir halten zusammen.', honor: 4, reply: { speaker: n.name, role: 'Vertrauter', text: '„Darauf kannst du zählen.“' } }, { label: 'Wie steht es um Dutch?', honor: 1, reply: { speaker: n.name, role: 'Nachdenklich', text: '„Er redet immer noch von Tahiti… aber sein Blick hat sich verändert.“' } }, { label: 'Pass auf dich auf.', tag: 'Weiter' }] }], n);
       return;
     }
     if (ctx.kind === 'law') {
       const info = getActiveStage();
       if (info && info.st.type === 'talk_npc' && info.st.npcRole === 'law') advanceMissionStage();
-      else openDialogue([{ speaker: ctx.target.name, role: 'Sheriff · Valentine', text: S.bounty > 0 ? `„Du hast $${S.bounty} Kopfgeld! Zahl es beim Postamt.“` : '„Ruhiger Tag in Valentine. Schau an das Kopfgeld-Brett im Tagebuch, wenn du Arbeit suchst!“', choices: [{ label: 'Kopfgeld-Steckbriefe öffnen', tag: 'Kopfgeld', action: () => setTimeout(() => toggleMenu(true, 'activities'), 120) }, { label: 'Bis dann, Sheriff.', tag: 'Weiter' }] }], ctx.target);
+      else openDialogue([{ speaker: ctx.target.name, role: 'Sheriff · Gesetzeshüter', text: S.bounty > 0 ? `„Du hast $${S.bounty} Kopfgeld! Zahl es beim Postamt.“` : '„Ruhiger Tag in der Stadt. Schau an das Kopfgeld-Brett im Sheriff-Büro oder im Tagebuch, wenn du Arbeit suchst!“', choices: [{ label: 'Kopfgeld-Steckbriefe öffnen', tag: 'Kopfgeld', action: () => setTimeout(() => toggleMenu(true, 'activities'), 120) }, { label: 'Bis dann, Sheriff.', tag: 'Weiter' }] }], ctx.target);
       return;
     }
     if (ctx.kind === 'trapper') {
       const info = getActiveStage();
       if (info && info.st.type === 'talk_npc' && info.st.npcRole === 'fence' && ctx.target.name.includes('Hehler')) { advanceMissionStage(); return; }
       toggleMenu(true, 'trapper'); return;
+    }
+    if (ctx.kind === 'rich_npc' || ctx.kind === 'npc') {
+      openRichNpcDialogue(ctx.target, false);
+      return;
     }
     if (ctx.kind === 'campfire') {
       player.interactT = 0.65;
@@ -4323,31 +5444,64 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       toast('Am Lagerfeuer gerastet – alle Kerne 100%!', 'grn'); persistSave(); return;
     }
     if (ctx.kind === 'snake') {
-      player.interactT = 0.65; ctx.target.helped = true; S.sideQuests.snake = true;
-      openDialogue([{ speaker: 'Reisender', role: 'Nebenquest · Schlangenbiss', text: '„Hilfe!! Eine Klapperschlange hat mich gebissen! Hast du Medizin?“', choices: [{ label: 'Hier, nimm meine Medizin!', honor: 15, money: 35, reply: { speaker: 'Reisender', role: 'Gerettet', text: '„Du hast mein Leben gerettet! Nimm diese $35!“' } }, { label: 'Kein Mitleid.', honor: -10, reply: { speaker: 'Reisender', role: 'Verzweifelt', text: '„Bitte…“' } }] }], ctx.target);
+      const targetNpc = ctx.target;
+      startActionMiniGame({
+        mode: 'pry_work', title: 'SCHLANGENBISS VERSORGEN',
+        desc: 'Ziehe das Gift heraus und lege den Verband im grünen Bereich an (3 Schritte)!', btnLabel: 'VERBINDEN!', need: 3,
+        onSuccess: () => {
+          targetNpc.helped = true; S.sideQuests.snake = true; S.money += 35; shiftHonor(15);
+          openDialogue([{ speaker: 'Geretteter Reisender', role: 'Nebenquest abgeschlossen', text: '„Du hast mir das Leben gerettet! Hier, nimm diese $35 – und schau beim Händler vorbei!“' }], targetNpc);
+          updateHud(); persistSave();
+        }
+      });
       return;
     }
     if (ctx.kind === 'convict') {
-      player.interactT = 0.65; ctx.target.helped = true; S.sideQuests.convict = true;
-      openDialogue([{ speaker: 'Entflohener Sträfling', role: 'Nebenquest · Ketten', text: '„Zerschlage meine Ketten und ich verrate dir ein $50-Versteck!“', choices: [{ label: 'Ketten öffnen', honor: 8, money: 50, reply: { speaker: 'Entflohener Sträfling', role: 'Frei', text: '„Danke, Partner! Hier sind $50!“' } }, { label: 'Bleib in deinen Ketten.', honor: 4, reply: { speaker: heroDisplayName(), role: 'Gesetzloser', text: '„Nicht mein Problem.“' } }] }], ctx.target);
+      const targetNpc = ctx.target;
+      startActionMiniGame({
+        mode: 'lockpick', title: 'FUSSKETTEN KNACKEN',
+        desc: 'Knacke alle 3 Bolzen der Gefängniskette im goldenen Bereich!', btnLabel: 'RASTEN!', need: 3,
+        onSuccess: () => {
+          targetNpc.helped = true; S.sideQuests.convict = true; S.money += 50; shiftHonor(8);
+          openDialogue([{ speaker: 'Befreiter Sträfling', role: 'Nebenquest abgeschlossen', text: '„Endlich frei! Wie versprochen – hier sind $50 aus meinem Versteck!“' }], targetNpc);
+          updateHud(); persistSave();
+        }
+      });
       return;
     }
     if (ctx.kind === 'gunslinger') {
-      openDialogue([{ speaker: 'Jim „Boy“ Calloway', role: 'Nebenquest · Der Edelste aller Männer', text: '„Man sagt, du bist der schnellste Schütze im Westen! Ziehe deinen Revolver – auf drei!“', choices: [{ label: 'Ich nehme das Duell an! (Dead Eye bereit!)', tag: 'DUELL!', action: () => { spawnEnemy({ name: 'Jim „Boy“ Calloway', x: -162, z: 274, coat: 0x5c2222, hp: 155, bounty: 65, gunslingerDuel: true, elite: true, noRespawn: true }); toast('DUELL GESTARTET! Schalte Calloway mit Dead Eye (Q) aus!', 'red'); } }, { label: 'Später, alter Mann.', tag: 'Abbrechen' }] }], ctx.target);
+      const targetNpc = ctx.target;
+      openDialogue([{
+        speaker: 'Jim „Boy“ Calloway', role: 'Nebenquest · Quick-Draw Duell',
+        text: '„Man sagt, du bist der schnellste Schütze im Westen! Hand an den Colt – warte auf das Signal und ZIEH!“',
+        choices: [
+          {
+            label: 'Quick-Draw Duell starten!', tag: 'DUELL!',
+            action: () => setTimeout(() => startActionMiniGame({
+              mode: 'quickdraw', title: 'QUICK-DRAW DUELL · CALLOWAY',
+              desc: 'Hand am Halfter – tippe JETZT ZIEHEN! sobald die Nadel im roten Bereich ist!',
+              onSuccess: () => {
+                S.sideQuests.gunslinger = true; S.money += 110; shiftHonor(10);
+                toast('BLITZSCHNELLER TREFFER! Du hast Jim „Boy“ Calloway im Duell besiegt! +$110', 'grn');
+                updateHud(); persistSave();
+              }
+            }), 150)
+          },
+          { label: 'Später, alter Mann.', tag: 'Abbrechen' }
+        ]
+      }], targetNpc);
       return;
-    }
-    if (ctx.kind === 'npc') {
-      ctx.target.waveT = 1.8; showSubtitle(`${ctx.target.name}: ${ctx.target.lines[0]}`); shiftHonor(3);
     }
   }
 
   function handleNpcOrReload() {
+    if (actionGame.active || missionCutscene.active || player.death.active) return;
     const ctx = findNearestContext();
     if (ctx && ctx.kind === 'intimidate') {
       ctx.target.witness = false; ctx.target.fleeTimer = 0; document.getElementById('hudWitness').classList.add('hid');
       showSubtitle(`${heroDisplayName()}: „Du hast nichts gesehen, verstanden?“`); toast('Zeuge eingeschüchtert!', 'grn'); return;
     }
-    if (ctx && ctx.kind === 'npc' && ctx.target.role !== 'gang' && !ctx.target.robbed) {
+    if (ctx && (ctx.kind === 'npc' || ctx.kind === 'rich_npc') && ctx.target.role !== 'gang' && !ctx.target.robbed) {
       const n = ctx.target; n.robbed = true; const loot = 14 + Math.floor(Math.random() * 24);
       S.money += loot; shiftHonor(-12); showSubtitle(`${heroDisplayName()}: „Her mit dem Geld!“ (+$${loot})`);
       triggerWitness(n); toast(`-12 Ehre · +$${loot}! Einschüchtern mit R!`, 'red'); persistSave(); return;
@@ -4356,7 +5510,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   }
 
   function checkChapterProgress() {
-    if (S.won || dlgState.active) return;
+    if (S.won || dlgState.active || missionCutscene.active || interiorState.active) return;
     const info = getActiveStage(); if (!info) return;
     ensureMissionWave();
     if (info.st.type === 'arrive' && Math.hypot(player.pos.x - info.st.target.x, player.pos.z - info.st.target.z) < (info.st.arriveR || 20)) {
@@ -4378,6 +5532,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   }
 
   function quickTravelToMission() {
+    if (interiorState.active) exitInterior();
     if (S.activeBountyId) {
       const b = BOUNTY_CONTRACTS.find((x) => x.id === S.activeBountyId);
       if (b) { travelTo(b.x + 18, b.z + 18, `Kopfgeld: ${b.name}`); activateGoldenGuide(); return; }
@@ -4394,29 +5549,37 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 
   function completeChapter() {
     const ch = CHAPTERS[S.chapter - 1]; if (!ch) return;
+    const prevAct = ch.act;
     S.money += ch.reward; S.stats.missions++;
     S.missionKills = 0; S.missionStage = 0; spawnedMissionKey = ''; clearMissionObj();
-    if (S.chapter >= CHAPTERS.length) {
+    const finishedAll = S.chapter >= CHAPTERS.length;
+    if (finishedAll) {
       S.won = true;
-      showStoryBanner('RDR2 SAGA ABGESCHLOSSEN', 'LEGENDE DES WESTENS', `Alle 20 mehrstufigen Story-Missionen & Epilog geschafft! +$${ch.reward}`, 5200);
-      toast(`ALLE 20 RDR2-MISSIONEN & EPILOG ABGESCHLOSSEN! +$${ch.reward}`, 'grn');
     } else {
-      const prevAct = ch.act;
       S.chapter++;
       if (S.chapter >= 19 && S.protagonist !== 'john') { S.protagonist = 'john'; S.outfit = 'rancher'; setupPlayerModel(); }
-      const next = CHAPTERS[S.chapter - 1];
-      showStoryBanner(
-        next.act !== prevAct ? next.act.toUpperCase() : `MISSION ${ch.num}/20 ABGESCHLOSSEN · +$${ch.reward}`,
-        next.title,
-        `Nächstes Ziel: ${next.place} — Tippe „Zur Mission“ oder folge dem goldenen Marker!`,
-        4200
-      );
-      toast(`Mission ${ch.num}/20 abgeschlossen! +$${ch.reward}`, 'grn');
       ensureMissionWave();
-      guideActiveUntil = performance.now() + 28000;
-      setTimeout(() => { if (gameRunning && !dlgState.active) openDialogue(next.introNodes); }, 650);
     }
     updateHud(); persistSave();
+
+    // NACH JEDER MISSION: Echte 3D-Kino-Cutscene mit Story-Fortsetzung!
+    playMissionCutscene(ch, () => {
+      if (finishedAll) {
+        showStoryBanner('RDR2 SAGA ABGESCHLOSSEN', 'LEGENDE DES WESTENS', `Alle 20 mehrstufigen Story-Missionen & Epilog geschafft! +$${ch.reward}`, 5200);
+        toast(`ALLE 20 RDR2-MISSIONEN & EPILOG ABGESCHLOSSEN! +$${ch.reward}`, 'grn');
+      } else {
+        const next = CHAPTERS[S.chapter - 1];
+        showStoryBanner(
+          next.act !== prevAct ? next.act.toUpperCase() : `MISSION ${ch.num}/20 ABGESCHLOSSEN · +$${ch.reward}`,
+          next.title,
+          `Nächstes Ziel: ${next.place} — Tippe „Zur Mission“ oder folge dem goldenen Marker!`,
+          4200
+        );
+        toast(`Mission ${ch.num}/20 abgeschlossen! +$${ch.reward}`, 'grn');
+        guideActiveUntil = performance.now() + 28000;
+        setTimeout(() => { if (gameRunning && !dlgState.active && !missionCutscene.active && !player.death.active) openDialogue(next.introNodes); }, 550);
+      }
+    });
   }
 
   // ---------- 16. Angeln, Blackjack-Minispiel & Online ----------
@@ -4657,6 +5820,12 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   document.querySelectorAll('#mTabs .mtab').forEach((b) => b.addEventListener('click', () => { activeMenuTab = b.dataset.t; renderMenuTab(); }));
 
   function travelTo(tx, tz, msg = 'Reise abgeschlossen!') {
+    if (interiorState.active) {
+      interiorState.active = false; interiorState.door = null; interiorGroup.visible = false;
+      setExteriorVisible(true);
+      if (scene.fog) { scene.fog.near = isFastGpu ? 70 : 120; scene.fog.far = isFastGpu ? 260 : 620; }
+      document.getElementById('interiorBadge').classList.add('hid');
+    }
     player.mountAnim.active = false;
     player.pos.set(tx, terrainHeight(tx, tz), tz);
     horse.pos.set(tx + 4, terrainHeight(tx + 4, tz), tz + 3);
@@ -4831,7 +6000,15 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       document.getElementById('mEatBeans').onclick = () => { if (S.inv.beans <= 0) return toast('Leer.', 'red'); S.inv.beans--; S.cores.hp = Math.min(100, S.cores.hp + 45); S.cores.st = Math.min(100, S.cores.st + 45); player.interactT = 0.6; toast('Bohnen gegessen!'); updateHud(); renderMenuTab(); };
       document.getElementById('mEatVenison').onclick = () => { if (S.inv.venison <= 0) return toast('Leer.', 'red'); S.inv.venison--; S.cores.hp = Math.min(100, S.cores.hp + 70); S.cores.st = Math.min(100, S.cores.st + 70); S.cores.de = Math.min(100, S.cores.de + 55); player.interactT = 0.6; toast('Wildbraten gegessen!'); updateHud(); renderMenuTab(); };
       document.getElementById('mDrinkTonic').onclick = () => { if (S.inv.tonic <= 0) return toast('Leer.', 'red'); S.inv.tonic--; S.cores.hpRing = S.cores.deRing = S.cores.de = 100; player.interactT = 0.6; toast('Tonikum getrunken!', 'grn'); updateHud(); renderMenuTab(); };
-      document.getElementById('mCleanWep').onclick = () => { if (S.inv.oil <= 0) return toast('Kein Waffenöl!', 'red'); S.inv.oil--; S.cond[S.wepIdx] = 100; player.interactT = 0.7; toast(`${w.name} glänzt (100%)!`, 'grn'); updateHud(); renderMenuTab(); };
+      document.getElementById('mCleanWep').onclick = () => {
+        if (S.inv.oil <= 0) return toast('Kein Waffenöl!', 'red');
+        toggleMenu(false);
+        startActionMiniGame({
+          mode: 'pry_work', title: `${w.name.toUpperCase()} REINIGEN`,
+          desc: 'Trage Waffenöl auf und poliere den Lauf im grünen Bereich (3 Schritte)!', btnLabel: 'POLIEREN!', need: 3,
+          onSuccess: () => { S.inv.oil--; S.cond[S.wepIdx] = 100; toast(`${w.name} glänzt wie neu (100%)!`, 'grn'); updateHud(); persistSave(); }
+        });
+      };
       return;
     }
 
@@ -4849,7 +6026,14 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         </div></div>
       </div>`;
       document.getElementById('mFeedHorse').onclick = () => { if (S.inv.oats <= 0) return toast('Kein Hafer.', 'red'); S.inv.oats--; horse.stamina = 100; addHorseBond(15); player.interactT = 0.7; toast(`${S.horseName} gefüttert!`, 'grn'); renderMenuTab(); };
-      document.getElementById('mBrushHorse').onclick = () => { addHorseBond(10); player.interactT = 0.7; toast(`${S.horseName} gestriegelt!`, 'grn'); renderMenuTab(); };
+      document.getElementById('mBrushHorse').onclick = () => {
+        toggleMenu(false);
+        startActionMiniGame({
+          mode: 'pry_work', title: `${S.horseName.toUpperCase()} STRIEGELN`,
+          desc: 'Striegle dein Pferd ruhig im grünen Bereich, um eure Bindung zu stärken (3 Schritte)!', btnLabel: 'STRIEGELN!', need: 3,
+          onSuccess: () => { addHorseBond(16); horse.stamina = 100; toast(`${S.horseName} glänzt! +16 Pferde-Bindung!`, 'grn'); updateHud(); persistSave(); }
+        });
+      };
       document.getElementById('mCalmHorse').onclick = () => { addHorseBond(8); horse.stamina = Math.min(100, horse.stamina + 25); player.interactT = 0.6; toast('Beruhigt.', 'grn'); renderMenuTab(); };
       document.getElementById('mSwitchHorse').onclick = () => {
         if (S.horseBreed !== 'arabian' && !S.sideQuests.arabian && S.campLevel < 3 && S.horseBond < 3) return toast('Zähme ihn am Lake Isabella oder erreiche Lager-Stufe 3!', 'red');
@@ -5236,6 +6420,11 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         if (dcEl && !dcEl.classList.contains('show-text')) dcEl.classList.add('show-text');
       }
       if (ds.t >= 4.4 && !ds.fading) requestDeathRespawn(true);
+    } else if (missionCutscene.active) {
+      missionCutscene.shotT += rawDt;
+      if (missionCutscene.shotT >= 5.6 && !missionCutscene.typing) advanceMissionCutscene();
+    } else if (actionGame.active) {
+      tickActionMiniGame(rawDt);
     } else if (player.mountAnim.active) {
       const ma = player.mountAnim;
       ma.t += rawDt;
@@ -5257,7 +6446,37 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         }
       }
     } else if (!player.fishing && !dlgState.active && menuModal.classList.contains('hid')) {
-      if (player.rollT > 0 && !player.mounted) {
+      if (interiorState.active) {
+        // Bewegung im betretbaren 3D-Innenraum (saubere Wand- & Möbel-Kollision!)
+        const wish = new THREE.Vector3().addScaledVector(fwd, moveZ).addScaledVector(right, moveX);
+        if (wish.lengthSq() > 0.001) {
+          wish.normalize();
+          moveSpeed = player.crouching ? 2.2 : (sprinting ? 5.2 : 3.8);
+          const nx = Math.max(-6.0, Math.min(6.0, player.pos.x + wish.x * moveSpeed * dt));
+          const nz = Math.max(-4.8, Math.min(4.8, player.pos.z + wish.z * moveSpeed * dt));
+          let blocked = false;
+          for (const c of interiorState.colliders) {
+            if (Math.abs(nx - c.x) < c.hw + 0.42 && Math.abs(nz - c.z) < c.hd + 0.42) { blocked = true; break; }
+          }
+          if (!blocked) { player.pos.x = nx; player.pos.z = nz; }
+          else {
+            // Entlang der Achse gleiten
+            let bx = false, bz = false;
+            for (const c of interiorState.colliders) {
+              if (Math.abs(nx - c.x) < c.hw + 0.42 && Math.abs(player.pos.z - c.z) < c.hd + 0.42) bx = true;
+              if (Math.abs(player.pos.x - c.x) < c.hw + 0.42 && Math.abs(nz - c.z) < c.hd + 0.42) bz = true;
+            }
+            if (!bx) player.pos.x = nx;
+            if (!bz) player.pos.z = nz;
+          }
+          if (player.char) {
+            const targetRot = Math.atan2(wish.x, wish.z);
+            let d = targetRot - player.char.group.rotation.y; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+            player.char.group.rotation.y += d * Math.min(1, dt * 11);
+          }
+        }
+        player.pos.y = INTERIOR_Y;
+      } else if (player.rollT > 0 && !player.mounted) {
         moveSpeed = 8.4;
         player.pos.addScaledVector(player.rollDir, moveSpeed * dt); resolveCollisions(player.pos, 0.6);
         player.pos.y = Math.max(WATER_Y - 0.1, terrainHeight(player.pos.x, player.pos.z));
@@ -5301,7 +6520,9 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       }
     }
 
-    if (!player.mounted && !player.mountAnim.active && !(player.death.active && player.death.fromHorse && !player.death.hitGround)) {
+    if (interiorState.active) {
+      player.pos.y = INTERIOR_Y;
+    } else if (!player.mounted && !player.mountAnim.active && !(player.death.active && player.death.fromHorse && !player.death.hitGround)) {
       player.pos.y = Math.max(WATER_Y - 0.1, terrainHeight(player.pos.x, player.pos.z));
     } else if (player.mounted) {
       horse.pos.y = Math.max(WATER_Y - 0.08, terrainHeight(horse.pos.x, horse.pos.z));
@@ -5313,20 +6534,20 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     horse.pitchTilt = lerp(horse.pitchTilt, Math.max(-0.42, Math.min(0.42, horse.jumpY > 0.1 ? -horse.jumpVel * 0.045 : Math.atan2(hBY - hFY, 3.2))), dt * 8);
     horse.bankRoll = lerp(horse.bankRoll, Math.max(-0.24, Math.min(0.24, -turnDiff * 0.25 * (moveSpeed / 12))), dt * 7);
 
-    if (!player.mounted) {
+    if (!player.mounted && !interiorState.active) {
       const distH = horse.pos.distanceTo(player.pos);
       if (horse.called && !player.mountAnim.active && !player.death.active && distH > 3.8) {
         const dirH = player.pos.clone().sub(horse.pos); dirH.y = 0; dirH.normalize();
         horse.yaw = Math.atan2(dirH.x, dirH.z); horse.pos.addScaledVector(dirH, 13.0 * dt);
         horse.pos.y = Math.max(WATER_Y - 0.08, terrainHeight(horse.pos.x, horse.pos.z)); playClip(horse, '|gallop', true, 0.16, 1.2);
       } else { horse.called = false; playClip(horse, Math.sin(simTime * 0.18) > 0.65 && !player.mountAnim.active && !player.death.active ? '|eating' : '|idle', true, 0.35, 1.0); }
-    } else if (horse.jumpY <= 0.05) {
+    } else if (player.mounted && horse.jumpY <= 0.05) {
       if (moveSpeed > 10.5) playClip(horse, '|gallop', true, 0.16, Math.max(0.95, moveSpeed / 13.5));
       else if (moveSpeed > 0.5) playClip(horse, '|walk', true, 0.18, Math.max(0.8, moveSpeed / 6.2));
       else playClip(horse, '|idle', true, 0.24, 1.0);
     }
 
-    if (horse.group) {
+    if (horse.group && !interiorState.active) {
       horse.group.position.set(horse.pos.x, horse.pos.y + horse.jumpY, horse.pos.z);
       horse.group.rotation.order = 'YXZ'; horse.group.rotation.y = horse.yaw; horse.group.rotation.x = horse.pitchTilt; horse.group.rotation.z = horse.bankRoll;
       if (horse.saddle) horse.saddle.position.y = 1.24 + (moveSpeed > 10.5 ? Math.sin(simTime * 11.5) * 0.032 : (moveSpeed > 0.5 ? Math.sin(simTime * 6.5) * 0.014 : 0));
@@ -5334,7 +6555,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
 
     if (player.char) {
-      const shouldHolster = player.death.active || ((player.mounted || player.mountAnim.active) && !player.aiming && !player.deadEye && player.shootAnimT <= 0);
+      const shouldHolster = player.death.active || missionCutscene.active || ((player.mounted || player.mountAnim.active) && !player.aiming && !player.deadEye && player.shootAnimT <= 0);
       syncPlayerWeaponHolster(shouldHolster);
       if (player.death.active) {
         player.char.group.visible = true;
@@ -5354,9 +6575,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
           if (player.aiming || player.deadEye || player.shootAnimT > 0 || player.gunReadyT > 0 || player.meleeT > 0) player.char.group.rotation.y = player.yaw + Math.PI;
         }
         const curWep = WEAPONS[S.wepIdx] ? WEAPONS[S.wepIdx].id : 'revolver';
+        const mcTalking = missionCutscene.active && missionCutscene.data && missionCutscene.data.shots[missionCutscene.shotIdx] && /Arthur|John/i.test(missionCutscene.data.shots[missionCutscene.shotIdx].speaker || '');
         updateCharacterAnim(player.char, dt, {
           speed: moveSpeed, riding: player.mounted && !player.mountAnim.active, aiming: player.aiming || player.deadEye,
-          shooting: player.shootAnimT > 0, talking: dlgState.active && dlgState.speakerIsHero && !player.mounted,
+          shooting: player.shootAnimT > 0, talking: ((dlgState.active && dlgState.speakerIsHero) || mcTalking) && !player.mounted,
           crouching: !player.mounted && !player.mountAnim.active && player.crouching,
           meleeT: player.mounted ? 0 : player.meleeT, meleeSide: player.meleeSide, rollT: player.mounted ? 0 : player.rollT,
           interactT: player.mounted ? 0 : player.interactT, hitT: player.hitT, strafeX: moveX, moveF: moveZ,
@@ -5367,7 +6589,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       }
     }
 
-    // 2) Kamera (mit Death-Cutscene-Kamerafahrt, Anti-Boden-Clipping & Duck-Höhe!)
+    // 2) Kamera (Death-Cutscene, Post-Mission-Kino-Cutscene, Innenraum-Kamera & 3rd/1st-Person!)
     if (player.death.active) {
       const ds = player.death;
       const pFrac = Math.min(1, ds.t / 3.8);
@@ -5380,17 +6602,50 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         player.pos.y + camElev,
         player.pos.z + Math.cos(camAng) * camDist
       );
-      desired.y = Math.max(desired.y, terrainHeight(desired.x, desired.z) + 1.1);
+      if (!interiorState.active) desired.y = Math.max(desired.y, terrainHeight(desired.x, desired.z) + 1.1);
       camera.fov += (54 - camera.fov) * Math.min(1, rawDt * 4.5);
       camera.updateProjectionMatrix();
       camera.position.lerp(desired, Math.min(1, rawDt * 4.2));
       camera.lookAt(player.pos.x, player.pos.y + 0.55, player.pos.z);
+    } else if (missionCutscene.active && missionCutscene.data) {
+      const sh = missionCutscene.data.shots[missionCutscene.shotIdx] || { cam: 'hero_low' };
+      const t = missionCutscene.shotT;
+      let camDes, lookAtP;
+      if (sh.cam === 'wide_pan') {
+        const ang = player.yaw + 0.7 + t * 0.24;
+        camDes = new THREE.Vector3(player.pos.x + Math.sin(ang) * 11.5, player.pos.y + 4.8 + t * 0.25, player.pos.z + Math.cos(ang) * 11.5);
+        lookAtP = new THREE.Vector3(player.pos.x, player.pos.y + 1.6, player.pos.z);
+      } else if (sh.cam === 'sunset_pullback') {
+        const ang = player.yaw + Math.PI * 0.82 - t * 0.16;
+        camDes = new THREE.Vector3(player.pos.x + Math.sin(ang) * (5.2 + t * 1.4), player.pos.y + 2.2 + t * 0.72, player.pos.z + Math.cos(ang) * (5.2 + t * 1.4));
+        lookAtP = new THREE.Vector3(player.pos.x, player.pos.y + 1.5, player.pos.z);
+      } else if (sh.cam === 'over_shoulder') {
+        const ang = player.yaw - 0.42 + t * 0.14;
+        camDes = new THREE.Vector3(player.pos.x + Math.sin(ang) * 3.1, player.pos.y + 1.85, player.pos.z + Math.cos(ang) * 3.1);
+        lookAtP = new THREE.Vector3(player.pos.x - Math.sin(player.yaw) * 6, player.pos.y + 1.55, player.pos.z - Math.cos(player.yaw) * 6);
+      } else {
+        // hero_low: epischer tiefer Western-Helden-Shot um Arthur/John
+        const ang = (player.char ? player.char.group.rotation.y : 0) + 0.35 + t * 0.22;
+        camDes = new THREE.Vector3(player.pos.x + Math.sin(ang) * 3.2, player.pos.y + 1.38 + t * 0.08, player.pos.z + Math.cos(ang) * 3.2);
+        lookAtP = new THREE.Vector3(player.pos.x, player.pos.y + 1.42, player.pos.z);
+      }
+      if (!interiorState.active) camDes.y = Math.max(camDes.y, terrainHeight(camDes.x, camDes.z) + 1.15);
+      camera.fov += (48 - camera.fov) * Math.min(1, rawDt * 5);
+      camera.updateProjectionMatrix();
+      camera.position.lerp(camDes, Math.min(1, rawDt * 3.6));
+      camera.lookAt(lookAtP);
     } else if (dlgState.active) {
       const targetPos = dlgState.speakerNpc ? dlgState.speakerNpc.pos : player.pos;
       const mid = player.pos.clone().add(targetPos).multiplyScalar(0.5);
       const ang = simTime * 0.25 + player.yaw + 0.65;
-      const camDes = new THREE.Vector3(mid.x + Math.sin(ang) * 4.4, mid.y + 2.1, mid.z + Math.cos(ang) * 4.4);
-      camDes.y = Math.max(camDes.y, terrainHeight(camDes.x, camDes.z) + 1.45);
+      const camDes = new THREE.Vector3(mid.x + Math.sin(ang) * (interiorState.active ? 2.6 : 4.4), mid.y + (interiorState.active ? 1.85 : 2.1), mid.z + Math.cos(ang) * (interiorState.active ? 2.6 : 4.4));
+      if (interiorState.active) {
+        camDes.x = Math.max(-5.8, Math.min(5.8, camDes.x));
+        camDes.z = Math.max(-4.6, Math.min(4.6, camDes.z));
+        camDes.y = Math.max(INTERIOR_Y + 1.1, Math.min(INTERIOR_Y + 3.8, camDes.y));
+      } else {
+        camDes.y = Math.max(camDes.y, terrainHeight(camDes.x, camDes.z) + 1.45);
+      }
       camera.position.lerp(camDes, Math.min(1, rawDt * 4));
       camera.lookAt(targetPos.x, targetPos.y + 1.45, targetPos.z);
     } else {
@@ -5409,14 +6664,21 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
           player.fpWeapon.position.z = -0.52 + player.recoil * 0.09; player.fpWeapon.rotation.x = player.recoil * 0.24 - relTilt;
         }
       } else {
-        const distCam = player.aiming ? 2.4 : (player.mounted ? 5.3 : 3.9), shoulder = player.aiming ? 0.68 : 0.46;
+        const distCam = interiorState.active ? 2.55 : (player.aiming ? 2.4 : (player.mounted ? 5.3 : 3.9));
+        const shoulder = player.aiming ? 0.68 : 0.44;
         const desired = new THREE.Vector3(
           player.pos.x + Math.sin(player.yaw) * Math.cos(player.pitch) * distCam + Math.cos(player.yaw) * shoulder,
-          player.pos.y + eyeH - Math.sin(player.pitch) * distCam + 0.55,
+          player.pos.y + eyeH - Math.sin(player.pitch) * distCam + (interiorState.active ? 0.35 : 0.55),
           player.pos.z + Math.cos(player.yaw) * Math.cos(player.pitch) * distCam - Math.sin(player.yaw) * shoulder
         );
-        const midX = (player.pos.x + desired.x) * 0.5, midZ = (player.pos.z + desired.z) * 0.5;
-        desired.y = Math.max(desired.y, terrainHeight(desired.x, desired.z) + 0.95, terrainHeight(midX, midZ) + 0.85);
+        if (interiorState.active) {
+          desired.x = Math.max(-6.1, Math.min(6.1, desired.x));
+          desired.z = Math.max(-4.9, Math.min(4.9, desired.z));
+          desired.y = Math.max(INTERIOR_Y + 0.95, Math.min(INTERIOR_Y + 3.9, desired.y));
+        } else {
+          const midX = (player.pos.x + desired.x) * 0.5, midZ = (player.pos.z + desired.z) * 0.5;
+          desired.y = Math.max(desired.y, terrainHeight(desired.x, desired.z) + 0.95, terrainHeight(midX, midZ) + 0.85);
+        }
         camera.position.lerp(desired, Math.min(1, rawDt * 15));
         camera.lookAt(player.pos.x - Math.sin(player.yaw) * 18, player.pos.y + eyeH + Math.sin(player.pitch) * 18, player.pos.z - Math.cos(player.yaw) * 18);
       }
@@ -5424,7 +6686,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 
     // 3) Live Zielerfassungs-Anzeige auf Fadenkreuz (ohne Emojis!)
     const retEl = document.getElementById('reticle'), lockTag = document.getElementById('lockTag');
-    if (!dlgState.active && menuModal.classList.contains('hid')) {
+    if (!dlgState.active && !missionCutscene.active && !actionGame.active && !interiorState.active && menuModal.classList.contains('hid')) {
       const w = WEAPONS[S.wepIdx];
       const aimHit = getCrosshairTarget(w.range, !!w.wideCone);
       if (aimHit && (aimHit.kind === 'enemy' || aimHit.kind === 'animal')) {
@@ -5438,7 +6700,21 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       }
     } else lockTag.classList.add('hid');
 
-    // 4) Tiere, Hund, Araber, GEFÄHRLICHERE Cowboy-Gegner & NPCs (mit Rede-Animationen!)
+    // 4) Innenraum-NPCs ODER Außenwelt-Tiere, Hund, Araber, Gegner & NPCs
+    let inCombat = false;
+    if (interiorState.active) {
+      interiorState.npcs.forEach((n) => {
+        if (n.waveT > 0) n.waveT -= rawDt;
+        const d = Math.hypot(player.pos.x - n.localPos.x, player.pos.z - n.localPos.z);
+        if (d < 5.5) {
+          const want = Math.atan2(player.pos.x - n.localPos.x, player.pos.z - n.localPos.z);
+          let diff = want - n.yaw; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
+          n.yaw += diff * Math.min(1, dt * 4);
+        }
+        n.char.group.rotation.y = n.yaw;
+        updateCharacterAnim(n.char, dt, { speed: 0, wave: n.waveT > 0, talking: dlgState.active && d < 4.5 && !dlgState.speakerIsHero });
+      });
+    } else {
     const stealthMult = player.crouching ? 0.5 : 1.0;
     if (wildArabian && !wildArabian.tamed) wildArabian.mixer.update(dt);
     if (campDog) {
@@ -5451,14 +6727,13 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       campDog.group.position.copy(campDog.pos); campDog.group.rotation.y = campDog.yaw;
     }
 
-    let inCombat = false;
     animals.forEach((a) => {
       if (a.hitT > 0) a.hitT -= rawDt;
       if (a.mixer) a.mixer.update(dt);
       if (!a.alive) { a.respawnT -= rawDt; if (a.respawnT <= 0) { a.alive = true; a.skinned = false; a.hp = a.maxHp; a.pos.copy(a.home); a.group.position.copy(a.pos); a.group.rotation.z = 0; playClip(a, '|idle'); } return; }
       const d = a.pos.distanceTo(player.pos);
       if (a.hitT > 0 && a.mixer) playClip(a, 'hitreact', false, 0.08, 1.2);
-      else if (!dlgState.active && !player.death.active && a.hostile && d < (a.kind === 'snake' ? 12 : 30) * stealthMult) {
+      else if (!dlgState.active && !missionCutscene.active && !player.death.active && a.hostile && d < (a.kind === 'snake' ? 12 : 30) * stealthMult) {
         inCombat = true; const toP = player.pos.clone().sub(a.pos); toP.y = 0; toP.normalize(); a.yaw = Math.atan2(toP.x, toP.z);
         if (d > (a.kind === 'snake' ? 1.8 : 2.5)) { a.pos.addScaledVector(toP, a.speed * dt); playClip(a, a.kind === 'snake' ? '|snake_walk' : '|gallop', true, 0.14, 1.15); }
         else { playClip(a, 'attack', true, 0.1, 1.1); damagePlayer((a.kind === 'bear' ? 28 : (a.kind === 'snake' ? 14 : 18)) * dt, a.kind === 'snake' ? `Gebissen von ${a.name}` : `Gerissen von ${a.name}`); }
@@ -5495,7 +6770,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         return;
       }
       if (d > cullD) return;
-      if (!dlgState.active && !player.death.active && d < 52 * stealthMult) {
+      if (!dlgState.active && !missionCutscene.active && !player.death.active && d < 52 * stealthMult) {
         inCombat = true;
         const toP = player.pos.clone().sub(e.pos); toP.y = 0; toP.normalize();
         e.yaw = Math.atan2(toP.x, toP.z);
@@ -5561,6 +6836,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     if (!anyWitness) document.getElementById('hudWitness').classList.add('hid');
 
     birds.forEach((b) => { b.ang += dt * 0.34; b.group.position.set(b.cx + Math.cos(b.ang) * b.r, b.alt + Math.sin(b.ang * 2) * 3.5, b.cz + Math.sin(b.ang) * b.r); b.group.rotation.y = -b.ang; if (!isFastGpu || b.group.position.distanceToSquared(player.pos) < 18000) b.mixer.update(dt); });
+    } // Ende Außenwelt-Update (bei Innenraum übersprungen -> 60 FPS!)
     for (let i = bullets.length - 1; i >= 0; i--) { bullets[i].life -= rawDt; if (bullets[i].life <= 0) { scene.remove(bullets[i].mesh); bullets.splice(i, 1); } }
     remotePeers.forEach((rp, id) => { const dm = rp.group.position.distanceTo(rp.targetPos); rp.group.position.lerp(rp.targetPos, Math.min(1, rawDt * 8)); rp.group.rotation.y = rp.yaw + Math.PI; updateCharacterAnim(rp.char, dt, { speed: dm * 8 }); if (now - rp.lastSeen > 15000) { scene.remove(rp.group); remotePeers.delete(id); } });
     broadcastOnlinePos(rawDt);
@@ -5661,7 +6937,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     initEmPool();
     const pin = document.getElementById('questPin3D'), txt = document.getElementById('questPinTxt');
     if (!pin) return;
-    if (!gameRunning || dlgState.active || !menuModal.classList.contains('hid')) {
+    if (!gameRunning || dlgState.active || interiorState.active || missionCutscene.active || player.death.active || !menuModal.classList.contains('hid')) {
       pin.style.display = 'none';
       for (let i = 0; i < emPool.length; i++) emPool[i].wrap.style.display = 'none';
       return;
@@ -5815,6 +7091,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 
   // ---------- 20. Start & Boot ----------
   bindTouchBtn('btnDeathRespawn', () => requestDeathRespawn(false));
+  bindTouchBtn('btnMcNext', advanceMissionCutscene);
+  bindTouchBtn('btnMcSkip', endMissionCutscene);
+  bindTouchBtn('btnActDo', triggerActionInput);
+  bindTouchBtn('btnActCancel', cancelActionMiniGame);
   document.getElementById('btnCamToggle').addEventListener('click', toggleCameraMode);
   document.getElementById('btnBino').addEventListener('click', toggleBinoculars);
   bindTouchBtn('btnQuickMission', quickTravelToMission);
@@ -5869,8 +7149,11 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   document.getElementById('btnPlayOnline').addEventListener('click', () => startSession(true));
   document.getElementById('btnNewStory').addEventListener('click', () => {
     S = defaultSave(); spawnedMissionKey = ''; clearMissionObj();
+    if (interiorState.active) { interiorState.active = false; interiorState.door = null; interiorGroup.visible = false; setExteriorVisible(true); document.getElementById('interiorBadge').classList.add('hid'); }
+    if (missionCutscene.active) endMissionCutscene();
+    if (actionGame.active) cancelActionMiniGame();
     player.mountAnim.active = false; player.death.active = false; player.death.fading = false;
-    document.body.classList.remove('dead-cutscene');
+    document.body.classList.remove('dead-cutscene', 'mission-cutscene');
     document.getElementById('deathCutscene').classList.remove('show', 'show-text');
     document.getElementById('dcBlack').classList.remove('on');
     player.pos.set(S.pos.x, terrainHeight(S.pos.x, S.pos.z), S.pos.z);
@@ -5889,8 +7172,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 
   // Test-API für vollständige Verifikation (nur lokale Diagnose)
   window.__WEST_API__ = {
-    getState: () => ({ chapter: S.chapter, missionStage: S.missionStage || 0, totalMissions: CHAPTERS.length, protagonist: S.protagonist, money: S.money, honor: S.honor, hpRing: S.cores.hpRing, won: S.won, pos: { x: player.pos.x, y: player.pos.y, z: player.pos.z }, mounted: player.mounted, mountAnimActive: player.mountAnim.active, deathActive: player.death.active, deathT: +player.death.t.toFixed(2), crouching: player.crouching, aiming: player.aiming, curAnim: player.char ? player.char.curAnim : '', horseAnim: horse.curAnim, weather: weatherState.mode, completion: calcCompletionPct(), enemiesAlive: enemies.filter((e) => e.alive).length, animalsCount: animals.length, npcsCount: npcs.length, touchOn: document.body.classList.contains('touch'), playing: gameRunning, ammoMag: S.mag[S.wepIdx], wepIdx: S.wepIdx, hasMissionObj: !!activeMissionObj }),
-    terrainHeight, exactMeshHeight, travelTo, setTouchMode, toggleMenu, completeChapter, advanceMissionStage, startBountyContract, bjStart, bjHit, bjFinish, performMeleeAttack, performCombatRoll, toggleCrouch, toggleAimMode, toggleMountHorse, whistleHorse, toggleDeadEye, activateGoldenGuide, advanceDialogue, closeDialogue, getCrosshairTarget, fireWeapon, selectWeapon, handleContextAction, damagePlayer, requestDeathRespawn, finishDeathRespawn,
+    getState: () => ({ chapter: S.chapter, missionStage: S.missionStage || 0, totalMissions: CHAPTERS.length, protagonist: S.protagonist, money: S.money, honor: S.honor, hpRing: S.cores.hpRing, won: S.won, pos: { x: player.pos.x, y: player.pos.y, z: player.pos.z }, mounted: player.mounted, mountAnimActive: player.mountAnim.active, deathActive: player.death.active, deathT: +player.death.t.toFixed(2), cutsceneActive: missionCutscene.active, cutsceneShot: missionCutscene.shotIdx, actionActive: actionGame.active, actionMode: actionGame.mode, actionStep: actionGame.step, inInterior: interiorState.active, interiorName: interiorState.door ? interiorState.door.name : '', interiorNpcs: interiorState.npcs.length, crouching: player.crouching, aiming: player.aiming, curAnim: player.char ? player.char.curAnim : '', horseAnim: horse.curAnim, weather: weatherState.mode, completion: calcCompletionPct(), enemiesAlive: enemies.filter((e) => e.alive).length, animalsCount: animals.length, npcsCount: npcs.length, touchOn: document.body.classList.contains('touch'), playing: gameRunning, ammoMag: S.mag[S.wepIdx], wepIdx: S.wepIdx, hasMissionObj: !!activeMissionObj }),
+    terrainHeight, exactMeshHeight, travelTo, setTouchMode, toggleMenu, completeChapter, advanceMissionStage, startBountyContract, bjStart, bjHit, bjFinish, performMeleeAttack, performCombatRoll, toggleCrouch, toggleAimMode, toggleMountHorse, whistleHorse, toggleDeadEye, activateGoldenGuide, advanceDialogue, closeDialogue, getCrosshairTarget, fireWeapon, selectWeapon, handleContextAction, damagePlayer, requestDeathRespawn, finishDeathRespawn, enterInterior, exitInterior, INTERIOR_DOORS, advanceMissionCutscene, endMissionCutscene, startActionMiniGame, triggerActionInput, cancelActionMiniGame,
+    getActionState: () => ({ active: actionGame.active, mode: actionGame.mode, step: actionGame.step, need: actionGame.need, needle: actionGame.needle, zoneStart: actionGame.zoneStart, zoneEnd: actionGame.zoneEnd, charge: actionGame.charge, armed: actionGame.armed }),
+    setActionNeedle: (v) => { actionGame.needle = v; },
     getEnemies: () => enemies.filter((e) => e.alive).map((e) => ({ name: e.name, x: e.pos.x, y: e.pos.y, z: e.pos.z, hp: e.hp, missionNum: e.missionNum, missionStage: e.missionStage })),
     setWeather: (m) => { weatherState.mode = m; weatherState.timer = 120; },
     setHour: (h) => { S.hour = h; },
