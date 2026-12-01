@@ -126,7 +126,7 @@ function createMockSupabase() {
   for (const rel of [
     'games/coden-bridge.js', 'games/vendor/three.min.js', 'games/vendor/GLTFLoader.js', 'games/vendor/SkeletonUtils.js',
     'games/thumbs/arena.webp', 'games/thumbs/fish.webp', 'games/thumbs/moon.webp', 'games/thumbs/west.webp',
-    'games/assets/west/horse.glb', 'games/assets/west/cowboy.glb', 'games/assets/west/cowgirl.glb', 'games/assets/west/saloon.glb',
+    'games/assets/west/horse.glb', 'games/assets/west/cowboy.glb', 'games/assets/west/cowgirl.glb', 'games/assets/west/char_anims.glb', 'games/assets/west/saloon.glb',
     'games/assets/west/revolver.glb', 'games/assets/west/ferry.glb', 'games/assets/west/bell_tower.glb', 'games/assets/west/stable.glb',
     'games/assets/west/dog.glb', 'games/assets/west/snake.glb', 'games/assets/west/mill.glb'
   ]) {
