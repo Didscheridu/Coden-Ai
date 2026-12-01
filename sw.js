@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v16'; // v16: Add Abendrot 1899 open-world Western game to CodenGames
+const SHELL_CACHE = 'coden-shell-v17'; // v17: Abendrot 1899 enhanced graphics, animations, 56 GLB models & expanded 5-state map
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [
