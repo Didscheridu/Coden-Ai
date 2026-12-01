@@ -123,11 +123,15 @@ function createMockSupabase() {
   const { token, call, chk, finish } = await setup();
 
   // ---------- 1. Entpackte Spiele & Assets prüfen ----------
-  for (const rel of ['games/coden-bridge.js', 'games/vendor/three.min.js', 'games/thumbs/arena.webp', 'games/thumbs/fish.webp', 'games/thumbs/moon.webp']) {
+  for (const rel of [
+    'games/coden-bridge.js', 'games/vendor/three.min.js', 'games/vendor/GLTFLoader.js', 'games/vendor/SkeletonUtils.js',
+    'games/thumbs/arena.webp', 'games/thumbs/fish.webp', 'games/thumbs/moon.webp', 'games/thumbs/west.webp',
+    'games/assets/west/horse.glb', 'games/assets/west/cowboy.glb', 'games/assets/west/saloon.glb', 'games/assets/west/revolver.glb'
+  ]) {
     const p = path.join(root, rel);
     chk(`Asset vorhanden: ${rel}`, fs.existsSync(p) && fs.statSync(p).size > 500, true);
   }
-  for (const g of ['arena', 'fish', 'moon']) {
+  for (const g of ['arena', 'fish', 'moon', 'west']) {
     const html = fs.readFileSync(path.join(root, `games/${g}.html`), 'utf8');
     const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].filter(m => m[1].trim().length > 0);
     let parsedOk = scripts.length > 0;
@@ -139,12 +143,13 @@ function createMockSupabase() {
   chk('App-Name gültig', Core.validateAppName('Pixel_Fuchs99').ok, true);
   chk('App-Name zu kurz abgelehnt', Core.validateAppName('ab').ok, false);
   chk('App-Name reserviert abgelehnt', Core.validateAppName('Admin').ok, false);
-  const merged = Core.mergeStats({ arena: { kills: 15, bestWave: 6 } }, { arena: { kills: 10, bestWave: 8, xp: 520 }, fish: { caught: 7, earned: 120 } });
+  const merged = Core.mergeStats({ arena: { kills: 15, bestWave: 6 } }, { arena: { kills: 10, bestWave: 8, xp: 520 }, fish: { caught: 7, earned: 120 }, west: { chapter: 3, money: 240, honor: 45, hunted: 6, perfectPelts: 2 } });
   chk('Stats-Merge behält Maximum (kills)', merged.arena.kills, 15);
   chk('Stats-Merge übernimmt neuen Rekord (bestWave)', merged.arena.bestWave, 8);
+  chk('Stats-Merge übernimmt Abendrot 1899 Werte', merged.west.chapter === 3 && merged.west.honor === 45 && merged.west.perfectPelts === 2, true);
   chk('Level-Berechnung aus XP', Core.computeLevel(520).level, 3);
-  chk('Spielstatus-Erkennung (mentionsGames)', Core.mentionsGames('Wie ist mein Spielstatus in Arena Zero?'), true);
-  chk('context_read erkennt codengames & deutsche Aliase', CT.parse('<context_read topic="spielstatus"/> <context_read topic="leuchtfeuer"/>').map(x => x.topic), ['codengames']);
+  chk('Spielstatus-Erkennung (mentionsGames)', Core.mentionsGames('Wie ist mein Spielstatus in Arena Zero?') && Core.mentionsGames('Wie weit bin ich in Abendrot 1899?'), true);
+  chk('context_read erkennt codengames & deutsche Aliase', CT.parse('<context_read topic="spielstatus"/> <context_read topic="leuchtfeuer"/> <context_read topic="abendrot"/>').map(x => x.topic), ['codengames']);
   chk('context_read Katalog enthält gamesRef Hinweis', CT.catalog({ codengames: true }, { gamesRef: true }).includes('<context_read topic="codengames"/>'), true);
 
   // ---------- 3. Frontend-Einbindung prüfen ----------
@@ -185,13 +190,14 @@ function createMockSupabase() {
     stats: {
       arena: { kills: 33, deaths: 11, bestWave: 12, brWins: 2, xp: 800 },
       fish: { caught: 14, earned: 450, species: 5 },
-      moon: { slots: 1, kg: 125.5, sectors: 4, launches: 2 }
+      moon: { slots: 1, kg: 125.5, sectors: 4, launches: 2 },
+      west: { chapter: 3, money: 320, honor: 40, missions: 2, hunted: 5, perfectPelts: 2, regions: 3 }
     }
   }, T.anna, 'POST');
-  chk('Stats gespeichert (Arena, Leuchtfeuer, Mondfeger)', stRes.s === 200 && stRes.j.stats.arena.kills === 33 && stRes.j.stats.fish.caught === 14 && stRes.j.stats.moon.kg === 125.5, true);
+  chk('Stats gespeichert (Arena, Leuchtfeuer, Mondfeger, Abendrot 1899)', stRes.s === 200 && stRes.j.stats.arena.kills === 33 && stRes.j.stats.fish.caught === 14 && stRes.j.stats.moon.kg === 125.5 && stRes.j.stats.west.chapter === 3, true);
 
   const aiCtx = await call('/games/ai-context', null, T.anna);
-  chk('KI-Spielstatus-Kontext enthält alle 3 Spiele & App-Name', aiCtx.s === 200 && aiCtx.j.text.includes('AnnaStar') && aiCtx.j.text.includes('33 Kills') && aiCtx.j.text.includes('14') && aiCtx.j.text.includes('125.5 kg'), true);
+  chk('KI-Spielstatus-Kontext enthält alle 4 Spiele & App-Name', aiCtx.s === 200 && aiCtx.j.text.includes('AnnaStar') && aiCtx.j.text.includes('33 Kills') && aiCtx.j.text.includes('14') && aiCtx.j.text.includes('125.5 kg') && aiCtx.j.text.includes('Abendrot 1899'), true);
 
   // Freunde & Freundschaftsanfragen
   const reqFr = await call('/games/friends/request', { appName: 'BenMoon' }, T.anna, 'POST');
@@ -206,6 +212,8 @@ function createMockSupabase() {
   // Bestenliste
   const lb = await call('/games/leaderboard?game=overall&scope=global', null, T.anna);
   chk('Bestenliste sortiert Anna auf Platz 1', lb.s === 200 && lb.j.leaderboard[0].appName === 'AnnaStar', true);
+  const lbWest = await call('/games/leaderboard?game=west&scope=global', null, T.anna);
+  chk('Bestenliste Abendrot 1899 funktioniert', lbWest.s === 200 && lbWest.j.game === 'west' && lbWest.j.leaderboard[0].appName === 'AnnaStar', true);
 
   // CodenGames Discord: Offizielle Lounge, Kanäle, Nachrichten, eigener Server & DMs
   const srvs = await call('/games/servers', null, T.anna);

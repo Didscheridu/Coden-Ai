@@ -20,7 +20,7 @@
     handschrift: { label: 'Handschrift nachgesehen', icon: 'draw', desc: 'trainierte Handschriften des Nutzers' },
     research: { label: 'Research-Bibliothek', icon: 'travel_explore', desc: 'gespeicherte Research-Berichte (danach mit <research_read id="…"/> lesen)' },
     morgenbrief: { label: 'Morgenbrief gelesen', icon: 'wb_twilight', desc: 'den letzten Morgenbrief (erledigte Hausaufgaben, Lernzettel, Tagesplan)' },
-    codengames: { label: 'CodenGames-Spielstatus gelesen', icon: 'sports_esports', desc: 'Spielprofil (App-Name), Statistiken, Highscores, XP/Level, Rangliste und Fortschritt in CodenGames (Arena Zero, Leuchtfeuer, Mondfeger) sowie Freunde' }
+    codengames: { label: 'CodenGames-Spielstatus gelesen', icon: 'sports_esports', desc: 'Spielprofil (App-Name), Statistiken, Highscores, XP/Level, Rangliste und Fortschritt in CodenGames (Arena Zero, Leuchtfeuer, Mondfeger, Abendrot 1899) sowie Freunde' }
   };
   const ALIASES = {
     schule: 'schule', school: 'schule', stundenplan: 'schule', lernstudio: 'schule', 'lern-studio': 'schule', hausaufgaben: 'schule', arbeiten: 'schule',
@@ -31,7 +31,7 @@
     handschrift: 'handschrift', handwriting: 'handschrift',
     research: 'research', berichte: 'research',
     morgenbrief: 'morgenbrief', brief: 'morgenbrief', nachtteam: 'morgenbrief', 'nacht-team': 'morgenbrief',
-    codengames: 'codengames', games: 'codengames', spiele: 'codengames', spielstatus: 'codengames', spielstand: 'codengames', gaming: 'codengames', arena_zero: 'codengames', arenazero: 'codengames', leuchtfeuer: 'codengames', mondfeger: 'codengames', highscore: 'codengames', rangliste: 'codengames'
+    codengames: 'codengames', games: 'codengames', spiele: 'codengames', spielstatus: 'codengames', spielstand: 'codengames', gaming: 'codengames', arena_zero: 'codengames', arenazero: 'codengames', leuchtfeuer: 'codengames', mondfeger: 'codengames', abendrot: 'codengames', abendrot_1899: 'codengames', abendrot1899: 'codengames', western: 'codengames', highscore: 'codengames', rangliste: 'codengames'
   };
   const topicOf = (raw) => {
     const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');

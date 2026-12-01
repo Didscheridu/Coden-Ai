@@ -38,12 +38,23 @@
       accent: '#ff7a2f',
       tags: ['3D Simulation', 'Crew-Koop', 'Automatisierung'],
       icon: 'rocket_launch'
+    },
+    {
+      id: 'west',
+      name: 'Abendrot 1899',
+      tagline: 'Open-World Western · 1899',
+      desc: 'Reite als Arthur Morgan durch fünf Bundesstaaten: Bandenlager, Pferdebindung, Jagd, Dead Eye, Ehre-System & Trupp-Online.',
+      thumb: '/games/thumbs/west.webp',
+      url: '/games/west.html',
+      accent: '#d95b38',
+      tags: ['3D Open-World', 'Wild West', 'Online-Trupp'],
+      icon: 'explore'
     }
   ];
 
   const GAME_MAP = Object.fromEntries(GAMES.map(g => [g.id, g]));
 
-  // Identisch zu Arena Zeros Namensregel, damit EIN einziger App-Name für alle 3 Spiele + Community gilt
+  // Identisch zu Arena Zeros Namensregel, damit EIN einziger App-Name für alle Spiele + Community gilt
   const APP_NAME_RE = /^[A-Za-z0-9ÄÖÜäöüß_.-]{3,14}$/;
   const RESERVED_NAMES = new Set(['admin', 'owner', 'system', 'coden', 'support', 'moderator', 'gast', 'guest', 'bot']);
   const AVATAR_COLORS = ['#3B82F6', '#3FD6B4', '#FF7A2F', '#D39A48', '#A855F7', '#EC4899', '#10B981', '#EF4444'];
@@ -80,6 +91,11 @@
       moon: {
         slots: 0, kg: 0, earned: 0, money: 0, sectors: 0,
         launches: 0, buildings: 0, won: false
+      },
+      west: {
+        money: 0, honor: 0, bounty: 0, chapter: 1, missions: 0,
+        hunted: 0, perfectPelts: 0, bountiesCleared: 0, horseBond: 1,
+        regions: 1, campLevel: 1, fishCaught: 0, playSec: 0, won: false
       },
       lastGame: '',
       updatedAt: ''
@@ -118,6 +134,23 @@
       launches: Math.round(num(m.launches, 0, 1e6)),
       buildings: Math.round(num(m.buildings, 0, 1e5)),
       won: !!m.won
+    };
+    const w = raw.west && typeof raw.west === 'object' ? raw.west : {};
+    base.west = {
+      money: Math.round(num(w.money, 0, 1e9)),
+      honor: Math.round(num(w.honor, -100, 100)),
+      bounty: Math.round(num(w.bounty, 0, 1e7)),
+      chapter: Math.round(num(w.chapter, 1, 6)),
+      missions: Math.round(num(w.missions, 0, 500)),
+      hunted: Math.round(num(w.hunted, 0, 1e6)),
+      perfectPelts: Math.round(num(w.perfectPelts, 0, 1e6)),
+      bountiesCleared: Math.round(num(w.bountiesCleared, 0, 1e6)),
+      horseBond: Math.round(num(w.horseBond, 1, 4)),
+      regions: Math.round(num(w.regions, 1, 5)),
+      campLevel: Math.round(num(w.campLevel, 1, 10)),
+      fishCaught: Math.round(num(w.fishCaught, 0, 1e6)),
+      playSec: Math.round(num(w.playSec, 0, 1e9)),
+      won: !!w.won
     };
     base.lastGame = GAME_MAP[raw.lastGame] ? raw.lastGame : '';
     base.updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt.slice(0, 40) : '';
@@ -160,6 +193,24 @@
       buildings: Math.max(p.moon.buildings, n.moon.buildings),
       won: p.moon.won || n.moon.won
     };
+    // Abendrot 1899
+    const hasWest = nextRaw && nextRaw.west && typeof nextRaw.west === 'object';
+    out.west = {
+      money: hasWest ? n.west.money : p.west.money,
+      honor: hasWest ? n.west.honor : p.west.honor,
+      bounty: hasWest ? n.west.bounty : p.west.bounty,
+      chapter: Math.max(p.west.chapter, n.west.chapter),
+      missions: Math.max(p.west.missions, n.west.missions),
+      hunted: Math.max(p.west.hunted, n.west.hunted),
+      perfectPelts: Math.max(p.west.perfectPelts, n.west.perfectPelts),
+      bountiesCleared: Math.max(p.west.bountiesCleared, n.west.bountiesCleared),
+      horseBond: Math.max(p.west.horseBond, n.west.horseBond),
+      regions: Math.max(p.west.regions, n.west.regions),
+      campLevel: Math.max(p.west.campLevel, n.west.campLevel),
+      fishCaught: Math.max(p.west.fishCaught, n.west.fishCaught),
+      playSec: Math.max(p.west.playSec, n.west.playSec),
+      won: p.west.won || n.west.won
+    };
     out.lastGame = n.lastGame || p.lastGame;
     out.updatedAt = n.updatedAt || p.updatedAt || new Date().toISOString();
     return out;
@@ -180,6 +231,7 @@
       s.arena.xp + s.arena.kills * 10 + s.arena.bestWave * 50 + s.arena.brWins * 200
       + s.fish.caught * 15 + s.fish.earned * 0.5 + s.fish.species * 40
       + s.moon.kg * 2 + s.moon.sectors * 80 + s.moon.launches * 150
+      + s.west.missions * 120 + s.west.hunted * 20 + s.west.perfectPelts * 45 + s.west.bountiesCleared * 60 + Math.max(0, s.west.regions - 1) * 80
     );
   }
 
@@ -202,10 +254,15 @@
         primaryValue = Math.round(s.moon.kg) + s.moon.sectors * 100;
         primaryLabel = `${s.moon.kg} kg Staub`;
         secondary = `${s.moon.sectors} Sektoren · ${s.moon.launches} Raketen · ${s.moon.buildings} Bauten`;
+      } else if (game === 'west') {
+        primaryValue = s.west.missions * 150 + s.west.bountiesCleared * 60 + s.west.hunted * 25 + s.west.perfectPelts * 50 + s.west.money;
+        primaryLabel = `Kap. ${s.west.chapter} · $${s.west.money}`;
+        const honorLbl = s.west.honor >= 20 ? 'Ehrenhaft' : (s.west.honor <= -20 ? 'Gesetzlos' : 'Neutral');
+        secondary = `${s.west.missions} Missionen · ${s.west.hunted} gejagt (${s.west.perfectPelts}★) · Ehre: ${honorLbl} (${s.west.honor})`;
       } else {
         primaryValue = totalScoreOf(s);
         primaryLabel = `${primaryValue} Punkte`;
-        secondary = `Arena Lvl ${lvl.level} · ${s.fish.caught} Fische · ${s.moon.kg} kg Staub`;
+        secondary = `Arena Lvl ${lvl.level} · ${s.fish.caught} Fische · ${s.moon.kg} kg · West Kap. ${s.west.chapter}`;
       }
       return {
         appName: p.appName,
@@ -223,7 +280,7 @@
   }
 
   // Erkennt, wenn der Nutzer im Coden-Chat nach CodenGames oder seinem Spielstatus fragt
-  const GAMES_INTENT_RE = /\b(codengames|coden\s*games|spielstatus|spielstand|spielstände|spielstatistik|gaming[\s-]?status|arena\s*zero|leuchtfeuer|mondfeger|highscore|bestenliste|meine\s+(?:spiele|kills|xp|fische|stats|punkte|welle)|wie\s+(?:gut|weit)\s+bin\s+ich\s+(?:in|bei)\s+(?:arena|leuchtfeuer|mondfeger|codengames))\b/i;
+  const GAMES_INTENT_RE = /\b(codengames|coden\s*games|spielstatus|spielstand|spielstände|spielstatistik|gaming[\s-]?status|arena\s*zero|leuchtfeuer|mondfeger|abendrot|abendrot\s*1899|red\s*dead|highscore|bestenliste|meine\s+(?:spiele|kills|xp|fische|stats|punkte|welle)|wie\s+(?:gut|weit)\s+bin\s+ich\s+(?:in|bei)\s+(?:arena|leuchtfeuer|mondfeger|abendrot|codengames))\b/i;
   function mentionsGames(text) {
     return GAMES_INTENT_RE.test(String(text || '').slice(0, 2000));
   }
@@ -231,7 +288,7 @@
   // Kompakte, präzise Zusammenfassung für Coden AI (<context_read topic="codengames"/>)
   function formatStatsForAI(profile, { friends = [], rank = null, totalPlayers = 0, servers = [], storageBackend = 'supabase' } = {}) {
     if (!profile) {
-      return 'Der Nutzer hat in CodenGames noch keinen App-Namen gewählt. Er kann CodenGames links in der Seitenleiste oder über das CodenGames-Pop-up auf der Startseite öffnen, sich einmalig einen App-Namen geben und sofort Arena Zero, Leuchtfeuer und Mondfeger spielen.';
+      return 'Der Nutzer hat in CodenGames noch keinen App-Namen gewählt. Er kann CodenGames links in der Seitenleiste oder über das CodenGames-Pop-up auf der Startseite öffnen, sich einmalig einen App-Namen geben und sofort Arena Zero, Leuchtfeuer, Mondfeger und Abendrot 1899 spielen.';
     }
     const s = normalizeStats(profile.stats);
     const lvl = computeLevel(s.arena.xp);
@@ -263,6 +320,11 @@
       'Mondfeger:',
       `- Spielstände: ${s.moon.slots}, Gesammelter Mondstaub: ${s.moon.kg} kg, Gesäuberte Sektoren: ${s.moon.sectors}`,
       `- Geld: ${s.moon.money} (Gesamt verdient: ${s.moon.earned}), Raketenstarts: ${s.moon.launches}, Gebäude/Roboter: ${s.moon.buildings}, Abgeschlossen: ${s.moon.won ? 'Ja' : 'Noch offen'}`,
+      '',
+      'Abendrot 1899:',
+      `- Kapitel ${s.west.chapter}/6, Missionen abgeschlossen: ${s.west.missions}, Geld: $${s.west.money}, Kopfgeld: $${s.west.bounty}`,
+      `- Ehre: ${s.west.honor} (-100 bis +100), Pferdebindung: Stufe ${s.west.horseBond}/4, Lager-Stufe: ${s.west.campLevel}, Entdeckte Staaten: ${s.west.regions}/5`,
+      `- Jagd: ${s.west.hunted} Tiere (${s.west.perfectPelts} perfekte 3★-Felle), Geangelte Fische: ${s.west.fishCaught}, Banditen besiegt: ${s.west.bountiesCleared}, Hauptgeschichte abgeschlossen: ${s.west.won ? 'Ja' : 'Noch offen'}`,
       '',
       `Community & Freunde: ${(friends || []).length} Freunde (${onlineFriends.length} gerade online${onlineFriends.length ? ': ' + onlineFriends.map(f => f.appName + (f.currentGame && GAME_MAP[f.currentGame] ? ' in ' + GAME_MAP[f.currentGame].name : '')).join(', ') : ''}), ${(servers || []).length} Gaming-Server.`
     ].filter((l) => l !== '');
@@ -299,6 +361,15 @@
       else if (v > 0) moon[k] = v;
     }
     if (Object.keys(moon).length) out.moon = moon;
+
+    const west = {};
+    for (const [k, v] of Object.entries(s.west)) {
+      if (k === 'chapter' || k === 'horseBond' || k === 'regions' || k === 'campLevel') { if (v > 1) west[k] = v; }
+      else if (k === 'honor') { if (v !== 0) west[k] = v; }
+      else if (typeof v === 'boolean') { if (v) west[k] = true; }
+      else if (v > 0) west[k] = v;
+    }
+    if (Object.keys(west).length) out.west = west;
 
     if (s.lastGame) out.lastGame = s.lastGame;
     return out;

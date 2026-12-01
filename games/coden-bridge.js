@@ -40,10 +40,12 @@
     if (p.indexOf('arena') !== -1) return 'arena';
     if (p.indexOf('fish') !== -1 || p.indexOf('leuchtfeuer') !== -1) return 'fish';
     if (p.indexOf('moon') !== -1 || p.indexOf('mondfeger') !== -1) return 'moon';
+    if (p.indexOf('west') !== -1 || p.indexOf('abendrot') !== -1) return 'west';
     var t = (document.title || '').toLowerCase();
     if (t.indexOf('arena') !== -1) return 'arena';
     if (t.indexOf('leuchtfeuer') !== -1) return 'fish';
     if (t.indexOf('mondfeger') !== -1) return 'moon';
+    if (t.indexOf('abendrot') !== -1) return 'west';
     return 'unknown';
   }
 
@@ -99,6 +101,7 @@
     safeSetJson(localStorage, SESS_KEY, { t: tok, n: name });
     try { localStorage.setItem('leuchtfeuer.name', name); } catch (_) {}
     try { localStorage.setItem('mondfeger.name', name); } catch (_) {}
+    try { localStorage.setItem('abendrot1899.name', name); } catch (_) {}
   }
 
   // ---------- 2. Vollbild + Computer & iPad Optimierung (CSS & Viewport) + Kein Login-Aufblitzen ----------
@@ -1010,6 +1013,28 @@
     };
   }
 
+  function collectWestStats() {
+    var w = safeGetJson(localStorage, 'abendrot1899.save');
+    if (!w || typeof w !== 'object') return null;
+    var st = w.stats || {};
+    return {
+      money: Math.round(Number(w.money) || 0),
+      honor: Math.round(Number(w.honor) || 0),
+      bounty: Math.round(Number(w.bounty) || 0),
+      chapter: Math.round(Number(w.chapter) || 1),
+      missions: Math.round(Number(st.missions) || 0),
+      hunted: Math.round(Number(st.hunted) || 0),
+      perfectPelts: Math.round(Number(st.perfectPelts) || 0),
+      bountiesCleared: Math.round(Number(st.bountiesCleared) || 0),
+      horseBond: Math.round(Number(w.horseBond) || 1),
+      regions: Array.isArray(w.discoveredRegions) ? w.discoveredRegions.length : 1,
+      campLevel: Math.round(Number(w.campLevel) || 1),
+      fishCaught: Math.round(Number(st.fishCaught) || 0),
+      playSec: Math.round(Number(st.playSec) || 0),
+      won: !!w.won
+    };
+  }
+
   var lastPayload = '';
   function syncStats(force) {
     if (window.parent === window) return;
@@ -1018,6 +1043,7 @@
     if (GAME_ID === 'arena' || GAME_ID === 'unknown') { var a = collectArenaStats(); if (a) snapshot.arena = a; }
     if (GAME_ID === 'fish' || GAME_ID === 'unknown') { var f = collectFishStats(); if (f) snapshot.fish = f; }
     if (GAME_ID === 'moon' || GAME_ID === 'unknown') { var m = collectMoonStats(); if (m) snapshot.moon = m; }
+    if (GAME_ID === 'west' || GAME_ID === 'unknown') { var w = collectWestStats(); if (w) snapshot.west = w; }
     var ser = JSON.stringify(snapshot);
     if (ser === lastPayload) return;
     if (!force && !lastPayload) {

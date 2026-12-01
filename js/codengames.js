@@ -144,6 +144,27 @@ export function readLocalGameStats(appName = '') {
             money: Math.round(money), sectors, launches, buildings, won
         };
     }
+
+    const west = safeJsonLs('abendrot1899.save');
+    if (west && typeof west === 'object') {
+        const ws = west.stats || {};
+        out.west = {
+            money: Math.round(Number(west.money) || 0),
+            honor: Math.round(Number(west.honor) || 0),
+            bounty: Math.round(Number(west.bounty) || 0),
+            chapter: Math.round(Number(west.chapter) || 1),
+            missions: Math.round(Number(ws.missions) || 0),
+            hunted: Math.round(Number(ws.hunted) || 0),
+            perfectPelts: Math.round(Number(ws.perfectPelts) || 0),
+            bountiesCleared: Math.round(Number(ws.bountiesCleared) || 0),
+            horseBond: Math.round(Number(west.horseBond) || 1),
+            regions: Array.isArray(west.discoveredRegions) ? west.discoveredRegions.length : 1,
+            campLevel: Math.round(Number(west.campLevel) || 1),
+            fishCaught: Math.round(Number(ws.fishCaught) || 0),
+            playSec: Math.round(Number(ws.playSec) || 0),
+            won: !!west.won
+        };
+    }
     return out;
 }
 
@@ -169,6 +190,7 @@ function writeSingleAccountGameSession(appName, azToken) {
         localStorage.setItem('arenazero.consent', JSON.stringify({ v: 1, pref: true, t: Date.now() }));
         localStorage.setItem('leuchtfeuer.name', appName);
         localStorage.setItem('mondfeger.name', appName);
+        localStorage.setItem('abendrot1899.name', appName);
     } catch (_) {}
 }
 
@@ -187,14 +209,15 @@ export function mountGamesWelcomePopup() {
         h('div', { class: 'cg-pop-thumbs', 'aria-hidden': 'true' },
             h('img', { src: '/games/thumbs/arena.webp', alt: '' }),
             h('img', { src: '/games/thumbs/fish.webp', alt: '' }),
-            h('img', { src: '/games/thumbs/moon.webp', alt: '' })
+            h('img', { src: '/games/thumbs/moon.webp', alt: '' }),
+            h('img', { src: '/games/thumbs/west.webp', alt: '' })
         ),
         h('div', { class: 'cg-pop-copy' },
             h('div', { class: 'cg-pop-title' },
                 h('span', { text: 'CodenGames' }),
                 h('span', { class: 'cg-pop-badge', text: 'Neu' })
             ),
-            h('div', { class: 'cg-pop-sub', text: 'Arena Zero · Leuchtfeuer · Mondfeger + Gaming-Chats' })
+            h('div', { class: 'cg-pop-sub', text: 'Arena Zero · Leuchtfeuer · Mondfeger · Abendrot 1899' })
         ),
         h('button', {
             type: 'button',
@@ -629,7 +652,8 @@ function renderOnboarding() {
         h('div', { class: 'cg-onboard-thumbs' },
             h('img', { src: '/games/thumbs/arena.webp', alt: 'Arena Zero' }),
             h('img', { src: '/games/thumbs/fish.webp', alt: 'Leuchtfeuer' }),
-            h('img', { src: '/games/thumbs/moon.webp', alt: 'Mondfeger' })
+            h('img', { src: '/games/thumbs/moon.webp', alt: 'Mondfeger' }),
+            h('img', { src: '/games/thumbs/west.webp', alt: 'Abendrot 1899' })
         ),
         h('h1', { text: 'Willkommen bei CodenGames' }),
         h('p', {
@@ -696,7 +720,7 @@ function renderGamesView() {
             Router.go('chat');
             setTimeout(() => {
                 document.dispatchEvent(new CustomEvent('coden:compose', {
-                    detail: { text: 'Wie ist mein aktueller Spielstatus in CodenGames (Arena Zero, Leuchtfeuer & Mondfeger)?', send: true }
+                    detail: { text: 'Wie ist mein aktueller Spielstatus in CodenGames (Arena Zero, Leuchtfeuer, Mondfeger & Abendrot 1899)?', send: true }
                 }));
             }, 80);
         }
@@ -746,6 +770,14 @@ function renderGamesView() {
                 h('span', { class: 'cg-pill', text: `${s.fish.species} Arten` })
             ];
         }
+        if (id === 'west') {
+            const w = s.west || { chapter: 1, money: 0, honor: 0, hunted: 0 };
+            return [
+                h('span', { class: 'cg-pill', text: `Kap. ${w.chapter || 1}/6` }),
+                h('span', { class: 'cg-pill', text: `$${w.money || 0}` }),
+                h('span', { class: 'cg-pill', text: `Ehre ${w.honor >= 0 ? '+' : ''}${w.honor || 0}` })
+            ];
+        }
         return [
             h('span', { class: 'cg-pill', text: `${s.moon.kg} kg Staub` }),
             h('span', { class: 'cg-pill', text: `${s.moon.sectors} Sektoren` }),
@@ -778,12 +810,12 @@ function renderGamesView() {
     const quickRow = h('div', { class: 'cg-grid-2' },
         h('div', { class: 'cg-card' },
             h('h3', {}, ic('forum'), 'Gaming-Community & Chats'),
-            h('p', { style: 'font-size:13.5px;color:var(--text-secondary);margin-bottom:12px', text: 'Schreibe in den CodenGames Chats mit anderen Spielern, teile Koop-Raumcodes für Leuchtfeuer & Mondfeger oder starte deinen eigenen Clan-Server.' }),
+            h('p', { style: 'font-size:13.5px;color:var(--text-secondary);margin-bottom:12px', text: 'Schreibe in den CodenGames Chats mit anderen Spielern, teile Koop- & Trupp-Codes für Leuchtfeuer, Mondfeger & Abendrot 1899 oder starte deinen eigenen Clan-Server.' }),
             h('button', { type: 'button', class: 'cg-btn pri sm', onclick: () => switchTab('discord') }, ic('forum'), 'Chats öffnen')
         ),
         h('div', { class: 'cg-card' },
             h('h3', {}, ic('group'), 'Freunde & Rangliste'),
-            h('p', { style: 'font-size:13.5px;color:var(--text-secondary);margin-bottom:12px', text: 'Füge Freunde über ihren App-Namen hinzu, sieh wer gerade spielt und vergleiche deine Rekorde in allen drei Spielen.' }),
+            h('p', { style: 'font-size:13.5px;color:var(--text-secondary);margin-bottom:12px', text: 'Füge Freunde über ihren App-Namen hinzu, sieh wer gerade spielt und vergleiche deine Rekorde in allen vier Spielen.' }),
             h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
                 h('button', { type: 'button', class: 'cg-btn sm', onclick: () => switchTab('friends') }, ic('person_add'), 'Freunde finden'),
                 h('button', { type: 'button', class: 'cg-btn sm', onclick: () => switchTab('leaderboard') }, ic('leaderboard'), 'Bestenliste')
@@ -843,7 +875,7 @@ function renderGamesView() {
         optBar,
         h('div', { class: 'cg-section-head' },
             h('h2', {}, ic('sports_esports'), 'Spielebibliothek'),
-            h('span', { class: 'cg-pill', text: '3 Spiele · Vollbild · Auto-Login aktiv' })
+            h('span', { class: 'cg-pill', text: `${(Core()?.GAMES || []).length} Spiele · Vollbild · Auto-Login aktiv` })
         ),
         grid,
         quickRow
@@ -1155,7 +1187,8 @@ function renderDiscordView() {
         h('option', { value: '', text: 'Kein Spiel-Tag' }),
         h('option', { value: 'arena', text: 'Arena Zero' }),
         h('option', { value: 'fish', text: 'Leuchtfeuer' }),
-        h('option', { value: 'moon', text: 'Mondfeger' })
+        h('option', { value: 'moon', text: 'Mondfeger' }),
+        h('option', { value: 'west', text: 'Abendrot 1899' })
     );
 
     const chatForm = h('form', {
@@ -1402,7 +1435,7 @@ async function loadLeaderboard() {
 }
 
 function renderLeaderboardView() {
-    const games = [['overall', 'Gesamt'], ['arena', 'Arena Zero'], ['fish', 'Leuchtfeuer'], ['moon', 'Mondfeger']];
+    const games = [['overall', 'Gesamt'], ['arena', 'Arena Zero'], ['fish', 'Leuchtfeuer'], ['moon', 'Mondfeger'], ['west', 'Abendrot 1899']];
     return h('div', { class: 'cg-scroll' },
         h('div', { class: 'cg-section-head' },
             h('h2', {}, ic('leaderboard'), 'Bestenliste'),
@@ -1524,6 +1557,10 @@ function renderProfileView() {
             h('div', { class: 'cg-card' },
                 h('h3', {}, ic('rocket_launch'), 'Mondfeger'),
                 h('p', { style: 'font-size:13.5px;color:var(--text-secondary);line-height:1.7', text: `Spielstände: ${s.moon.slots} · Mondstaub: ${s.moon.kg} kg · Gesäuberte Sektoren: ${s.moon.sectors} · Raketenstarts: ${s.moon.launches} · Bauten: ${s.moon.buildings} · Verdient: ${s.moon.earned}` })
+            ),
+            h('div', { class: 'cg-card' },
+                h('h3', {}, ic('explore'), 'Abendrot 1899'),
+                h('p', { style: 'font-size:13.5px;color:var(--text-secondary);line-height:1.7', text: `Kapitel ${s.west?.chapter || 1}/6 · Missionen: ${s.west?.missions || 0} · Geld: $${s.west?.money || 0} · Ehre: ${(s.west?.honor || 0) >= 0 ? '+' : ''}${s.west?.honor || 0} · Jagd: ${s.west?.hunted || 0} (${s.west?.perfectPelts || 0}★) · Pferdebindung: ${s.west?.horseBond || 1}/4 · Staaten: ${s.west?.regions || 1}/5` })
             )
         )
     );
@@ -1704,6 +1741,7 @@ function renderOwnerView() {
                 h('th', { text: 'Arena Zero' }),
                 h('th', { text: 'Leuchtfeuer' }),
                 h('th', { text: 'Mondfeger' }),
+                h('th', { text: 'Abendrot 1899' }),
                 h('th', { text: 'Freunde' }),
                 h('th', { text: 'Aktion' })
             )),
@@ -1716,10 +1754,11 @@ function renderOwnerView() {
                         h('td', { text: `Lvl ${p.level} · ${p.stats.arena.kills} K · W${p.stats.arena.bestWave}` }),
                         h('td', { text: `${p.stats.fish.caught} Fische · ${p.stats.fish.earned} M` }),
                         h('td', { text: `${p.stats.moon.kg} kg · ${p.stats.moon.sectors} Sek.` }),
+                        h('td', { text: `Kap. ${p.stats.west?.chapter || 1} · $${p.stats.west?.money || 0} · E${p.stats.west?.honor || 0}` }),
                         h('td', { text: String(p.friendsCount || 0) }),
                         h('td', {}, h('button', { type: 'button', class: 'cg-btn sm', onclick: () => inspectPlayerModal(p.uid) }, ic('visibility'), 'Details'))
                     ))
-                    : h('tr', {}, h('td', { colspan: '8', style: 'text-align:center;color:var(--text-muted);padding:18px', text: 'Keine Spieler gefunden.' }))
+                    : h('tr', {}, h('td', { colspan: '9', style: 'text-align:center;color:var(--text-muted);padding:18px', text: 'Keine Spieler gefunden.' }))
             )
         )
     );
@@ -1830,7 +1869,7 @@ export const GamesView = {
         st.msgListener = (e) => {
             const d = e && e.data;
             if (!d || typeof d !== 'object') return;
-            if (d.az === 'back' || d.lf === 'back' || d.mf === 'back') {
+            if (d.az === 'back' || d.lf === 'back' || d.mf === 'back' || d.ab === 'back') {
                 closeStage();
                 return;
             }

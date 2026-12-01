@@ -599,6 +599,7 @@ const OFFICIAL_CHANNELS = [
   { id: 'ch_official_arena', name: 'arena-zero', topic: 'Taktiken, Highscores, Battle Royale & Online-Lobbys für Arena Zero.' },
   { id: 'ch_official_fish', name: 'leuchtfeuer', topic: 'Fangberichte, seltene Fische, Boote & Koop-Touren in Leuchtfeuer.' },
   { id: 'ch_official_moon', name: 'mondfeger', topic: 'Roboter-Setups, Mondsektoren & Crew-Missionen in Mondfeger.' },
+  { id: 'ch_official_west', name: 'abendrot-1899', topic: 'Lagerfeuer-Geschichten, Jagd-Tipps, Kopfgelder & Online-Trupps für Abendrot 1899.' },
   { id: 'ch_official_lfg', name: 'mitspieler-suche', topic: 'Poste deinen Raum-Code und finde sofort Mitspieler!' }
 ];
 
@@ -623,7 +624,7 @@ async function ensureOfficialServer() {
     name: 'CodenGames Lounge',
     icon: 'sports_esports',
     color: '#3FD6B4',
-    description: 'Offizieller CodenGames Community-Server für Arena Zero, Leuchtfeuer & Mondfeger.',
+    description: 'Offizieller CodenGames Community-Server für Arena Zero, Leuchtfeuer, Mondfeger & Abendrot 1899.',
     ownerUid: 'system',
     inviteCode: 'codengames',
     isOfficial: true,

@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v15'; // v15: Owner users & ban system, clearer handwriting with 0.9-1.0 word spacing
+const SHELL_CACHE = 'coden-shell-v16'; // v16: Add Abendrot 1899 open-world Western game to CodenGames
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [

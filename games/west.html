@@ -1,0 +1,3260 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Abendrot 1899</title>
+<style>
+:root{
+  --bg:#0d0907;
+  --panel:rgba(20,14,10,.92);
+  --panel2:rgba(32,22,16,.95);
+  --border:rgba(218,176,120,.26);
+  --border2:rgba(218,176,120,.48);
+  --tx:#f4ead8;
+  --muted:#baa78c;
+  --red:#c93b2b;
+  --red2:#ef5340;
+  --gold:#e2a84b;
+  --gold2:#ffd17a;
+  --green:#68b96a;
+  --blue:#69a8d8;
+  --serif:Georgia,"Palatino Linotype","Book Antiqua",Palatino,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--tx);font-family:var(--sans);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hid{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:6px;border:1px solid var(--border);background:rgba(38,26,18,.88);color:var(--tx);font-weight:600;letter-spacing:.03em;transition:background .15s,border-color .15s,transform .1s}
+.btn:hover{background:rgba(62,41,28,.96);border-color:var(--border2)}
+.btn:active{transform:translateY(1px)}
+.btn.pri{background:linear-gradient(180deg,#b83525,#872116);border-color:#e86a55;color:#fff6ec;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.btn.pri:hover{background:linear-gradient(180deg,#cf3f2d,#9c271b)}
+.btn.gold{background:linear-gradient(180deg,#c78c32,#96631c);border-color:#f0c373;color:#1b1106}
+.btn.sm{padding:6px 11px;font-size:12.5px}
+.btn:disabled{opacity:.42;cursor:default}
+
+/* Loading Screen */
+#loading{position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 50% 42%,#24130d 0%,#0b0705 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+#loading h2{font-family:var(--serif);font-size:clamp(28px,5vw,44px);margin:0;letter-spacing:.12em;color:var(--gold2);text-transform:uppercase;text-shadow:0 4px 20px rgba(201,59,43,.5)}
+#loading p{margin:0;color:var(--muted);font-size:14px;max-width:440px}
+#loading .bar{width:min(360px,78vw);height:7px;border-radius:4px;background:rgba(255,235,205,.12);border:1px solid var(--border);overflow:hidden}
+#loading .bar i{display:block;height:100%;width:4%;background:linear-gradient(90deg,var(--red),var(--gold));transition:width .2s}
+#loading .quote{font-family:var(--serif);font-style:italic;color:rgba(244,234,216,.62);font-size:13px;max-width:460px;margin-top:8px}
+
+/* Title Screen */
+#scrTitle{position:fixed;inset:0;z-index:30;display:flex;align-items:stretch;background:#090605 url('./thumbs/west.webp') center/cover no-repeat}
+#scrTitle:before{content:"";position:absolute;inset:0;background:linear-gradient(95deg,rgba(10,6,4,.96) 0%,rgba(14,9,6,.86) 40%,rgba(14,8,6,.25) 75%,rgba(10,6,4,.62) 100%)}
+.tbox{position:relative;z-index:2;width:min(470px,100%);padding:max(24px,env(safe-area-inset-top)) 28px 24px max(26px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:11px;overflow:auto}
+.tbox .era{font-family:var(--serif);font-size:12px;letter-spacing:.26em;text-transform:uppercase;color:var(--gold);display:flex;align-items:center;gap:8px}
+.tbox .era:before,.tbox .era:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,var(--gold),transparent)}
+.tbox .era:before{background:linear-gradient(270deg,var(--gold),transparent)}
+.tbox h1{font-family:var(--serif);font-size:clamp(36px,6.5vw,58px);margin:0;line-height:.95;letter-spacing:.04em;color:#fff4e2;text-shadow:0 4px 24px rgba(0,0,0,.8)}
+.tbox h1 b{color:var(--red2);display:block;font-size:.58em;letter-spacing:.22em;margin-top:4px}
+.tbox .sub{color:#d8c6ae;font-size:13.8px;line-height:1.5;margin:2px 0 6px}
+.tcard{background:rgba(18,12,9,.82);border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.tcard h3{margin:0;font-family:var(--serif);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold2)}
+.tbox input,.tbox select{width:100%;padding:9px 12px;border-radius:6px;border:1px solid var(--border);background:rgba(12,8,6,.9);color:var(--tx);font:inherit;font-size:14px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.tmeta{font-size:12px;color:var(--muted);line-height:1.45}
+.pill-row{display:flex;flex-wrap:wrap;gap:6px}
+.pill-tag{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:rgba(201,59,43,.16);color:#f3d7b3}
+
+/* Dead Eye & Binoculars & Damage Overlays */
+#fxDeadEye{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .22s;background:radial-gradient(circle at 50% 50%,rgba(226,155,48,.06) 28%,rgba(140,42,16,.55) 100%);box-shadow:inset 0 0 110px rgba(180,60,20,.65)}
+body.deadeye #fxDeadEye{opacity:1}
+body.deadeye canvas#gl{filter:sepia(.55) contrast(1.18) saturate(1.3)}
+#fxBino{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;transition:opacity .15s;background:radial-gradient(circle at 36% 50%,transparent 23%,rgba(0,0,0,.95) 26%),radial-gradient(circle at 64% 50%,transparent 23%,rgba(0,0,0,.95) 26%);background-blend-mode:darken}
+body.bino #fxBino{opacity:1}
+#fxHurt{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;background:radial-gradient(circle,transparent 48%,rgba(195,28,20,.72) 100%);transition:opacity .18s}
+
+/* Reticle & Dead Eye Marks */
+#reticle{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:8;width:28px;height:28px}
+#reticle:before,#reticle:after{content:"";position:absolute;background:rgba(255,245,230,.88);box-shadow:0 0 4px #000}
+#reticle:before{left:50%;top:3px;width:2px;height:22px;transform:translateX(-50%)}
+#reticle:after{top:50%;left:3px;height:2px;width:22px;transform:translateY(-50%)}
+#reticle .dot{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;transform:translate(-50%,-50%);background:#fff;box-shadow:0 0 5px #000}
+#reticle.hit .dot{background:var(--red2);transform:translate(-50%,-50%) scale(1.6)}
+#reticle.aim{width:18px;height:18px}
+#deMarks{position:fixed;inset:0;pointer-events:none;z-index:9}
+.de-mark{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;color:#ff3b2a;font-weight:900;font-size:20px;line-height:24px;text-align:center;text-shadow:0 0 8px #000,0 0 12px #ff3b2a}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+.hud-top-left{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:6px;max-width:min(340px,54vw)}
+.mission-box{background:linear-gradient(90deg,rgba(16,11,8,.88),rgba(16,11,8,.42));border-left:3px solid var(--gold);padding:8px 12px;border-radius:0 8px 8px 0;backdrop-filter:blur(5px)}
+.mission-box .chap{font-family:var(--serif);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold2)}
+.mission-box .obj{font-size:13px;font-weight:600;color:var(--tx);margin-top:2px;line-height:1.35}
+.bounty-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(155,24,18,.92);border:1px solid #f07b6b;padding:5px 10px;border-radius:6px;font-family:var(--serif);font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;width:fit-content;animation:pulseRed 1.4s infinite}
+@keyframes pulseRed{0%,100%{box-shadow:0 0 0 rgba(239,83,64,0)}50%{box-shadow:0 0 16px rgba(239,83,64,.6)}}
+
+.hud-top-right{position:absolute;top:max(54px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:auto}
+.stat-strip{display:flex;align-items:center;gap:10px;background:rgba(16,11,8,.84);border:1px solid var(--border);padding:6px 12px;border-radius:8px;font-size:13px;backdrop-filter:blur(5px)}
+.stat-strip b{color:var(--gold2);font-family:var(--serif)}
+.hud-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.hbtn{background:rgba(20,14,10,.86);border:1px solid var(--border);color:var(--tx);border-radius:7px;padding:6px 10px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+.hbtn:hover{border-color:var(--gold);background:rgba(48,31,20,.94)}
+
+/* Region & Story Banner */
+#regionBanner{position:fixed;top:14%;left:50%;transform:translate(-50%,-10px);z-index:12;text-align:center;pointer-events:none;opacity:0;transition:opacity .45s,transform .45s}
+#regionBanner.show{opacity:1;transform:translate(-50%,0)}
+#regionBanner h2{margin:0;font-family:var(--serif);font-size:clamp(26px,4.5vw,42px);letter-spacing:.14em;text-transform:uppercase;color:#fff3dc;text-shadow:0 4px 18px rgba(0,0,0,.9)}
+#regionBanner p{margin:4px 0 0;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold2);text-shadow:0 2px 10px #000}
+
+/* Toast / Subtitle Feed */
+#toastFeed{position:fixed;top:24%;right:16px;z-index:12;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none;max-width:300px}
+.wtoast{background:rgba(16,11,8,.9);border-right:3px solid var(--gold);padding:7px 11px;border-radius:6px 0 0 6px;font-size:12.5px;color:var(--tx);box-shadow:0 4px 14px rgba(0,0,0,.45);animation:toastIn .25s ease}
+.wtoast.red{border-right-color:var(--red2)}
+.wtoast.grn{border-right-color:var(--green)}
+@keyframes toastIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:translateX(0)}}
+
+#subtitle{position:fixed;bottom:148px;left:50%;transform:translateX(-50%);z-index:11;max-width:min(660px,88vw);background:rgba(10,7,5,.82);border:1px solid rgba(218,176,120,.22);padding:8px 16px;border-radius:8px;font-family:var(--serif);font-size:14.5px;line-height:1.45;text-align:center;color:#f7edd9;opacity:0;transition:opacity .3s;pointer-events:none}
+#subtitle.show{opacity:1}
+
+/* Bottom Left: Minimap + 3 Cores + Horse Cores */
+.hud-bot-left{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:max(14px,env(safe-area-inset-left));display:flex;align-items:flex-end;gap:12px}
+.radar-wrap{position:relative;width:136px;height:136px;border-radius:50%;border:2px solid var(--border2);background:rgba(16,12,9,.88);box-shadow:0 6px 24px rgba(0,0,0,.65);overflow:hidden;flex-shrink:0}
+#radar{width:136px;height:136px;display:block}
+.radar-n{position:absolute;top:3px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:800;color:var(--gold2);text-shadow:0 1px 3px #000}
+.cores-col{display:flex;flex-direction:column;gap:7px}
+.cores-row{display:flex;gap:8px;align-items:center}
+.core-ring{position:relative;width:44px;height:44px}
+.core-ring svg{width:44px;height:44px;transform:rotate(-90deg)}
+.core-ring circle{fill:rgba(14,10,8,.82);stroke-width:3.8}
+.core-ring .bg{stroke:rgba(255,255,255,.15)}
+.core-ring .fg{stroke:#f2e7d5;stroke-linecap:round;transition:stroke-dashoffset .12s,stroke .2s}
+.core-ring .ico{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;text-shadow:0 1px 4px #000}
+.core-ring.low .ico{color:var(--red2);animation:pulseCore 1s infinite}
+@keyframes pulseCore{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+.horse-mini{font-size:11.5px;color:var(--muted);background:rgba(16,11,8,.82);border:1px solid var(--border);border-radius:6px;padding:4px 8px;display:flex;align-items:center;gap:7px}
+.horse-mini b{color:var(--gold2)}
+
+/* Bottom Center: Honor Bar & Interaction Prompt */
+.hud-bot-center{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:auto}
+#honorWrap{width:240px;opacity:.92;transition:opacity .3s}
+.honor-track{position:relative;height:7px;border-radius:4px;background:linear-gradient(90deg,#c93b2b 0%,#8c5638 48%,#d9d3c7 52%,#f4f1ea 100%);border:1px solid rgba(0,0,0,.65);box-shadow:0 2px 8px rgba(0,0,0,.6)}
+#honorPin{position:absolute;top:50%;left:50%;width:14px;height:14px;border-radius:50%;transform:translate(-50%,-50%);background:#fff;border:2px solid #22150d;box-shadow:0 0 8px rgba(0,0,0,.8);transition:left .3s}
+.honor-lbl{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:2px;letter-spacing:.08em;text-transform:uppercase}
+
+#promptBox{background:rgba(16,11,8,.92);border:1px solid var(--border2);border-radius:8px;padding:8px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.6)}
+#promptBox kbd{background:var(--gold);color:#1a1006;padding:2px 6px;border-radius:4px;font-weight:800;font-size:11.5px}
+
+/* Bottom Right: Weapon, Ammo, Condition & Animal Study Card */
+.hud-bot-right{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right));display:flex;flex-direction:column;align-items:flex-end;gap:7px;pointer-events:auto}
+.weapon-card{background:rgba(16,11,8,.88);border:1px solid var(--border);border-radius:8px;padding:8px 12px;min-width:196px;text-align:right;backdrop-filter:blur(5px)}
+.weapon-card .wname{font-family:var(--serif);font-size:14px;color:var(--gold2);font-weight:700}
+.weapon-card .wmeta{font-size:12px;color:var(--tx);margin-top:2px;display:flex;justify-content:flex-end;gap:10px}
+.cond-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.14);margin-top:5px;overflow:hidden}
+.cond-bar i{display:block;height:100%;background:var(--green);transition:width .2s}
+.wslots{display:flex;gap:4px;margin-top:6px;justify-content:flex-end}
+.wslot{font-size:11px;padding:3px 7px;border-radius:4px;border:1px solid var(--border);background:rgba(28,19,13,.85);color:var(--muted)}
+.wslot.on{border-color:var(--gold2);background:rgba(201,59,43,.32);color:#fff}
+#studyCard{background:rgba(16,11,8,.92);border:1px solid var(--gold);border-radius:8px;padding:9px 12px;max-width:250px;font-size:12px;text-align:left}
+#studyCard strong{font-family:var(--serif);color:var(--gold2);font-size:14px;display:block}
+#studyCard .stars{color:#ffd25a;letter-spacing:2px;font-size:13px}
+
+/* Fishing Bar */
+#fishHud{position:fixed;bottom:106px;left:50%;transform:translateX(-50%);z-index:15;background:rgba(16,11,8,.94);border:1px solid var(--gold);border-radius:10px;padding:12px 18px;width:min(320px,86vw);text-align:center;pointer-events:auto}
+#fishHud .ftrack{height:12px;background:rgba(255,255,255,.12);border-radius:6px;overflow:hidden;margin:8px 0}
+#fishHud .ffill{height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--gold2));transition:width .08s}
+
+/* Satchel / Camp / Map / Trapper / Online Modal */
+#menuModal{position:fixed;inset:0;z-index:40;background:rgba(8,5,4,.76);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px}
+.mwin{width:min(880px,96vw);max-height:88dvh;background:linear-gradient(180deg,#1d140e,#120c08);border:1px solid var(--border2);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.85);display:flex;flex-direction:column;overflow:hidden}
+.mhead{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(0,0,0,.28)}
+.mhead h2{margin:0;font-family:var(--serif);font-size:19px;letter-spacing:.08em;color:var(--gold2);text-transform:uppercase}
+.mtabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--border);overflow-x:auto;background:rgba(0,0,0,.2)}
+.mtab{padding:7px 12px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:12.5px;font-weight:600;white-space:nowrap}
+.mtab.on{background:rgba(201,59,43,.28);border-color:var(--gold);color:#fff}
+.mbody{padding:14px 16px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:12px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.mitem{background:rgba(28,19,14,.85);border:1px solid var(--border);border-radius:8px;padding:11px 12px;display:flex;flex-direction:column;gap:6px}
+.mitem h4{margin:0;font-family:var(--serif);color:var(--gold2);font-size:14.5px}
+.mitem p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.4}
+.mitem .mfoot{margin-top:auto;padding-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#worldMapCanvas{width:100%;max-width:520px;aspect-ratio:1/1;border-radius:8px;border:1px solid var(--border2);background:#1b1510;display:block;margin:0 auto}
+
+/* Touch Controls (iPad / Tablet / Mobile) */
+#touchUI{position:fixed;inset:0;pointer-events:none;z-index:11;display:none}
+body.touch #touchUI{display:block}
+#joyL{position:absolute;bottom:164px;left:22px;width:116px;height:116px;border-radius:50%;border:2px solid rgba(226,168,75,.38);background:rgba(16,11,8,.42);pointer-events:auto;touch-action:none}
+#joyKnob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(226,168,75,.72);border:2px solid #fff3dc}
+.tpad-r{position:absolute;bottom:124px;right:16px;display:grid;grid-template-columns:repeat(2,56px);gap:8px;pointer-events:auto}
+.tbtn{width:56px;height:56px;border-radius:50%;border:1.5px solid var(--border2);background:rgba(20,14,10,.78);color:#fff3dc;font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tbtn.fire{background:rgba(184,53,37,.86);border-color:#ff8a75}
+.tbtn.de{background:rgba(204,132,36,.85);color:#180e04}
+
+@media (max-width:700px){
+  .radar-wrap{width:104px;height:104px}
+  #radar{width:104px;height:104px}
+  .core-ring{width:38px;height:38px}
+  .core-ring svg{width:38px;height:38px}
+  .weapon-card{min-width:154px;padding:6px 9px}
+}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="fxDeadEye"></div>
+<div id="fxBino"></div>
+<div id="fxHurt"></div>
+<div id="reticle" class="hid"><div class="dot"></div></div>
+<div id="deMarks"></div>
+
+<!-- Loading Screen -->
+<div id="loading">
+  <h2>Abendrot 1899</h2>
+  <p id="loadTxt">Lade 3D-Modelle des Grenzlands …</p>
+  <div class="bar"><i id="loadBar"></i></div>
+  <div class="quote">„Wir sind Diebe in einer Welt, die uns nicht mehr will.“ — Das Ende des Wilden Westens, 1899</div>
+</div>
+
+<!-- Title Screen -->
+<div id="scrTitle" class="hid">
+  <div class="tbox">
+    <div class="era">Amerika · 1899</div>
+    <h1>ABENDROT<b>1899</b></h1>
+    <p class="sub">Nach dem gescheiterten Überfall auf die Fähre in Blackwater flieht die Van-der-Linde-Bande durch fünf fiktive US-Bundesstaaten. Schlüpfe in die Rolle von Arthur Morgan – zwischen Treue, Überleben und deinem eigenen Gewissen.</p>
+    <div class="pill-row">
+      <span class="pill-tag">5 Bundesstaaten</span>
+      <span class="pill-tag">Dead Eye</span>
+      <span class="pill-tag">Pferdebindung</span>
+      <span class="pill-tag">Jagd &amp; 3★-Felle</span>
+      <span class="pill-tag">Ehre &amp; Kopfgeld</span>
+      <span class="pill-tag">Trupp-Online</span>
+    </div>
+
+    <div class="tcard">
+      <h3>Story-Modus · Arthur Morgan</h3>
+      <div class="tmeta" id="saveSummary">Neues Abenteuer in Horseshoe Overlook (Kapitel 1).</div>
+      <div class="row">
+        <button class="btn pri" id="btnPlayStory">Story starten</button>
+        <button class="btn sm" id="btnNewStory" style="flex:0 0 auto">Neu beginnen</button>
+      </div>
+    </div>
+
+    <div class="tcard">
+      <h3>Abendrot Online · Trupp-Modus</h3>
+      <div class="row">
+        <input id="inName" maxlength="14" placeholder="Dein Outlaw-Name">
+        <select id="selRole" aria-label="Online-Rolle">
+          <option value="Kopfgeldjäger">Rolle: Kopfgeldjäger</option>
+          <option value="Händler">Rolle: Händler</option>
+          <option value="Sammler">Rolle: Sammler</option>
+          <option value="Schwarzbrenner">Rolle: Schwarzbrenner</option>
+          <option value="Naturkundler">Rolle: Naturkundler</option>
+        </select>
+      </div>
+      <div class="row">
+        <input id="inRoom" maxlength="8" placeholder="Trupp-Code (leer = neu)" style="text-transform:uppercase">
+        <button class="btn gold" id="btnPlayOnline">Trupp beitreten</button>
+      </div>
+      <div class="tmeta">Erkunde die Welt gemeinsam im LAN/WLAN oder über CodenGames Live.</div>
+    </div>
+
+    <div class="row">
+      <button class="btn sm" id="btnBackHub">← Zurück zu CodenGames</button>
+    </div>
+  </div>
+</div>
+
+<!-- In-Game HUD -->
+<div id="hud" class="hid">
+  <div class="hud-top-left">
+    <div class="mission-box">
+      <div class="chap" id="hudChap">Kapitel 1 · Flucht aus Blackwater</div>
+      <div class="obj" id="hudObj">Sprich mit Dutch am Lagerfeuer in Horseshoe Overlook.</div>
+    </div>
+    <div class="bounty-badge hid" id="hudBounty">★ GESUCHT · KOPFGELD $<span id="hudBountyVal">0</span></div>
+    <div class="bounty-badge hid" id="hudWitness" style="background:rgba(190,110,18,.92);border-color:#ffd17a">👁 ZEUGE FLIEHT! (R = Einschüchtern)</div>
+  </div>
+
+  <div class="hud-top-right">
+    <div class="stat-strip">
+      <span id="hudRegion">New Hanover</span>
+      <span>·</span>
+      <span id="hudClock">08:30</span>
+      <span>·</span>
+      <span id="hudTemp">16°C</span>
+      <span>·</span>
+      <b id="hudMoney">$45</b>
+    </div>
+    <div class="hud-btns">
+      <button class="hbtn" id="btnOpenMenu" title="Satteltasche, Lager, Karte & Trapper (Tab / I)">🎒 Lager &amp; Karte</button>
+      <button class="hbtn" id="btnCamToggle" title="3rd-Person / Ego-Perspektive (V)">👁 Perspektive</button>
+      <button class="hbtn" id="btnBino" title="Fernglas / Tier analysieren (B)">🔭 Fernglas</button>
+      <button class="hbtn" id="btnAudio" title="Ton an/aus">🔊</button>
+      <button class="hbtn" id="btnPauseTitle" title="Hauptmenü">☰ Menü</button>
+    </div>
+  </div>
+
+  <div id="regionBanner">
+    <h2 id="rbTitle">NEW HANOVER</h2>
+    <p id="rbSub">Prärien, Hügellandschaften &amp; Valentine</p>
+  </div>
+  <div id="toastFeed"></div>
+  <div id="subtitle"></div>
+
+  <div class="hud-bot-left">
+    <div class="radar-wrap">
+      <canvas id="radar" width="136" height="136"></canvas>
+      <span class="radar-n">N</span>
+    </div>
+    <div class="cores-col">
+      <div class="cores-row">
+        <div class="core-ring" id="coreHp" title="Gesundheit (Ring = Kapazität, Kern = Regeneration)">
+          <svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" id="ringHp" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="0"/></svg>
+          <span class="ico">❤</span>
+        </div>
+        <div class="core-ring" id="coreSt" title="Ausdauer">
+          <svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" id="ringSt" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="0"/></svg>
+          <span class="ico">⚡</span>
+        </div>
+        <div class="core-ring" id="coreDe" title="Dead Eye (Q)">
+          <svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" id="ringDe" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="0"/></svg>
+          <span class="ico">👁</span>
+        </div>
+      </div>
+      <div class="horse-mini" id="hudHorse">🐎 <b id="hudHorseName">Boadicea</b> · Bindung <b id="hudHorseBond">1</b>/4 · <span id="hudHorseState">In der Nähe (H = Pfeifen)</span></div>
+    </div>
+  </div>
+
+  <div class="hud-bot-center">
+    <div id="promptBox" class="hid"></div>
+    <div id="honorWrap">
+      <div class="honor-track"><div id="honorPin"></div></div>
+      <div class="honor-lbl"><span>Gesetzlos</span><span id="honorText">Ehre: 0</span><span>Ehrenmann</span></div>
+    </div>
+  </div>
+
+  <div class="hud-bot-right">
+    <div id="studyCard" class="hid"></div>
+    <div class="weapon-card">
+      <div class="wname" id="hudWepName">Cattleman Revolver</div>
+      <div class="wmeta"><span id="hudAmmo">6 / 48</span><span id="hudCond">Zustand 100%</span></div>
+      <div class="cond-bar"><i id="hudCondBar" style="width:100%"></i></div>
+      <div class="wslots">
+        <button class="wslot on" data-w="0">1 Revolver</button>
+        <button class="wslot" data-w="1">2 Gewehr</button>
+        <button class="wslot" data-w="2">3 Flinte</button>
+        <button class="wslot" data-w="3">4 Bogen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Fishing Minigame HUD -->
+<div id="fishHud" class="hid">
+  <div style="font-family:var(--serif);color:var(--gold2);font-size:15px" id="fishTitle">🎣 Angel ausgeworfen …</div>
+  <div class="ftrack"><div class="ffill" id="fishFill"></div></div>
+  <div style="font-size:12px;color:var(--muted)" id="fishHint">Warte auf einen Biss und drücke dann wiederholt LEERTASTE / KLICK zum Einholen!</div>
+  <div style="margin-top:8px;display:flex;gap:8px;justify-content:center">
+    <button class="btn pri sm" id="btnReel">Einholen!</button>
+    <button class="btn sm" id="btnStopFish">Abbrechen</button>
+  </div>
+</div>
+
+<!-- Touch Controls (iPad / Tablet) -->
+<div id="touchUI">
+  <div id="joyL"><div id="joyKnob"></div></div>
+  <div class="tpad-r">
+    <button class="tbtn fire" id="tFire">🔫<span>Schuss</span></button>
+    <button class="tbtn de" id="tDE">👁<span>DeadEye</span></button>
+    <button class="tbtn" id="tMount">🐎<span>Pferd</span></button>
+    <button class="tbtn" id="tAct">✋<span>Aktion</span></button>
+    <button class="tbtn" id="tWhistle">📣<span>Pfiff</span></button>
+    <button class="tbtn" id="tFish">🎣<span>Angeln</span></button>
+  </div>
+</div>
+
+<!-- Satchel / Camp / Trapper / Map / Online Menu -->
+<div id="menuModal" class="hid">
+  <div class="mwin">
+    <div class="mhead">
+      <h2>Satteltasche &amp; Tagebuch · 1899</h2>
+      <button class="btn sm" id="btnCloseMenu">✕ Schließen (Esc / Tab)</button>
+    </div>
+    <div class="mtabs" id="mTabs">
+      <button class="mtab on" data-t="camp">🏕 Lager &amp; Story</button>
+      <button class="mtab" data-t="satchel">🎒 Proviant &amp; Waffen</button>
+      <button class="mtab" data-t="horse">🐎 Pferd &amp; Kleidung</button>
+      <button class="mtab" data-t="trapper">🦌 Trapper, Hehler &amp; Laden</button>
+      <button class="mtab" data-t="map">🗺 5 Bundesstaaten</button>
+      <button class="mtab" data-t="online">🤠 Trupp-Online</button>
+      <button class="mtab" data-t="help">📜 Steuerung</button>
+    </div>
+    <div class="mbody" id="mBody"></div>
+  </div>
+</div>
+
+<script src="./coden-bridge.js"></script>
+<script src="./vendor/three.min.js"></script>
+<script src="./vendor/GLTFLoader.js"></script>
+<script src="./vendor/SkeletonUtils.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================================
+     ABENDROT 1899 – Open-World Western (Red Dead Redemption 2 Inspired)
+     CodenGames · 5 US-Bundesstaaten · 30 echte CC0 3D-GLB-Modelle
+     ========================================================================= */
+
+  const SB_URL = 'https://qirskbwoulmlijffidys.supabase.co';
+  const SB_KEY = 'sb_publishable_NH0XlSfPSDTX316Pj2lOMQ__eJjp5gq';
+  const SAVE_KEY = 'abendrot1899.save';
+  const NAME_KEY = 'abendrot1899.name';
+
+  // ---------- 1. Regionen (5 fiktive US-Bundesstaaten) ----------
+  const REGIONS = {
+    ambarino: {
+      id: 'ambarino', name: 'Ambarino', sub: 'Die Grizzlies · Gletscher & eisige Gipfel',
+      temp: -6, idealOutfit: 'winter', fog: 0xcfdce8, sky: 0x9bb5cc,
+      center: { x: -40, z: -310 }, color: '#dce8f2', town: 'Colter-Pass'
+    },
+    newhanover: {
+      id: 'newhanover', name: 'New Hanover', sub: 'Grüne Prärien · Valentine & Annesburg',
+      temp: 16, idealOutfit: 'standard', fog: 0xd9b896, sky: 0x87b4d4,
+      center: { x: 110, z: -20 }, color: '#6c8d4f', town: 'Valentine'
+    },
+    lemoyne: {
+      id: 'lemoyne', name: 'Lemoyne', sub: 'Bayou Nwa Sümpfe & Großstadt Saint Denis',
+      temp: 28, idealOutfit: 'summer', fog: 0x92a896, sky: 0x86a89b,
+      center: { x: 240, z: 245 }, color: '#456b4d', town: 'Saint Denis'
+    },
+    westelizabeth: {
+      id: 'westelizabeth', name: 'West Elizabeth', sub: 'Tall Trees Wälder, Great Plains & Blackwater',
+      temp: 12, idealOutfit: 'standard', fog: 0xbcb9aa, sky: 0x7e9eb8,
+      center: { x: -260, z: 45 }, color: '#4b7148', town: 'Blackwater'
+    },
+    newaustin: {
+      id: 'newaustin', name: 'New Austin', sub: 'Rote Canyons, Kakteen & endlose Wüste',
+      temp: 34, idealOutfit: 'summer', fog: 0xe3a877, sky: 0xd98f55,
+      center: { x: -230, z: 280 }, color: '#c47b47', town: 'Armadillo-Schlucht'
+    }
+  };
+
+  function getRegionAt(x, z) {
+    if (z < -155) return REGIONS.ambarino;
+    if (z >= 135 && x >= 15) return REGIONS.lemoyne;
+    if (z >= 145 && x < 15) return REGIONS.newaustin;
+    if (x < -125) return REGIONS.westelizabeth;
+    return REGIONS.newhanover;
+  }
+
+  // ---------- 2. Story-Kapitel (6 Hauptmissionen · Van-der-Linde-Bande 1899) ----------
+  const CHAPTERS = [
+    {
+      num: 1, title: 'Kapitel 1 · Flucht nach Horseshoe Overlook',
+      giver: 'Dutch van der Linde',
+      intro: '„Arthur! Nach dem Debakel auf der Fähre in Blackwater sitzen uns die Pinkertons im Nacken. Reite nach Valentine und hol Vorräte – oder zeig den O’Driscolls, wer hier das Sagen hat.“',
+      objective: 'Entdecke Valentine im Osten (+135, -35) und sprich mit dem Sheriff oder erledige 2 O’Driscoll-Banditen.',
+      target: { x: 135, z: -35 }, reward: 85, type: 'visit_or_bandits', needBandits: 2
+    },
+    {
+      num: 2, title: 'Kapitel 2 · Blut und Wildbret',
+      giver: 'Pearson',
+      intro: '„Die Bande hungert, Arthur! Bring mir 2 gejagte Tiere – am besten saubere Kopfschüsse mit dem Gewehr oder Bogen – damit ich heute Abend Eintopf kochen kann.“',
+      objective: 'Erlege 2 Wildtiere (z. B. Hirsche oder Rehe) und spende im Lager (Tab → Lager).',
+      target: { x: -65, z: -55 }, reward: 110, type: 'hunt', needHunted: 2
+    },
+    {
+      num: 3, title: 'Kapitel 3 · Nebel über Bayou Nwa',
+      giver: 'Dutch van der Linde',
+      intro: '„New Hanover wird zu heiß. Ich habe einen Plan, Arthur – wir brauchen nur noch EIN großes Ding in Lemoyne! Reite nach Saint Denis und sieh dich im Bayou um.“',
+      objective: 'Reite in den Südosten nach Lemoyne / Saint Denis (+265, +245) und überlebe den Sumpf.',
+      target: { x: 265, z: 245 }, reward: 160, type: 'visit_region', region: 'lemoyne'
+    },
+    {
+      num: 4, title: 'Kapitel 4 · Eisiger Verrat in den Grizzlies',
+      giver: 'John Marston',
+      intro: '„Arthur, Dutch verändert sich… er wird immer rücksichtsloser. Zieh deinen Wintermantel an und reite hinauf nach Ambarino – dort oben lauern Wölfe und ein altes Versteck.“',
+      objective: 'Erreiche die schneebedeckten Gipfel von Ambarino (-40, -290) und überlebe die Kälte.',
+      target: { x: -40, z: -290 }, reward: 210, type: 'visit_region', region: 'ambarino'
+    },
+    {
+      num: 5, title: 'Kapitel 5 · Schatten von Blackwater & New Austin',
+      giver: 'Sadie Adler',
+      intro: '„Die Pinkertons patrouillieren in West Elizabeth und im Südwesten von New Austin haben sich rivalisierende Banditen verschanzt. Zeit, die Rechnung zu begleichen!“',
+      objective: 'Reite in die Wüste von New Austin (-220, +270) und besiege 3 Gesetzlose im Canyon-Lager.',
+      target: { x: -220, z: 270 }, reward: 280, type: 'bandits_total', needTotal: 5
+    },
+    {
+      num: 6, title: 'Kapitel 6 · Abendrot (Arthurs Entscheidung)',
+      giver: 'Arthur Morgan',
+      intro: '„Meine Zeit läuft ab, aber John und seine Familie verdienen eine Zukunft. Ein letzter Ritt zurück ins Lager – mein Gewissen entscheidet, wie diese Geschichte endet.“',
+      objective: 'Kehre zum Lager in Horseshoe Overlook (0, 0) zurück und sprich am Lagerfeuer für das Finale.',
+      target: { x: 0, z: 0 }, reward: 400, type: 'finale'
+    }
+  ];
+
+  // ---------- 3. Waffen-Definitionen ----------
+  const WEAPONS = [
+    { id: 'revolver', name: 'Cattleman Revolver', model: 'revolver', dmg: 38, headMult: 2.6, range: 68, rpm: 240, mag: 6, spread: 0.016, idealFor: ['bandit', 'wolf'], silent: false },
+    { id: 'rifle', name: 'Lancaster Repetiergewehr', model: 'rifle', dmg: 64, headMult: 2.8, range: 145, rpm: 110, mag: 8, spread: 0.005, idealFor: ['stag', 'deer', 'bull', 'bear', 'gator', 'bandit'], silent: false },
+    { id: 'shotgun', name: 'Abgesägte Flinte', model: 'shotgun', dmg: 92, headMult: 1.8, range: 32, rpm: 95, mag: 2, spread: 0.055, idealFor: ['wolf', 'bear', 'bandit'], silent: false },
+    { id: 'bow', name: 'Jagdbogen', model: 'bow', dmg: 70, headMult: 3.0, range: 95, rpm: 75, mag: 1, spread: 0.006, idealFor: ['fox', 'deer', 'stag', 'bird', 'wolf'], silent: true }
+  ];
+
+  const OUTFITS = {
+    summer: { name: 'Sommer-Hemd (Bayou / Wüste)', idealMin: 21, idealMax: 42, coatColor: 0xcbb692, pantsColor: 0x3b322b },
+    standard: { name: 'Staubmantel (Prärie / Standard)', idealMin: 6, idealMax: 24, coatColor: 0x5c3c24, pantsColor: 0x2a3644 },
+    winter: { name: 'Winter-Pelzmantel (Ambarino)', idealMin: -20, idealMax: 10, coatColor: 0x2d3f4d, pantsColor: 0x2b2420 }
+  };
+
+  const TALISMANS = [
+    { id: 'stag_talisman', name: 'Hirschgeweih-Talisman', desc: 'Erhöht die Chance auf perfekte 3★-Felle beim Jagen.', cost: 90, needPelts: 2 },
+    { id: 'wolf_talisman', name: 'Wolfsherz-Talisman', desc: 'Verlangsamt den Verlust von Ausdauer & Gesundheit um 30%.', cost: 110, needPelts: 3 },
+    { id: 'bear_talisman', name: 'Bärenklauen-Talisman', desc: 'Dead Eye regeneriert schneller & hält länger an.', cost: 140, needPelts: 4 }
+  ];
+
+  // ---------- 4. Spielstand (Default + LocalStorage Persistenz) ----------
+  function defaultSave() {
+    return {
+      name: localStorage.getItem(NAME_KEY) || 'Arthur',
+      money: 45,
+      honor: 0,
+      bounty: 0,
+      chapter: 1,
+      won: false,
+      campLevel: 1,
+      campMorale: 58,
+      campSupplies: { food: 45, ammo: 55, med: 50 },
+      horseName: 'Boadicea',
+      horseBond: 1,
+      horseXp: 0,
+      horseBreed: 'mustang', // mustang | arabian
+      outfit: 'standard',
+      weight: 0, // -10..+10
+      beard: 1,  // 0..5
+      hour: 8.5,
+      cores: { hp: 100, st: 100, de: 100, hpRing: 100, stRing: 100, deRing: 100 },
+      wepIdx: 0,
+      ammo: [48, 36, 18, 24],
+      mag: [6, 8, 2, 1],
+      cond: [100, 100, 100, 100],
+      inv: { beans: 3, venison: 2, tonic: 2, oil: 2, oats: 4, pelts1: 0, pelts2: 0, pelts3: 0, fish: 0 },
+      talismans: [],
+      discoveredRegions: ['newhanover'],
+      pos: { x: 0, z: 14 },
+      stats: { missions: 0, hunted: 0, perfectPelts: 0, bountiesCleared: 0, fishCaught: 0, playSec: 0 }
+    };
+  }
+
+  function loadSave() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      if (raw && typeof raw === 'object') {
+        const d = defaultSave();
+        const merged = Object.assign(d, raw);
+        merged.cores = Object.assign(d.cores, raw.cores || {});
+        merged.inv = Object.assign(d.inv, raw.inv || {});
+        merged.campSupplies = Object.assign(d.campSupplies, raw.campSupplies || {});
+        merged.stats = Object.assign(d.stats, raw.stats || {});
+        if (!Array.isArray(merged.discoveredRegions) || !merged.discoveredRegions.length) merged.discoveredRegions = ['newhanover'];
+        if (!Array.isArray(merged.talismans)) merged.talismans = [];
+        return merged;
+      }
+    } catch (_) {}
+    return defaultSave();
+  }
+
+  let S = loadSave();
+  function persistSave() {
+    try {
+      S.pos = { x: Math.round(player.pos.x * 10) / 10, z: Math.round(player.pos.z * 10) / 10 };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+    } catch (_) {}
+  }
+
+  // ---------- 5. Prozedurales Western-Audio (WebAudio) ----------
+  const AudioFX = (() => {
+    let ctx = null, muted = false, musicTimer = 0;
+    const ensure = () => {
+      if (muted) return null;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) ctx = new AC();
+      }
+      if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    };
+    const tone = (freq, dur, type = 'triangle', vol = 0.12, slideTo = 0) => {
+      const c = ensure(); if (!c) return;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, c.currentTime);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, c.currentTime + dur);
+      g.gain.setValueAtTime(vol, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0008, c.currentTime + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(); o.stop(c.currentTime + dur);
+    };
+    const noise = (dur, vol = 0.22, freq = 900) => {
+      const c = ensure(); if (!c) return;
+      const len = Math.floor(c.sampleRate * dur);
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+      const src = c.createBufferSource(); src.buffer = buf;
+      const flt = c.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = freq;
+      const g = c.createGain(); g.gain.setValueAtTime(vol, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+      src.connect(flt); flt.connect(g); g.connect(c.destination);
+      src.start();
+    };
+    // Western-Akustik-Gitarre / Banjo Akkord-Pluck
+    const westernNotes = {
+      ambarino: [146.8, 174.6, 220.0, 261.6, 293.7],
+      newhanover: [164.8, 196.0, 246.9, 293.7, 329.6],
+      lemoyne: [130.8, 155.6, 196.0, 233.1, 261.6],
+      westelizabeth: [146.8, 196.0, 220.0, 293.7, 329.6],
+      newaustin: [164.8, 174.6, 220.0, 246.9, 329.6]
+    };
+    return {
+      toggle() { muted = !muted; return !muted; },
+      shot(wId) {
+        if (wId === 'bow') { tone(240, 0.14, 'triangle', 0.14, 95); return; }
+        if (wId === 'shotgun') { noise(0.32, 0.36, 650); tone(95, 0.22, 'sawtooth', 0.2, 34); return; }
+        if (wId === 'rifle') { noise(0.24, 0.28, 1200); tone(150, 0.16, 'sawtooth', 0.15, 45); return; }
+        noise(0.18, 0.25, 1600); tone(210, 0.12, 'square', 0.12, 55);
+      },
+      whistle() {
+        tone(1180, 0.14, 'sine', 0.11, 1540);
+        setTimeout(() => tone(1520, 0.22, 'sine', 0.11, 1080), 150);
+      },
+      deadEyeOn() { tone(92, 0.55, 'sine', 0.24, 46); tone(184, 0.35, 'triangle', 0.08, 110); },
+      mark() { tone(680, 0.08, 'triangle', 0.12, 920); },
+      hoof() { noise(0.05, 0.06, 360); },
+      honor(up) { tone(up ? 440 : 210, 0.28, 'triangle', 0.12, up ? 660 : 140); },
+      tickMusic(dt, regionId, inCombat) {
+        musicTimer -= dt;
+        if (musicTimer > 0 || muted) return;
+        const scale = westernNotes[regionId] || westernNotes.newhanover;
+        const f = scale[Math.floor(Math.random() * scale.length)];
+        tone(f, inCombat ? 0.35 : 1.1, 'triangle', inCombat ? 0.05 : 0.035, f * 0.992);
+        musicTimer = inCombat ? (0.45 + Math.random() * 0.35) : (2.2 + Math.random() * 2.6);
+      }
+    };
+  })();
+
+  // ---------- 6. Terrain-Höhenkarte (5 Bundesstaaten · Flüsse · Berge · Canyons) ----------
+  const WATER_Y = 0.65;
+  function hash2(x, z) {
+    const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  }
+  function noise2(x, z) {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const fx = x - ix, fz = z - iz;
+    const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+    const a = hash2(ix, iz), b = hash2(ix + 1, iz), c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+    return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+  }
+  function fbm(x, z) {
+    return noise2(x, z) * 0.56 + noise2(x * 2.05, z * 2.05) * 0.28 + noise2(x * 4.1, z * 4.1) * 0.16;
+  }
+
+  // Flache Gebiete um Lager & Städte, damit Gebäude sauber stehen
+  const FLAT_SITES = [
+    { x: 0, z: 0, r: 34, y: 6.5 },         // Horseshoe Overlook (Van-der-Linde Camp)
+    { x: 135, z: -35, r: 44, y: 5.5 },     // Valentine
+    { x: 300, z: -100, r: 34, y: 7.5 },    // Annesburg
+    { x: 265, z: 245, r: 46, y: 2.2 },     // Saint Denis
+    { x: -255, z: 90, r: 38, y: 4.0 },     // Blackwater
+    { x: -205, z: -20, r: 22, y: 8.0 },    // Tall Trees Trapper
+    { x: -220, z: 270, r: 36, y: 8.5 }     // New Austin Outlaw Canyon
+  ];
+
+  function terrainHeight(x, z) {
+    let h = 2.0 + fbm(x * 0.0085, z * 0.0085) * 14.0;
+
+    // Ambarino: hohe schneebedeckte Grizzlies im Norden
+    if (z < -120) {
+      const t = Math.min(1, (-120 - z) / 210);
+      const ridge = Math.abs(fbm(x * 0.014, z * 0.014) - 0.45) * 2.2;
+      h += t * (22 + ridge * 28);
+    }
+    // Lemoyne Bayou Nwa: tief liegende Sümpfe mit Wasserkanälen
+    if (z > 105 && x > 10) {
+      const t = Math.min(1, (z - 105) / 95) * Math.min(1, (x - 10) / 95);
+      const bayou = (fbm(x * 0.022, z * 0.022) - 0.48) * 5.2;
+      h = h * (1 - t) + (1.1 + bayou) * t;
+    }
+    // New Austin: Tafelberge & Wüsten-Canyons im Südwesten
+    if (z > 125 && x < 20) {
+      const t = Math.min(1, (z - 125) / 110) * Math.min(1, (20 - x) / 110);
+      const raw = fbm(x * 0.015 + 4, z * 0.015 + 4);
+      const mesa = raw > 0.62 ? 18 + (raw - 0.62) * 22 : 5 + raw * 8;
+      h = h * (1 - t) + mesa * t;
+    }
+    // Dakota River (schlängelt sich von Nordwest nach Südost ins Flat Iron Lake)
+    const riverX = -65 + Math.sin(z * 0.012) * 58 + z * 0.22;
+    const distR = Math.abs(x - riverX);
+    if (distR < 26 && z > -240 && z < 340) {
+      const rt = Math.cos((distR / 26) * Math.PI * 0.5);
+      h = Math.min(h, h * (1 - rt * 0.85) - rt * 1.4);
+    }
+
+    // Glättung an Städten & Camp
+    for (let i = 0; i < FLAT_SITES.length; i++) {
+      const s = FLAT_SITES[i];
+      const d = Math.hypot(x - s.x, z - s.z);
+      if (d < s.r * 1.65) {
+        const k = d <= s.r ? 1 : Math.cos(((d - s.r) / (s.r * 0.65)) * Math.PI * 0.5);
+        h = h * (1 - k) + s.y * k;
+      }
+    }
+    return h;
+  }
+
+  function isNearWater(x, z) {
+    return terrainHeight(x, z) <= WATER_Y + 1.35;
+  }
+
+  // ---------- 7. Three.js Renderer, Szene, Beleuchtung & Himmel ----------
+  const canvas = document.getElementById('gl');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xc99c74);
+  scene.fog = new THREE.FogExp2(0xd6b08a, 0.0032);
+
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 760);
+
+  const hemiLight = new THREE.HemisphereLight(0xffebd0, 0x4b3a2c, 0.65);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xffe0b2, 1.35);
+  sunLight.position.set(120, 150, 80);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.near = 10;
+  sunLight.shadow.camera.far = 420;
+  const sc = 110;
+  sunLight.shadow.camera.left = -sc; sunLight.shadow.camera.right = sc;
+  sunLight.shadow.camera.top = sc; sunLight.shadow.camera.bottom = -sc;
+  sunLight.shadow.bias = -0.0005;
+  scene.add(sunLight);
+  scene.add(sunLight.target);
+
+  // Sonne & Mond Scheibe am Himmel
+  const sunDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(14, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffe4a0, fog: false })
+  );
+  scene.add(sunDisc);
+
+  // Terrain-Mesh erstellen (960 × 960 m mit Vertex-Farben für alle 5 Staaten)
+  const WORLD_SIZE = 960;
+  const WORLD_HALF = WORLD_SIZE / 2 - 22;
+  const TERRAIN_SEGS = 148;
+  const tGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
+  tGeo.rotateX(-Math.PI / 2);
+  const posAttr = tGeo.attributes.position;
+  const colors = new Float32Array(posAttr.count * 3);
+  const cTmp = new THREE.Color();
+
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    const z = posAttr.getZ(i);
+    const y = terrainHeight(x, z);
+    posAttr.setY(i, y);
+
+    const reg = getRegionAt(x, z);
+    const n = hash2(Math.floor(x * 0.25), Math.floor(z * 0.25)) * 0.08 - 0.04;
+
+    if (y <= WATER_Y + 0.55) {
+      cTmp.setRGB(0.32 + n, 0.27 + n, 0.20 + n); // Flussbett / Matsch
+    } else if (reg.id === 'ambarino') {
+      const snow = y > 13 ? 1 : Math.max(0, (y - 6) / 7);
+      cTmp.setRGB(0.45 + snow * 0.46 + n, 0.47 + snow * 0.46 + n, 0.48 + snow * 0.47 + n);
+    } else if (reg.id === 'newaustin') {
+      cTmp.setRGB(0.74 + n, 0.44 + n * 0.8, 0.25 + n * 0.6); // Rote Wüste / Canyon
+    } else if (reg.id === 'lemoyne') {
+      cTmp.setRGB(0.24 + n, 0.34 + n, 0.22 + n); // Bayou Sumpfgras
+    } else if (reg.id === 'westelizabeth') {
+      cTmp.setRGB(0.28 + n, 0.41 + n, 0.23 + n); // Tall Trees Waldboden
+    } else {
+      // New Hanover Prärie
+      cTmp.setRGB(0.40 + n, 0.50 + n, 0.25 + n);
+    }
+
+    // Staubige Hauptstraßen einzeichnen
+    const onRoad =
+      (Math.abs(z + 18) < 4.5 && x > -260 && x < 310) ||
+      (Math.abs(x - 135) < 4.5 && z > -140 && z < 260) ||
+      (Math.abs(x + 210) < 4.5 && z > -60 && z < 280);
+    if (onRoad && y > WATER_Y + 0.8) {
+      cTmp.lerp(new THREE.Color(0x8a6a47), 0.72);
+    }
+
+    colors[i * 3] = Math.max(0, Math.min(1, cTmp.r));
+    colors[i * 3 + 1] = Math.max(0, Math.min(1, cTmp.g));
+    colors[i * 3 + 2] = Math.max(0, Math.min(1, cTmp.b));
+  }
+  tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  tGeo.computeVertexNormals();
+
+  const terrainMesh = new THREE.Mesh(
+    tGeo,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02 })
+  );
+  terrainMesh.receiveShadow = true;
+  scene.add(terrainMesh);
+
+  // Wasser-Ebene (Dakota River, Flat Iron Lake & Bayou Nwa)
+  const waterMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE),
+    new THREE.MeshStandardMaterial({ color: 0x2c565e, roughness: 0.24, metalness: 0.38, transparent: true, opacity: 0.86 })
+  );
+  waterMesh.rotation.x = -Math.PI / 2;
+  waterMesh.position.y = WATER_Y;
+  scene.add(waterMesh);
+
+  // Wetter-Partikel (Schnee in Ambarino / Regen)
+  const W_PARTICLES = 450;
+  const wpPos = new Float32Array(W_PARTICLES * 3);
+  for (let i = 0; i < W_PARTICLES; i++) {
+    wpPos[i * 3] = (Math.random() - 0.5) * 90;
+    wpPos[i * 3 + 1] = Math.random() * 36;
+    wpPos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+  }
+  const wpGeo = new THREE.BufferGeometry();
+  wpGeo.setAttribute('position', new THREE.BufferAttribute(wpPos, 3));
+  const wpMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.32, transparent: true, opacity: 0.0 });
+  const weatherPts = new THREE.Points(wpGeo, wpMat);
+  scene.add(weatherPts);
+
+  // ---------- 8. 3D-Modell-Bank (30 echte CC0 GLB-Modelle via GLTFLoader) ----------
+  const MODEL_MANIFEST = [
+    ['horse', './assets/west/horse.glb', 1.95, true],
+    ['horse_white', './assets/west/horse_white.glb', 1.95, true],
+    ['cowboy', './assets/west/cowboy.glb', 1.82, true],
+    ['stag', './assets/west/stag.glb', 1.72, true],
+    ['deer', './assets/west/deer.glb', 1.42, true],
+    ['wolf', './assets/west/wolf.glb', 0.96, true],
+    ['bull', './assets/west/bull.glb', 1.85, true],
+    ['fox', './assets/west/fox.glb', 0.68, true],
+    ['bird', './assets/west/bird.glb', 1.25, true],
+    ['revolver', './assets/west/revolver.glb', 0.32, false],
+    ['rifle', './assets/west/rifle.glb', 0.96, false],
+    ['shotgun', './assets/west/shotgun.glb', 0.62, false],
+    ['bow', './assets/west/bow.glb', 1.15, false],
+    ['saloon', './assets/west/saloon.glb', 9.2, false],
+    ['cabin', './assets/west/cabin.glb', 6.4, false],
+    ['city_building', './assets/west/city_building.glb', 12.2, false],
+    ['storefront', './assets/west/storefront.glb', 6.2, false],
+    ['tent', './assets/west/tent.glb', 3.1, false],
+    ['bonfire', './assets/west/bonfire.glb', 1.35, false],
+    ['cart', './assets/west/cart.glb', 2.45, false],
+    ['cauldron', './assets/west/cauldron.glb', 1.05, false],
+    ['barrel', './assets/west/barrel.glb', 1.05, false],
+    ['crate', './assets/west/crate.glb', 1.0, false],
+    ['pine', './assets/west/pine.glb', 11.2, false],
+    ['pine_snow', './assets/west/pine_snow.glb', 11.8, false],
+    ['oak', './assets/west/oak.glb', 10.2, false],
+    ['willow', './assets/west/willow.glb', 10.4, false],
+    ['cactus', './assets/west/cactus.glb', 3.4, false],
+    ['rock', './assets/west/rock.glb', 2.2, false],
+    ['rock_snow', './assets/west/rock_snow.glb', 2.5, false]
+  ];
+
+  const MODELS = {};
+  const gltfLoader = new THREE.GLTFLoader();
+
+  function loadOneModel(key, url, targetH, rigged) {
+    return new Promise((resolve) => {
+      gltfLoader.load(url, (gltf) => {
+        const root = gltf.scene;
+        root.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(root);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const maxH = Math.max(size.y, 0.001);
+        const scale = targetH / maxH;
+
+        root.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = !rigged || targetH < 8;
+            o.receiveShadow = true;
+            if (o.material) {
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              mats.forEach((m) => {
+                if (typeof m.roughness === 'number') m.roughness = Math.max(0.55, m.roughness);
+                if (typeof m.metalness === 'number') m.metalness = Math.min(0.35, m.metalness);
+              });
+            }
+          }
+        });
+
+        MODELS[key] = {
+          scene: root,
+          animations: gltf.animations || [],
+          scale,
+          offset: new THREE.Vector3(-center.x * scale, -box.min.y * scale, -center.z * scale),
+          rigged
+        };
+        resolve(true);
+      }, undefined, () => resolve(false));
+    });
+  }
+
+  function spawnModel(key, scaleMult = 1) {
+    const m = MODELS[key];
+    const holder = new THREE.Group();
+    if (!m) {
+      const fb = new THREE.Mesh(
+        new THREE.BoxGeometry(1, 1.5, 1),
+        new THREE.MeshStandardMaterial({ color: 0x8b6a4e, roughness: 0.85 })
+      );
+      fb.position.y = 0.75;
+      holder.add(fb);
+      return { group: holder, inner: fb, animations: [] };
+    }
+    const inner = m.rigged && THREE.SkeletonUtils ? THREE.SkeletonUtils.clone(m.scene) : m.scene.clone(true);
+    const scVal = m.scale * scaleMult;
+    inner.scale.multiplyScalar(scVal);
+    inner.position.copy(m.offset).multiplyScalar(scaleMult);
+    holder.add(inner);
+    return { group: holder, inner, animations: m.animations };
+  }
+
+  // 3D Stetson Cowboy-Hut für Charaktere (Arthur, Dutch, John, Banditen, Sheriffs)
+  function createCowboyHat(color = 0x2a1c14, bandColor = 0xb8843b) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.30, 0.03, 14), mat);
+    brim.scale.set(1.08, 1, 0.92);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.16, 12), mat);
+    crown.position.y = 0.09;
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.172, 0.174, 0.035, 12),
+      new THREE.MeshStandardMaterial({ color: bandColor, roughness: 0.6 })
+    );
+    band.position.y = 0.035;
+    g.add(brim, crown, band);
+    return g;
+  }
+
+  // Artikulierter 3D-Alligator (Bayou Nwa) & 3D-Grizzlybär (Ambarino)
+  function createAlligatorMesh() {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x2f432b, roughness: 0.78 });
+    const belly = new THREE.MeshStandardMaterial({ color: 0x6f744c, roughness: 0.82 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 1.75), mat);
+    body.position.set(0, 0.28, 0); body.castShadow = true;
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.95), mat);
+    snout.position.set(0, 0.26, 1.25);
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.88), belly);
+    jaw.position.set(0, 0.14, 1.22);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.6, 6), mat);
+    tail.rotation.x = -Math.PI / 2; tail.position.set(0, 0.24, -1.6);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xd9c24c });
+    const eL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), eyeMat); eL.position.set(0.16, 0.4, 0.85);
+    const eR = eL.clone(); eR.position.x = -0.16;
+    g.add(body, snout, jaw, tail, eL, eR);
+    [[-0.36, 0.5], [0.36, 0.5], [-0.36, -0.55], [0.36, -0.55]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.28), mat);
+      leg.position.set(lx, 0.12, lz); g.add(leg);
+    });
+    g.userData.tail = tail;
+    return g;
+  }
+
+  function createGrizzlyMesh() {
+    const g = new THREE.Group();
+    const fur = new THREE.MeshStandardMaterial({ color: 0x4b3222, roughness: 0.95 });
+    const snoutM = new THREE.MeshStandardMaterial({ color: 0x6d4f38, roughness: 0.9 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.0, 1.75), fur);
+    body.position.set(0, 1.02, 0); body.castShadow = true;
+    const hump = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), fur);
+    hump.position.set(0, 1.38, 0.35);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 0.65), fur);
+    head.position.set(0, 1.26, 1.05);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.36), snoutM);
+    snout.position.set(0, 1.15, 1.44);
+    const legs = [];
+    [[-0.38, 0.58], [0.38, 0.58], [-0.38, -0.58], [0.38, -0.58]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.78, 0.34), fur);
+      leg.position.set(lx, 0.39, lz); leg.castShadow = true;
+      legs.push(leg); g.add(leg);
+    });
+    g.add(body, hump, head, snout);
+    g.userData.legs = legs;
+    return g;
+  }
+
+  // Charakter-Ersteller (nutzt das echte geriggte cowboy.glb + Stetson-Hut + Farb-Outfit + Handwaffe)
+  function buildCharacter({ coatColor = 0x5c3c24, pantsColor = 0x2a3644, hatColor = 0x261a12, bandColor = 0xb8843b, scale = 1.0 } = {}) {
+    const sp = spawnModel('cowboy', scale);
+    const bones = {};
+    sp.inner.traverse((o) => {
+      if (o.isBone || o.name) bones[o.name] = o;
+      if (o.isMesh && o.material) {
+        o.material = o.material.clone();
+        const nm = (o.name || '').toLowerCase();
+        if (nm.includes('body')) o.material.color.setHex(coatColor);
+        else if (nm.includes('pants')) o.material.color.setHex(pantsColor);
+      }
+    });
+    // Cowboy-Hut auf den Kopf setzen (lokaler Bone-Space ist ~0.01 wegen CharacterArmature scale 100)
+    const headBone = bones['Head'];
+    const hat = createCowboyHat(hatColor, bandColor);
+    if (headBone) {
+      hat.scale.setScalar(0.0115);
+      hat.position.set(0, 0.0022, -0.0001);
+      headBone.add(hat);
+    } else {
+      hat.position.set(0, 1.72 * scale, 0);
+      sp.group.add(hat);
+    }
+    const weaponMount = new THREE.Group();
+    if (bones['Hand.R']) {
+      weaponMount.scale.setScalar(0.011);
+      weaponMount.position.set(0, 0.0005, 0.0008);
+      bones['Hand.R'].add(weaponMount);
+    } else {
+      weaponMount.position.set(0.35, 1.1, 0.35);
+      sp.group.add(weaponMount);
+    }
+    return { group: sp.group, inner: sp.inner, bones, hat, weaponMount };
+  }
+
+  // Prozedurale Bone-Animation für cowboy.glb (Gehen, Sprinten, Reiten, Zielen)
+  function animateHumanoid(char, dt, { speed = 0, riding = false, aiming = false, recoil = 0, t = 0 }) {
+    const b = char.bones;
+    if (!b || !b['UpperLeg.L']) return;
+    if (riding) {
+      b['UpperLeg.L'].rotation.set(-1.05, 0, 0.38);
+      b['UpperLeg.R'].rotation.set(-1.05, 0, -0.38);
+      if (b['LowerLeg.L']) b['LowerLeg.L'].rotation.x = 0.85;
+      if (b['LowerLeg.R']) b['LowerLeg.R'].rotation.x = 0.85;
+      if (b['UpperArm.L']) b['UpperArm.L'].rotation.set(-0.65, 0, 0.15);
+      if (b['UpperArm.R']) b['UpperArm.R'].rotation.set(aiming ? -1.45 - recoil * 0.35 : -0.65, 0, -0.15);
+      if (b['Torso']) b['Torso'].rotation.x = Math.sin(t * 9) * (speed > 2 ? 0.07 : 0.01);
+    } else {
+      const sw = speed > 0.3 ? Math.sin(t * (speed > 5 ? 11 : 7.5)) * Math.min(0.75, speed * 0.11) : 0;
+      b['UpperLeg.L'].rotation.set(sw, 0, 0);
+      b['UpperLeg.R'].rotation.set(-sw, 0, 0);
+      if (b['LowerLeg.L']) b['LowerLeg.L'].rotation.x = Math.max(0, -sw * 0.8);
+      if (b['LowerLeg.R']) b['LowerLeg.R'].rotation.x = Math.max(0, sw * 0.8);
+      if (b['UpperArm.L']) b['UpperArm.L'].rotation.set(-sw * 0.65, 0, 0.12);
+      if (b['UpperArm.R']) {
+        b['UpperArm.R'].rotation.set(aiming ? (-1.45 - recoil * 0.35) : (sw * 0.65), 0, -0.12);
+      }
+      if (b['Torso']) b['Torso'].rotation.x = 0;
+    }
+  }
+
+  // ---------- 9. Spiel-Entitäten: Spieler, Pferd, Welt, NPCs, Wildtiere, Banditen ----------
+  const worldObjects = [];
+  const colliders = []; // { x, z, r }
+  const campFireLights = [];
+  const npcs = [];
+  const animals = [];
+  const enemies = [];
+  const birds = [];
+  const bullets = [];
+  const remotePeers = new Map();
+
+  let player = {
+    pos: new THREE.Vector3(S.pos.x || 0, terrainHeight(S.pos.x || 0, S.pos.z || 14), S.pos.z || 14),
+    vel: new THREE.Vector3(),
+    yaw: Math.PI,
+    pitch: -0.12,
+    mounted: false,
+    firstPerson: false,
+    aiming: false,
+    deadEye: false,
+    deadEyeMarks: [],
+    bino: false,
+    fishing: false,
+    fishState: null,
+    shootCd: 0,
+    recoil: 0,
+    reloadT: 0,
+    char: null,
+    fpWeapon: null,
+    wepMeshes: [],
+    fpWepMeshes: []
+  };
+
+  let horse = {
+    pos: new THREE.Vector3(6, terrainHeight(6, 12), 12),
+    yaw: Math.PI * 0.8,
+    speed: 0,
+    stamina: 100,
+    called: false,
+    group: null,
+    mixer: null,
+    actions: {},
+    curAnim: ''
+  };
+
+  function playClip(entity, clipPrefix, loop = true) {
+    if (!entity.mixer || !entity.actions) return;
+    if (entity.curAnim === clipPrefix) return;
+    let found = null;
+    for (const [name, act] of Object.entries(entity.actions)) {
+      if (name.toLowerCase().includes(clipPrefix.toLowerCase())) { found = act; break; }
+    }
+    if (!found) return;
+    for (const act of Object.values(entity.actions)) {
+      if (act !== found) act.fadeOut(0.18);
+    }
+    found.reset();
+    found.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    found.clampWhenFinished = !loop;
+    found.fadeIn(0.18).play();
+    entity.curAnim = clipPrefix;
+  }
+
+  function setupHorseModel() {
+    if (horse.group) scene.remove(horse.group);
+    const key = S.horseBreed === 'arabian' ? 'horse_white' : 'horse';
+    const sp = spawnModel(key, 1.0);
+    horse.group = sp.group;
+    horse.group.position.copy(horse.pos);
+    horse.group.rotation.y = horse.yaw;
+    scene.add(horse.group);
+    horse.mixer = new THREE.AnimationMixer(sp.inner);
+    horse.actions = {};
+    sp.animations.forEach((clip) => {
+      horse.actions[clip.name] = horse.mixer.clipAction(clip);
+    });
+    horse.curAnim = '';
+    playClip(horse, '|Idle');
+  }
+
+  function setupPlayerModel() {
+    const outf = OUTFITS[S.outfit] || OUTFITS.standard;
+    if (player.char) scene.remove(player.char.group);
+    player.char = buildCharacter({ coatColor: outf.coatColor, pantsColor: outf.pantsColor, hatColor: 0x24170f, bandColor: 0xc98c38 });
+    scene.add(player.char.group);
+
+    // 3D-Waffen für Hand & Ego-Perspektive
+    player.wepMeshes = [];
+    if (player.fpWeapon) camera.remove(player.fpWeapon);
+    player.fpWeapon = new THREE.Group();
+    player.fpWeapon.position.set(0.28, -0.24, -0.52);
+    camera.add(player.fpWeapon);
+    scene.add(camera);
+    player.fpWepMeshes = [];
+
+    WEAPONS.forEach((w, idx) => {
+      const m3 = spawnModel(w.model, 1.0).group;
+      m3.rotation.set(0, Math.PI, 0);
+      m3.visible = idx === S.wepIdx;
+      player.char.weaponMount.add(m3);
+      player.wepMeshes.push(m3);
+
+      const mfp = spawnModel(w.model, 0.85).group;
+      mfp.rotation.set(0, Math.PI * 0.5, 0);
+      mfp.visible = idx === S.wepIdx;
+      player.fpWeapon.add(mfp);
+      player.fpWepMeshes.push(mfp);
+    });
+    player.fpWeapon.visible = player.firstPerson;
+  }
+
+  function applyOutfit(key) {
+    if (!OUTFITS[key]) return;
+    S.outfit = key;
+    setupPlayerModel();
+    toast(`Kleidung gewechselt: ${OUTFITS[key].name}`);
+    persistSave();
+  }
+
+  // ---------- 10. Welt aufbauen: Lager, 5 Staaten, Städte, Bäume, Tiere, NPCs ----------
+  function placeProp(key, x, z, rotY = 0, scale = 1, colR = 0) {
+    const sp = spawnModel(key, scale);
+    const y = terrainHeight(x, z);
+    sp.group.position.set(x, y, z);
+    sp.group.rotation.y = rotY;
+    scene.add(sp.group);
+    worldObjects.push(sp.group);
+    if (colR > 0) colliders.push({ x, z, r: colR });
+    return sp.group;
+  }
+
+  function addCampfire(x, z) {
+    placeProp('bonfire', x, z, Math.random() * 6, 1.15, 0.9);
+    const y = terrainHeight(x, z);
+    const pt = new THREE.PointLight(0xff7d2b, 2.2, 26, 1.7);
+    pt.position.set(x, y + 1.4, z);
+    scene.add(pt);
+    campFireLights.push({ light: pt, base: 2.2, phase: Math.random() * 10 });
+  }
+
+  function buildWorld() {
+    // 1) HORSESHOE OVERLOOK – Van-der-Linde Bandenlager (0, 0)
+    addCampfire(0, 0);
+    placeProp('cauldron', 3.4, -1.6, 0.5, 1.1, 0.7);
+    placeProp('tent', -10, -8, 0.7, 1.15, 2.2);
+    placeProp('tent', 11, -9, -0.8, 1.1, 2.2);
+    placeProp('tent', -12, 8, 1.6, 1.05, 2.2);
+    placeProp('tent', 12, 7, -1.7, 1.05, 2.2);
+    placeProp('cart', -18, -2, 0.4, 1.25, 2.4);
+    placeProp('cart', 17, 1, -0.5, 1.2, 2.4);
+    placeProp('barrel', 5.2, -5.5, 0, 1.0, 0.6);
+    placeProp('crate', 6.5, -5.0, 0.4, 1.0, 0.6);
+    placeProp('crate', -5.5, -6.5, 0.2, 1.0, 0.6);
+
+    // 2) VALENTINE – Viehzüchter-Städtchen in New Hanover (135, -35)
+    placeProp('saloon', 135, -52, 0, 1.05, 5.2);
+    placeProp('storefront', 116, -48, 0.1, 1.05, 3.4);
+    placeProp('cabin', 155, -45, -0.2, 1.0, 3.6); // Sheriff's Office
+    placeProp('storefront', 120, -20, Math.PI, 1.0, 3.4);
+    placeProp('cabin', 148, -18, Math.PI, 1.0, 3.6);
+    placeProp('cart', 130, -33, 1.2, 1.2, 2.2);
+    placeProp('barrel', 126, -45, 0, 1, 0.6);
+    placeProp('crate', 143, -46, 0.3, 1, 0.6);
+    addCampfire(136, -34);
+
+    // 3) ANNESBURG – Kohlebergbaustadt in Nordost-New Hanover (300, -100)
+    placeProp('cabin', 292, -108, 0.3, 1.1, 3.8);
+    placeProp('storefront', 312, -104, -0.4, 1.1, 3.5);
+    placeProp('cart', 300, -92, 0.8, 1.25, 2.2);
+    placeProp('barrel', 298, -102, 0, 1, 0.6);
+    addCampfire(302, -98);
+
+    // 4) SAINT DENIS – Großstadt in Lemoyne (265, 245)
+    placeProp('city_building', 252, 232, 0, 1.0, 5.2);
+    placeProp('city_building', 274, 232, 0, 1.0, 5.2);
+    placeProp('city_building', 252, 260, Math.PI, 1.0, 5.2);
+    placeProp('city_building', 278, 260, Math.PI, 1.0, 5.2);
+    placeProp('storefront', 294, 246, -Math.PI / 2, 1.0, 3.5);
+    placeProp('cart', 266, 246, 0.2, 1.2, 2.2);
+    addCampfire(266, 248);
+
+    // 5) BLACKWATER – Hafenstadt in West Elizabeth (-255, 90)
+    placeProp('saloon', -255, 74, 0, 1.0, 5.2);
+    placeProp('storefront', -274, 86, Math.PI / 2, 1.0, 3.5);
+    placeProp('cabin', -236, 92, -Math.PI / 2, 1.0, 3.6);
+    placeProp('barrel', -248, 84, 0, 1, 0.6);
+
+    // 6) TRAPPER-HÜTTE in Tall Trees (-205, -20)
+    placeProp('cabin', -205, -20, 0.5, 0.9, 3.2);
+    placeProp('tent', -197, -17, -0.6, 0.95, 2.0);
+    addCampfire(-200, -14);
+
+    // 7) NEW AUSTIN – Canyon-Banditenversteck (-220, 270)
+    placeProp('tent', -226, 265, 0.5, 1.1, 2.1);
+    placeProp('tent', -212, 276, -1.1, 1.1, 2.1);
+    placeProp('cart', -222, 282, 0.4, 1.2, 2.2);
+    addCampfire(-220, 271);
+
+    // 8) Biom-Vegetation & Felsen über alle 5 Staaten verteilen (performant & dicht)
+    const rng = (seed) => {
+      let s = seed;
+      return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    };
+    const R = rng(1899);
+    let placed = 0;
+    for (let i = 0; i < 420 && placed < 250; i++) {
+      const x = (R() - 0.5) * (WORLD_SIZE - 90);
+      const z = (R() - 0.5) * (WORLD_SIZE - 90);
+      // Nicht in Städten oder im Fluss spawnen
+      let blocked = false;
+      for (const fs of FLAT_SITES) {
+        if (Math.hypot(x - fs.x, z - fs.z) < fs.r + 6) { blocked = true; break; }
+      }
+      if (blocked) continue;
+      const y = terrainHeight(x, z);
+      if (y < WATER_Y + 0.9) continue;
+
+      const reg = getRegionAt(x, z);
+      let key = 'oak', sc = 0.8 + R() * 0.55;
+      if (reg.id === 'ambarino') {
+        key = R() < 0.72 ? 'pine_snow' : 'rock_snow';
+      } else if (reg.id === 'newaustin') {
+        key = R() < 0.64 ? 'cactus' : 'rock';
+      } else if (reg.id === 'lemoyne') {
+        key = R() < 0.78 ? 'willow' : 'rock';
+      } else if (reg.id === 'westelizabeth') {
+        key = R() < 0.82 ? 'pine' : 'rock';
+      } else {
+        key = R() < 0.48 ? 'oak' : (R() < 0.78 ? 'pine' : 'rock');
+      }
+      placeProp(key, x, z, R() * Math.PI * 2, sc, key.includes('rock') ? 0.9 : 0.75);
+      placed++;
+    }
+
+    // 9) Bandenmitglieder & Stadt-NPCs
+    const npcDefs = [
+      { name: 'Dutch van der Linde', role: 'mission', x: -2.8, z: -2.2, coat: 0x1e1818, pants: 0x1b1a1c, hat: 0x161414, band: 0xb52b22, lines: ['„Habe Vertrauen, Arthur! Ich habe einen Plan.“', '„Ein letzter großer Coup, dann verschwinden wir nach Tahiti!“'] },
+      { name: 'Pearson (Lagerkoch)', role: 'camp', x: 4.5, z: -2.5, coat: 0x6f5a44, pants: 0x3b352c, hat: 0x3d2e20, band: 0x7c6244, lines: ['„Bring mir frisches Wild, Arthur – der Eintopf braucht Fleisch!“', '„Gute Arbeit im Lager, Junge.“'] },
+      { name: 'John Marston', role: 'gang', x: -5.2, z: 3.1, coat: 0x383d46, pants: 0x26292e, hat: 0x2b221a, band: 0x8f7454, lines: ['„Ich mache mir Sorgen um Abigail und Jack, Arthur.“', '„Dutch redet wirr seit Blackwater…“'] },
+      { name: 'Sadie Adler', role: 'gang', x: 5.5, z: 4.2, coat: 0x7a5c38, pants: 0x3a2e22, hat: 0x3e2c1c, band: 0xd19c4b, lines: ['„Wenn O’Driscolls auftauchen, lass mir welche übrig!“', '„Wir überleben das hier gemeinsam.“'] },
+      { name: 'Sheriff Malloy (Valentine)', role: 'law', x: 151, z: -41, coat: 0x2a3548, pants: 0x1e2228, hat: 0x211b17, band: 0xe6c15a, lines: ['„Bleib sauber in Valentine, Fremder.“', '„Ich behalte dich im Auge.“'] },
+      { name: 'Gemischtwarenhändler', role: 'shop', x: 120, z: -43, coat: 0x5c4b3b, pants: 0x2c2824, hat: 0x3a2c20, band: 0x8c7050, lines: ['„Willkommen! Mit hoher Ehre gibt’s 25% Rabatt.“', '„Munition, Waffenöl und Bohnen frisch eingetroffen!“'] },
+      { name: 'Trapper (Tall Trees)', role: 'trapper', x: -201, z: -17, coat: 0x4b3c28, pants: 0x2b2318, hat: 0x3a2a16, band: 0xb8402a, lines: ['„Zeig mir perfekte 3-Sterne-Felle, dann fertige ich dir Talismane!“'] },
+      { name: 'Hehler (Saint Denis)', role: 'trapper', x: 288, z: 246, coat: 0x2c2838, pants: 0x1d1c22, hat: 0x1a1820, band: 0x997a44, lines: ['„Keine Fragen, nur gute Geschäfte. Legendäre Teile nehme ich immer.“'] },
+      { name: 'Reisender (Schlangenbiss!)', role: 'encounter_snake', x: 64, z: 42, coat: 0x6b5b47, pants: 0x3b352c, hat: 0x453524, band: 0x8a6d48, lines: ['„Hilfe!! Eine Klapperschlange hat mich gebissen! Hast du Medizin (E)?“'] },
+      { name: 'Entflohener Sträfling', role: 'encounter_convict', x: -72, z: 95, coat: 0x8e8d87, pants: 0x5d5c57, hat: 0x444444, band: 0x222222, lines: ['„Hey Cowboy! Hilf mir aus den Ketten (E), dann verrate ich dir ein Versteck!“'] },
+      { name: 'Stadtbewohner (Valentine)', role: 'civilian', x: 132, z: -38, coat: 0x594438, pants: 0x2f2d2b, hat: 0x36281e, band: 0x77624c, lines: ['„Schöner Tag in New Hanover.“', '„Hoffentlich bleibt es ruhig heute.“'] },
+      { name: 'Dame aus Saint Denis', role: 'civilian', x: 264, z: 242, coat: 0x6d3544, pants: 0x3b1f29, hat: 0x28181f, band: 0xe2b866, lines: ['„Saint Denis ist die Zukunft, mein Herr.“'] }
+    ];
+    npcDefs.forEach((d) => {
+      const ch = buildCharacter({ coatColor: d.coat, pantsColor: d.pants, hatColor: d.hat, bandColor: d.band });
+      const y = terrainHeight(d.x, d.z);
+      ch.group.position.set(d.x, y, d.z);
+      scene.add(ch.group);
+      npcs.push({
+        ...d,
+        pos: new THREE.Vector3(d.x, y, d.z),
+        home: new THREE.Vector3(d.x, y, d.z),
+        char: ch,
+        robbed: false,
+        helped: false,
+        witness: false,
+        fleeTimer: 0,
+        hp: 100
+      });
+    });
+
+    // 10) Wildtiere (Ökosystem in allen 5 Bundesstaaten)
+    const wildlifeSpawns = [
+      { kind: 'stag', name: 'Weißwedelhirsch', model: 'stag', ideal: 'rifle', hp: 85, hostile: false, speed: 9.5, x: -55, z: -55 },
+      { kind: 'stag', name: 'Legendärer Hirsch', model: 'stag', ideal: 'rifle', hp: 130, hostile: false, speed: 10.5, x: -165, z: -75, legendary: true },
+      { kind: 'deer', name: 'Prärie-Reh', model: 'deer', ideal: 'bow', hp: 55, hostile: false, speed: 9.0, x: 55, z: -75 },
+      { kind: 'deer', name: 'Prärie-Reh', model: 'deer', ideal: 'bow', hp: 55, hostile: false, speed: 9.0, x: 85, z: 65 },
+      { kind: 'fox', name: 'Rotfuchs', model: 'fox', ideal: 'bow', hp: 35, hostile: false, speed: 10.0, x: -45, z: 62 },
+      { kind: 'fox', name: 'Präriefuchs', model: 'fox', ideal: 'bow', hp: 35, hostile: false, speed: 10.0, x: 185, z: 35 },
+      { kind: 'bull', name: 'Prärie-Bison', model: 'bull', ideal: 'rifle', hp: 145, hostile: false, speed: 8.5, x: -155, z: 120 },
+      { kind: 'bull', name: 'Longhorn-Stier', model: 'bull', ideal: 'rifle', hp: 145, hostile: false, speed: 8.5, x: 190, z: -95 },
+      { kind: 'wolf', name: 'Timberwolf', model: 'wolf', ideal: 'bow', hp: 75, hostile: true, speed: 10.2, x: -20, z: -235 },
+      { kind: 'wolf', name: 'Timberwolf', model: 'wolf', ideal: 'bow', hp: 75, hostile: true, speed: 10.2, x: -55, z: -260 },
+      { kind: 'wolf', name: 'Grauwolf', model: 'wolf', ideal: 'bow', hp: 75, hostile: true, speed: 10.0, x: -185, z: -85 },
+      { kind: 'bear', name: 'Grizzlybär (Ambarino)', model: 'custom_bear', ideal: 'rifle', hp: 210, hostile: true, speed: 8.8, x: 45, z: -280, legendary: true },
+      { kind: 'gator', name: 'Bayou-Alligator', model: 'custom_gator', ideal: 'rifle', hp: 150, hostile: true, speed: 6.2, x: 145, z: 225 },
+      { kind: 'gator', name: 'Bayou-Alligator', model: 'custom_gator', ideal: 'rifle', hp: 150, hostile: true, speed: 6.2, x: 195, z: 265 }
+    ];
+    wildlifeSpawns.forEach((a) => spawnAnimal(a));
+
+    // 11) Rivalisierende Banden (O'Driscolls, Murfree-Brut, Pinkertons, Del Lobos)
+    const enemyDefs = [
+      { name: 'O’Driscoll-Bandit', x: 88, z: -65, coat: 0x264428, hp: 90, bounty: 22 },
+      { name: 'O’Driscoll-Schütze', x: 96, z: -58, coat: 0x264428, hp: 90, bounty: 22 },
+      { name: 'Murfree-Räuber', x: 255, z: -72, coat: 0x45352b, hp: 100, bounty: 28 },
+      { name: 'Pinkerton-Agent', x: -215, z: 98, coat: 0x1c273b, hp: 110, bounty: 35 },
+      { name: 'Del-Lobo-Gesetzloser', x: -215, z: 264, coat: 0x692920, hp: 105, bounty: 32 },
+      { name: 'Del-Lobo-Anführer', x: -226, z: 274, coat: 0x7c2018, hp: 135, bounty: 48 },
+      { name: 'Del-Lobo-Wache', x: -210, z: 279, coat: 0x692920, hp: 100, bounty: 30 }
+    ];
+    enemyDefs.forEach((e) => spawnEnemy(e));
+
+    // 12) Kreisförmig fliegende Vögel / Adler (bird.glb)
+    for (let i = 0; i < 6; i++) {
+      const sp = spawnModel('bird', 1.15);
+      const cx = (i - 2.5) * 90, cz = (i % 2 === 0 ? -70 : 120);
+      sp.group.position.set(cx, 38 + i * 3, cz);
+      scene.add(sp.group);
+      const mixer = new THREE.AnimationMixer(sp.inner);
+      if (sp.animations[0]) mixer.clipAction(sp.animations[0]).play();
+      birds.push({ group: sp.group, mixer, cx, cz, r: 42 + i * 10, ang: i * 1.1, alt: 34 + i * 4 });
+    }
+  }
+
+  function spawnAnimal(def) {
+    let group, mixer = null, actions = {};
+    if (def.model === 'custom_gator') {
+      group = createAlligatorMesh();
+    } else if (def.model === 'custom_bear') {
+      group = createGrizzlyMesh();
+    } else {
+      const sp = spawnModel(def.model, def.legendary ? 1.2 : 1.0);
+      group = sp.group;
+      mixer = new THREE.AnimationMixer(sp.inner);
+      sp.animations.forEach((c) => { actions[c.name] = mixer.clipAction(c); });
+    }
+    const y = Math.max(WATER_Y, terrainHeight(def.x, def.z));
+    group.position.set(def.x, y, def.z);
+    scene.add(group);
+    const stars = def.legendary ? 3 : (Math.random() < 0.45 ? 3 : (Math.random() < 0.65 ? 2 : 1));
+    const ent = {
+      ...def,
+      pos: new THREE.Vector3(def.x, y, def.z),
+      home: new THREE.Vector3(def.x, y, def.z),
+      yaw: Math.random() * Math.PI * 2,
+      hp: def.hp,
+      maxHp: def.hp,
+      stars,
+      alive: true,
+      skinned: false,
+      state: 'idle',
+      timer: 1 + Math.random() * 3,
+      group,
+      mixer,
+      actions,
+      curAnim: '',
+      respawnT: 0
+    };
+    playClip(ent, '|Idle');
+    animals.push(ent);
+    return ent;
+  }
+
+  function spawnEnemy(def) {
+    const ch = buildCharacter({ coatColor: def.coat || 0x3b2c24, pantsColor: 0x201d1c, hatColor: 0x1d1714, bandColor: 0xb23225 });
+    const wep = spawnModel('rifle', 0.95).group;
+    wep.rotation.y = Math.PI;
+    ch.weaponMount.add(wep);
+    const y = terrainHeight(def.x, def.z);
+    ch.group.position.set(def.x, y, def.z);
+    scene.add(ch.group);
+    enemies.push({
+      ...def,
+      pos: new THREE.Vector3(def.x, y, def.z),
+      home: new THREE.Vector3(def.x, y, def.z),
+      yaw: Math.random() * Math.PI * 2,
+      hp: def.hp || 95,
+      maxHp: def.hp || 95,
+      alive: true,
+      shootCd: 1.2 + Math.random(),
+      char: ch,
+      respawnT: 0
+    });
+  }
+
+  // ---------- 11. Eingabe (Tastatur, Maus Pointer-Lock + Touch / iPad) ----------
+  const keys = {};
+  let pointerLocked = false;
+  let rightDragging = false;
+  let lastMouse = { x: 0, y: 0 };
+  const touchMove = { x: 0, y: 0 };
+  let lookTouchId = null, lookLast = { x: 0, y: 0 };
+
+  window.addEventListener('keydown', (e) => {
+    if (!gameRunning) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+    const k = e.code;
+    keys[k] = true;
+    if (k === 'Tab' || k === 'KeyI') { e.preventDefault(); toggleMenu(); return; }
+    if (k === 'Escape' && !menuModal.classList.contains('hid')) { toggleMenu(false); return; }
+    if (!menuModal.classList.contains('hid')) return;
+
+    if (k === 'Digit1') selectWeapon(0);
+    else if (k === 'Digit2') selectWeapon(1);
+    else if (k === 'Digit3') selectWeapon(2);
+    else if (k === 'Digit4') selectWeapon(3);
+    else if (k === 'KeyV') toggleCameraMode();
+    else if (k === 'KeyH') whistleHorse();
+    else if (k === 'KeyE' || k === 'KeyF') handleContextAction();
+    else if (k === 'KeyQ') toggleDeadEye();
+    else if (k === 'KeyB') toggleBinoculars();
+    else if (k === 'KeyG') toggleFishing();
+    else if (k === 'KeyR') handleNpcOrReload();
+    else if (k === 'Space' && player.fishing) { e.preventDefault(); reelFishing(); }
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (!gameRunning || !menuModal.classList.contains('hid')) return;
+    if (player.fishing) { reelFishing(); return; }
+    if (e.button === 0) {
+      if (!pointerLocked && !document.body.classList.contains('touch')) {
+        canvas.requestPointerLock && canvas.requestPointerLock();
+      }
+      if (player.deadEye) {
+        if (player.deadEyeMarks.length) executeDeadEyeVolley();
+        else tryMarkDeadEyeTarget();
+      } else {
+        fireWeapon();
+      }
+    } else if (e.button === 2) {
+      player.aiming = true;
+      rightDragging = true;
+      lastMouse = { x: e.clientX, y: e.clientY };
+    }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 2) { player.aiming = false; rightDragging = false; }
+  });
+  window.addEventListener('contextmenu', (e) => { if (gameRunning) e.preventDefault(); });
+  document.addEventListener('pointerlockchange', () => {
+    pointerLocked = document.pointerLockElement === canvas;
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!gameRunning || !menuModal.classList.contains('hid')) return;
+    let dx = 0, dy = 0;
+    if (pointerLocked) { dx = e.movementX; dy = e.movementY; }
+    else if (rightDragging) { dx = e.clientX - lastMouse.x; dy = e.clientY - lastMouse.y; lastMouse = { x: e.clientX, y: e.clientY }; }
+    else return;
+    const sens = player.bino ? 0.0011 : (player.aiming ? 0.0018 : 0.0028);
+    player.yaw -= dx * sens;
+    player.pitch = Math.max(-0.85, Math.min(0.68, player.pitch - dy * sens));
+  });
+
+  // Touch-Kamera + Virtueller Joystick (iPad / Tablet)
+  const joyL = document.getElementById('joyL');
+  const joyKnob = document.getElementById('joyKnob');
+  let joyId = null, joyCenter = { x: 0, y: 0 };
+  joyL.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    joyId = t.identifier;
+    const r = joyL.getBoundingClientRect();
+    joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, { passive: false });
+  joyL.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier !== joyId) continue;
+      const dx = t.clientX - joyCenter.x, dy = t.clientY - joyCenter.y;
+      const maxR = 42, d = Math.hypot(dx, dy) || 1;
+      const cl = Math.min(maxR, d);
+      touchMove.x = (dx / d) * (cl / maxR);
+      touchMove.y = (dy / d) * (cl / maxR);
+      joyKnob.style.transform = `translate(${(dx / d) * cl}px,${(dy / d) * cl}px)`;
+    }
+  }, { passive: false });
+  const endJoy = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyId) { joyId = null; touchMove.x = 0; touchMove.y = 0; joyKnob.style.transform = ''; }
+    }
+  };
+  joyL.addEventListener('touchend', endJoy);
+  joyL.addEventListener('touchcancel', endJoy);
+
+  canvas.addEventListener('touchstart', (e) => {
+    if (!gameRunning) return;
+    for (const t of e.changedTouches) {
+      if (lookTouchId === null) { lookTouchId = t.identifier; lookLast = { x: t.clientX, y: t.clientY }; }
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchmove', (e) => {
+    if (!gameRunning) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier !== lookTouchId) continue;
+      const dx = t.clientX - lookLast.x, dy = t.clientY - lookLast.y;
+      lookLast = { x: t.clientX, y: t.clientY };
+      player.yaw -= dx * 0.0046;
+      player.pitch = Math.max(-0.82, Math.min(0.65, player.pitch - dy * 0.0042));
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches) { if (t.identifier === lookTouchId) lookTouchId = null; }
+  });
+
+  document.getElementById('tFire').addEventListener('click', () => {
+    if (player.deadEye) {
+      if (player.deadEyeMarks.length) executeDeadEyeVolley();
+      else tryMarkDeadEyeTarget();
+    } else fireWeapon();
+  });
+  document.getElementById('tDE').addEventListener('click', toggleDeadEye);
+  document.getElementById('tMount').addEventListener('click', toggleMountHorse);
+  document.getElementById('tAct').addEventListener('click', handleContextAction);
+  document.getElementById('tWhistle').addEventListener('click', whistleHorse);
+  document.getElementById('tFish').addEventListener('click', toggleFishing);
+
+  // ---------- 12. Kampf, Dead Eye, Waffenabnutzung & Jagd-Logik ----------
+  function selectWeapon(idx) {
+    if (idx < 0 || idx >= WEAPONS.length) return;
+    S.wepIdx = idx;
+    player.wepMeshes.forEach((m, i) => { m.visible = i === idx; });
+    player.fpWepMeshes.forEach((m, i) => { m.visible = i === idx; });
+    document.querySelectorAll('.wslot').forEach((b, i) => b.classList.toggle('on', i === idx));
+    updateHud();
+  }
+  document.querySelectorAll('.wslot').forEach((b) => {
+    b.addEventListener('click', () => selectWeapon(Number(b.dataset.w)));
+  });
+
+  function toggleCameraMode() {
+    player.firstPerson = !player.firstPerson;
+    if (player.char) player.char.group.visible = !player.firstPerson;
+    if (player.fpWeapon) player.fpWeapon.visible = player.firstPerson;
+    toast(player.firstPerson ? 'Ego-Perspektive aktiv' : 'Third-Person-Perspektive aktiv');
+  }
+
+  function toggleBinoculars() {
+    player.bino = !player.bino;
+    document.body.classList.toggle('bino', player.bino);
+    if (player.bino) { player.deadEye = false; document.body.classList.remove('deadeye'); }
+  }
+
+  function toggleDeadEye() {
+    if (player.deadEye) {
+      if (player.deadEyeMarks.length) executeDeadEyeVolley();
+      else endDeadEye();
+      return;
+    }
+    if (S.cores.deRing < 12) { toast('Nicht genug Dead Eye! Iss Proviant oder trinke Tonikum.', 'red'); return; }
+    player.deadEye = true;
+    player.bino = false;
+    document.body.classList.remove('bino');
+    document.body.classList.add('deadeye');
+    player.deadEyeMarks = [];
+    AudioFX.deadEyeOn();
+    toast('DEAD EYE aktiv – Ziele markieren (Klick) & Q/Klick für Salve!', 'grn');
+  }
+
+  function endDeadEye() {
+    player.deadEye = false;
+    player.deadEyeMarks = [];
+    document.body.classList.remove('deadeye');
+    document.getElementById('deMarks').innerHTML = '';
+  }
+
+  function getCrosshairTarget(maxDist = 145) {
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+    const origin = camera.position.clone();
+    let best = null, bestDist = maxDist;
+
+    const checkList = (arr, kind) => {
+      for (const ent of arr) {
+        if (ent.alive === false) continue;
+        const hCenter = kind === 'animal' ? (ent.kind === 'fox' || ent.kind === 'gator' ? 0.5 : 1.05) : 1.15;
+        const center = ent.pos.clone().add(new THREE.Vector3(0, hCenter, 0));
+        const to = center.clone().sub(origin);
+        const proj = to.dot(dir);
+        if (proj < 1.2 || proj > bestDist) continue;
+        const perp = to.clone().addScaledVector(dir, -proj).length();
+        const rad = kind === 'animal' ? (ent.kind === 'bull' || ent.kind === 'bear' ? 1.15 : 0.78) : 0.68;
+        if (perp < rad) {
+          const headY = kind === 'animal' ? hCenter + 0.35 : 1.62;
+          const headPt = ent.pos.clone().add(new THREE.Vector3(0, headY, 0));
+          const toH = headPt.clone().sub(origin);
+          const perpH = toH.clone().addScaledVector(dir, -toH.dot(dir)).length();
+          bestDist = proj;
+          best = { ent, kind, dist: proj, head: perpH < 0.42, point: origin.clone().addScaledVector(dir, proj) };
+        }
+      }
+    };
+    checkList(enemies, 'enemy');
+    checkList(animals, 'animal');
+    checkList(npcs, 'npc');
+    return best;
+  }
+
+  function tryMarkDeadEyeTarget() {
+    const hit = getCrosshairTarget(150);
+    if (!hit || hit.kind === 'npc') return;
+    if (player.deadEyeMarks.length >= 6) return;
+    player.deadEyeMarks.push({ ent: hit.ent, kind: hit.kind, head: true });
+    AudioFX.mark();
+  }
+
+  function executeDeadEyeVolley() {
+    const marks = player.deadEyeMarks.slice();
+    endDeadEye();
+    marks.forEach((m, idx) => {
+      setTimeout(() => {
+        if (!gameRunning || m.ent.alive === false) return;
+        fireWeapon(m);
+      }, idx * 115);
+    });
+  }
+
+  function spawnTracer(from, to, color = 0xffd27a) {
+    const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
+    const line = new THREE.Line(geo, mat);
+    scene.add(line);
+    bullets.push({ mesh: line, life: 0.14 });
+  }
+
+  function fireWeapon(forcedTarget = null) {
+    const w = WEAPONS[S.wepIdx];
+    if (player.shootCd > 0 && !forcedTarget) return;
+    if (S.mag[S.wepIdx] <= 0) {
+      reloadWeapon();
+      return;
+    }
+    S.mag[S.wepIdx]--;
+    const condFactor = 0.55 + (S.cond[S.wepIdx] / 100) * 0.45;
+    player.shootCd = (60 / w.rpm) / condFactor;
+    player.recoil = 1.0;
+    // Waffenabnutzung pro Schuss (Wasser/Matsch beschleunigt Abnutzung)
+    const mudMult = isNearWater(player.pos.x, player.pos.z) ? 2.4 : 1.0;
+    S.cond[S.wepIdx] = Math.max(8, S.cond[S.wepIdx] - (w.id === 'bow' ? 0.4 : 1.6 * mudMult));
+    AudioFX.shot(w.id);
+
+    // Schusslärm erschreckt nahe Beutetiere (außer Bogen!)
+    if (!w.silent) {
+      animals.forEach((a) => {
+        if (a.alive && !a.hostile && a.pos.distanceTo(player.pos) < 55) {
+          a.state = 'flee'; a.timer = 6;
+        }
+      });
+    }
+
+    const muzzle = camera.position.clone().add(new THREE.Vector3(0, -0.12, 0));
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const hit = forcedTarget ? { ent: forcedTarget.ent, kind: forcedTarget.kind, head: true, point: forcedTarget.ent.pos.clone().add(new THREE.Vector3(0, 1.3, 0)) } : getCrosshairTarget(w.range);
+
+    if (hit) {
+      spawnTracer(muzzle, hit.point, w.id === 'bow' ? 0xdec49b : 0xffd578);
+      const ret = document.getElementById('reticle');
+      ret.classList.add('hit'); setTimeout(() => ret.classList.remove('hit'), 130);
+
+      const dmg = Math.round(w.dmg * condFactor * (hit.head ? w.headMult : 1.0));
+      if (hit.kind === 'enemy') {
+        hit.ent.hp -= dmg;
+        if (hit.ent.hp <= 0) {
+          hit.ent.alive = false;
+          hit.ent.char.group.rotation.x = -Math.PI / 2;
+          hit.ent.respawnT = 75;
+          S.stats.bountiesCleared++;
+          S.money += hit.ent.bounty;
+          shiftHonor(4);
+          toast(`${hit.ent.name} ausgeschaltet${hit.head ? ' (Kopfschuss!)' : ''} · +$${hit.ent.bounty}`, 'grn');
+          checkChapterProgress();
+          persistSave();
+        }
+      } else if (hit.kind === 'animal') {
+        const a = hit.ent;
+        const rightWep = w.idealFor.includes(a.kind);
+        // Unpassende Waffe oder Mehrfachtreffer mindern Fellqualität
+        if (!rightWep || (!hit.head && a.hp > dmg)) {
+          a.stars = Math.max(1, a.stars - 1);
+        }
+        a.hp -= dmg;
+        if (a.hp <= 0) {
+          a.alive = false;
+          playClip(a, '|Death', false);
+          if (!a.mixer) a.group.rotation.z = Math.PI / 2;
+          a.respawnT = 95;
+          // Hirschgeweih-Talisman Bonus
+          if (S.talismans.includes('stag_talisman') && a.stars < 3 && Math.random() < 0.45) a.stars++;
+          const stStr = '★'.repeat(a.stars) + '☆'.repeat(3 - a.stars);
+          toast(`${a.name} erlegt (${stStr}) – gehe heran & drücke E zum Häuten!`, 'grn');
+        } else if (!a.hostile) {
+          a.state = 'flee'; a.timer = 7;
+        } else {
+          a.state = 'chase';
+        }
+      } else if (hit.kind === 'npc' && hit.ent.role !== 'gang' && hit.ent.role !== 'mission' && hit.ent.role !== 'camp') {
+        shiftHonor(-14);
+        triggerWitness(hit.ent);
+        toast('Verbrechen gegen Zivilisten! Zeugen alarmieren den Sheriff!', 'red');
+      }
+    } else {
+      spawnTracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(w.range, 85)), w.id === 'bow' ? 0xd9c29b : 0xffd578);
+    }
+    if (S.mag[S.wepIdx] === 0 && S.ammo[S.wepIdx] > 0) reloadWeapon();
+    updateHud();
+  }
+
+  function reloadWeapon() {
+    const w = WEAPONS[S.wepIdx];
+    const need = w.mag - S.mag[S.wepIdx];
+    if (need <= 0 || S.ammo[S.wepIdx] <= 0) return;
+    const take = Math.min(need, S.ammo[S.wepIdx]);
+    S.mag[S.wepIdx] += take;
+    S.ammo[S.wepIdx] -= take;
+    toast(`${w.name} nachgeladen (${S.mag[S.wepIdx]}/${S.ammo[S.wepIdx]})`);
+    updateHud();
+  }
+
+  // ---------- 13. Pferd (4-Stufen-Bindung, Pfeifen, Auf-/Absitzen) ----------
+  function addHorseBond(xp) {
+    S.horseXp += xp;
+    const thresholds = [0, 35, 95, 180];
+    let lvl = 1;
+    for (let i = 1; i < thresholds.length; i++) if (S.horseXp >= thresholds[i]) lvl = i + 1;
+    if (lvl > S.horseBond) {
+      S.horseBond = lvl;
+      toast(`🐎 Pferdebindung Stufe ${lvl}/4 erreicht! Neue Ausdauer & ruhigeres Verhalten!`, 'grn');
+    }
+    persistSave();
+  }
+
+  function whistleHorse() {
+    AudioFX.whistle();
+    if (player.mounted) { toast(`${S.horseName} ist bereits unter dir!`); return; }
+    horse.called = true;
+    const d = horse.pos.distanceTo(player.pos);
+    if (d > 90) {
+      // Pferd aus der Ferne näher spawnen, damit es rasch herangaloppiert
+      const ang = player.yaw + Math.PI * 0.5;
+      horse.pos.set(player.pos.x + Math.sin(ang) * 26, terrainHeight(player.pos.x + Math.sin(ang) * 26, player.pos.z + Math.cos(ang) * 26), player.pos.z + Math.cos(ang) * 26);
+    }
+    toast(`📣 Du pfeifst nach ${S.horseName} …`);
+  }
+
+  function toggleMountHorse() {
+    if (player.mounted) {
+      player.mounted = false;
+      player.pos.set(horse.pos.x + 1.5, terrainHeight(horse.pos.x + 1.5, horse.pos.z), horse.pos.z);
+      horse.speed = 0;
+      toast(`Von ${S.horseName} abgesessen.`);
+    } else if (horse.pos.distanceTo(player.pos) < 5.2) {
+      player.mounted = true;
+      horse.called = false;
+      addHorseBond(3);
+      toast(`Auf ${S.horseName} aufgesessen (Shift = Galopp).`);
+    } else {
+      whistleHorse();
+    }
+  }
+
+  // ---------- 14. Ehre, Zeugen, Kopfgeld & NPC-Interaktion ----------
+  function shiftHonor(delta) {
+    S.honor = Math.max(-100, Math.min(100, S.honor + delta));
+    AudioFX.honor(delta > 0);
+    updateHud();
+  }
+
+  function triggerWitness(npc) {
+    npc.witness = true;
+    npc.fleeTimer = 14;
+    document.getElementById('hudWitness').classList.remove('hid');
+  }
+
+  function addBounty(amt) {
+    S.bounty += amt;
+    toast(`★ Kopfgeld auf dich ausgesetzt: $${S.bounty}! Kopfgeldjäger sind auf deiner Spur!`, 'red');
+    // Kopfgeldjäger in der Nähe spawnen
+    const ang = Math.random() * Math.PI * 2;
+    const bx = Math.max(-WORLD_HALF, Math.min(WORLD_HALF, player.pos.x + Math.cos(ang) * 58));
+    const bz = Math.max(-WORLD_HALF, Math.min(WORLD_HALF, player.pos.z + Math.sin(ang) * 58));
+    spawnEnemy({ name: 'Kopfgeldjäger', x: bx, z: bz, coat: 0x302620, hp: 110, bounty: 35 });
+    updateHud();
+  }
+
+  function findNearestContext() {
+    // 1) Erlegtes Tier zum Häuten
+    for (const a of animals) {
+      if (!a.alive && !a.skinned && a.pos.distanceTo(player.pos) < 4.5) {
+        return { kind: 'skin', target: a, label: `<kbd>E</kbd> ${a.name} häuten (${'★'.repeat(a.stars)})` };
+      }
+    }
+    // 2) NPC in der Nähe
+    let bestNpc = null, bestD = 5.5;
+    for (const n of npcs) {
+      const d = n.pos.distanceTo(player.pos);
+      if (d < bestD) { bestD = d; bestNpc = n; }
+    }
+    if (bestNpc) {
+      if (bestNpc.witness) {
+        return { kind: 'intimidate', target: bestNpc, label: `<kbd>R</kbd> Zeugen einschüchtern (${bestNpc.name})` };
+      }
+      if (bestNpc.role === 'mission') {
+        return { kind: 'mission', target: bestNpc, label: `<kbd>E</kbd> Mit ${bestNpc.name} sprechen (Story)` };
+      }
+      if (bestNpc.role === 'camp') {
+        return { kind: 'camp', target: bestNpc, label: `<kbd>E</kbd> Lagerkasse &amp; Eintopf bei Pearson` };
+      }
+      if (bestNpc.role === 'trapper' || bestNpc.role === 'shop') {
+        return { kind: 'trapper', target: bestNpc, label: `<kbd>E</kbd> Handeln mit ${bestNpc.name}` };
+      }
+      if (bestNpc.role === 'encounter_snake' && !bestNpc.helped) {
+        return { kind: 'snake', target: bestNpc, label: `<kbd>E</kbd> Medizin geben (+Ehre &amp; Belohnung)` };
+      }
+      if (bestNpc.role === 'encounter_convict' && !bestNpc.helped) {
+        return { kind: 'convict', target: bestNpc, label: `<kbd>E</kbd> Ketten öffnen (+Ehre &amp; Versteck-Tipp)` };
+      }
+      return { kind: 'npc', target: bestNpc, label: `<kbd>E</kbd> Grüßen (+Ehre) · <kbd>R</kbd> Ausrauben / Provozieren (${bestNpc.name})` };
+    }
+    // 3) Pferd
+    if (!player.mounted && horse.pos.distanceTo(player.pos) < 4.6) {
+      return { kind: 'horse', target: horse, label: `<kbd>E</kbd> Auf ${S.horseName} aufsitzen · <kbd>Tab</kbd> Satteltasche` };
+    }
+    // 4) Lagerfeuer
+    if (Math.hypot(player.pos.x, player.pos.z) < 5.0) {
+      return { kind: 'campfire', label: `<kbd>E</kbd> Am Lagerfeuer rasten &amp; Eintopf essen` };
+    }
+    // 5) Wasser zum Angeln
+    if (!player.mounted && isNearWater(player.pos.x, player.pos.z)) {
+      return { kind: 'fish', label: `<kbd>G</kbd> Angel auswerfen (Fischen)` };
+    }
+    return null;
+  }
+
+  function handleContextAction() {
+    const ctx = findNearestContext();
+    if (!ctx) {
+      if (player.mounted) toggleMountHorse();
+      return;
+    }
+    if (ctx.kind === 'horse') { toggleMountHorse(); return; }
+    if (ctx.kind === 'fish') { toggleFishing(); return; }
+    if (ctx.kind === 'skin') {
+      const a = ctx.target;
+      a.skinned = true;
+      S.stats.hunted++;
+      if (a.stars === 3) { S.inv.pelts3++; S.stats.perfectPelts++; }
+      else if (a.stars === 2) S.inv.pelts2++;
+      else S.inv.pelts1++;
+      S.inv.venison += 2;
+      toast(`Fell erhalten (${'★'.repeat(a.stars)}) & 2× Wildfleisch!`, 'grn');
+      checkChapterProgress();
+      persistSave();
+      return;
+    }
+    if (ctx.kind === 'mission') {
+      const ch = CHAPTERS[Math.min(S.chapter - 1, CHAPTERS.length - 1)];
+      showSubtitle(`${ch.giver}: ${ch.intro}`);
+      if (ch.type === 'finale') completeChapter();
+      return;
+    }
+    if (ctx.kind === 'camp') { toggleMenu(true, 'camp'); return; }
+    if (ctx.kind === 'trapper') { toggleMenu(true, 'trapper'); return; }
+    if (ctx.kind === 'campfire') {
+      S.cores.hp = 100; S.cores.st = 100; S.cores.de = 100;
+      S.cores.hpRing = 100; S.cores.stRing = 100; S.cores.deRing = 100;
+      S.hour = (S.hour + 6) % 24;
+      S.beard = Math.min(5, S.beard + 0.4);
+      toast('Am Lagerfeuer gerastet & Eintopf gegessen – alle Kerne 100%!', 'grn');
+      persistSave();
+      return;
+    }
+    if (ctx.kind === 'snake') {
+      ctx.target.helped = true;
+      shiftHonor(15);
+      S.money += 35;
+      showSubtitle('Reisender: „Du hast mir das Leben gerettet, Partner! Nimm diese $35 und sag dem Händler in Valentine Bescheid!“');
+      toast('+15 Ehre · +$35 Belohnung!', 'grn');
+      persistSave();
+      return;
+    }
+    if (ctx.kind === 'convict') {
+      ctx.target.helped = true;
+      shiftHonor(10);
+      S.money += 50;
+      showSubtitle('Sträfling: „Danke! Hinter dem Saloon von Valentine liegt Geld – hier, nimm meinen Anteil ($50)!“');
+      toast('+10 Ehre · +$50 Versteck-Beute!', 'grn');
+      persistSave();
+      return;
+    }
+    if (ctx.kind === 'npc') {
+      const n = ctx.target;
+      const line = n.lines[Math.floor(Math.random() * n.lines.length)];
+      showSubtitle(`${n.name}: ${line}`);
+      shiftHonor(3);
+      if (n.role === 'law' && S.chapter === 1) {
+        completeChapter();
+      }
+    }
+  }
+
+  function handleNpcOrReload() {
+    const ctx = findNearestContext();
+    if (ctx && ctx.kind === 'intimidate') {
+      ctx.target.witness = false;
+      ctx.target.fleeTimer = 0;
+      document.getElementById('hudWitness').classList.add('hid');
+      showSubtitle(`Arthur: „Du hast nichts gesehen, verstanden?“ — ${ctx.target.name} schweigt verängstigt.`);
+      toast('Zeuge erfolgreich eingeschüchtert – kein Kopfgeld!', 'grn');
+      return;
+    }
+    if (ctx && ctx.kind === 'npc' && ctx.target.role !== 'gang') {
+      const n = ctx.target;
+      if (!n.robbed) {
+        n.robbed = true;
+        const loot = 14 + Math.floor(Math.random() * 24);
+        S.money += loot;
+        shiftHonor(-12);
+        showSubtitle(`Arthur: „Her mit dem Geld!“ — Du erbeutest $${loot} von ${n.name}.`);
+        triggerWitness(n);
+        toast(`-$12 Ehre · +$${loot} erbeutet! Einschüchtern mit R!`, 'red');
+        persistSave();
+        return;
+      }
+    }
+    reloadWeapon();
+  }
+
+  // ---------- 15. Story-Fortschritt ----------
+  function checkChapterProgress() {
+    if (S.won) return;
+    const ch = CHAPTERS[S.chapter - 1];
+    if (!ch) return;
+    const reg = getRegionAt(player.pos.x, player.pos.z);
+    if (ch.type === 'visit_or_bandits') {
+      if (Math.hypot(player.pos.x - ch.target.x, player.pos.z - ch.target.z) < 28 || S.stats.bountiesCleared >= ch.needBandits) {
+        completeChapter();
+      }
+    } else if (ch.type === 'hunt') {
+      if (S.stats.hunted >= ch.needHunted) completeChapter();
+    } else if (ch.type === 'visit_region') {
+      if (reg.id === ch.region) completeChapter();
+    } else if (ch.type === 'bandits_total') {
+      if (S.stats.bountiesCleared >= ch.needTotal && reg.id === 'newaustin') completeChapter();
+    }
+  }
+
+  function completeChapter() {
+    const ch = CHAPTERS[S.chapter - 1];
+    if (!ch) return;
+    S.money += ch.reward;
+    S.stats.missions++;
+    if (S.chapter >= CHAPTERS.length) {
+      S.won = true;
+      const ending = S.honor >= 10
+        ? 'EHRENHAFTES ENDE: Im goldenen Abendrot schützt Arthur John Marstons Flucht. Sein Opfer schenkt der Familie ein neues Leben.'
+        : 'GESETZLOSES ENDE: Kaltblütig stellt sich Arthur im Schatten von Dutchs Verrat dem letzten Gefecht des Wilden Westens.';
+      showSubtitle(ending, 9000);
+      toast(`🏆 Hauptgeschichte abgeschlossen! +$${ch.reward}`, 'grn');
+    } else {
+      S.chapter++;
+      const next = CHAPTERS[S.chapter - 1];
+      toast(`✔ ${ch.title} abgeschlossen! +$${ch.reward}`, 'grn');
+      showSubtitle(`${next.giver}: ${next.intro}`, 7000);
+    }
+    updateHud();
+    persistSave();
+  }
+
+  // ---------- 16. Angeln (Minigame am Fluss & Bayou) ----------
+  const FISH_TYPES = [
+    { name: 'Dakota-Forelle', val: 12 },
+    { name: 'Bayou-Wels', val: 18 },
+    { name: 'Silberbarsch', val: 15 },
+    { name: 'Legendärer Stör', val: 45 }
+  ];
+  function toggleFishing() {
+    if (player.fishing) {
+      player.fishing = false;
+      document.getElementById('fishHud').classList.add('hid');
+      return;
+    }
+    if (player.mounted) { toast('Steige erst vom Pferd ab, um zu angeln.'); return; }
+    if (!isNearWater(player.pos.x, player.pos.z)) { toast('Gehe näher ans Wasser (Fluss oder Bayou), um zu angeln!'); return; }
+    player.fishing = true;
+    player.fishState = { phase: 'wait', waitT: 1.8 + Math.random() * 2.4, prog: 18, fish: FISH_TYPES[Math.floor(Math.random() * FISH_TYPES.length)] };
+    document.getElementById('fishHud').classList.remove('hid');
+    document.getElementById('fishTitle').textContent = '🎣 Angel ausgeworfen – warte auf Biss …';
+    document.getElementById('fishFill').style.width = '0%';
+  }
+  function reelFishing() {
+    if (!player.fishing || !player.fishState) return;
+    if (player.fishState.phase === 'wait') {
+      toast('Noch kein Biss! Warte kurz …');
+      return;
+    }
+    player.fishState.prog = Math.min(100, player.fishState.prog + 14);
+    document.getElementById('fishFill').style.width = player.fishState.prog + '%';
+    if (player.fishState.prog >= 100) {
+      const f = player.fishState.fish;
+      S.inv.fish++;
+      S.stats.fishCaught++;
+      shiftHonor(2);
+      toast(`🐟 ${f.name} gefangen! Wert: $${f.val}`, 'grn');
+      player.fishing = false;
+      document.getElementById('fishHud').classList.add('hid');
+      persistSave();
+    }
+  }
+  document.getElementById('btnReel').addEventListener('click', reelFishing);
+  document.getElementById('btnStopFish').addEventListener('click', toggleFishing);
+
+  // ---------- 17. Abendrot Online (Trupp-Multiplayer via CodenGames / Supabase Realtime) ----------
+  let onlineState = { active: false, room: '', role: 'Kopfgeldjäger', ws: null, beat: null, sendAcc: 0, myId: 'p_' + Math.random().toString(36).slice(2, 8) };
+
+  function connectOnlinePosse(roomCode, role) {
+    disconnectOnlinePosse();
+    const clean = (roomCode || Math.random().toString(36).slice(2, 7)).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'WEST1';
+    onlineState.active = true;
+    onlineState.room = clean;
+    onlineState.role = role || 'Kopfgeldjäger';
+    try {
+      const ws = new WebSocket(SB_URL.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(SB_KEY) + '&vsn=1.0.0');
+      onlineState.ws = ws;
+      let ref = 0;
+      const topic = 'realtime:abendrot-' + clean;
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ topic, event: 'phx_join', payload: { config: { broadcast: { self: false } } }, ref: String(++ref) }));
+        onlineState.beat = setInterval(() => {
+          if (ws.readyState === 1) ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++ref) }));
+        }, 25000);
+        toast(`🤠 Trupp „${clean}“ verbunden (${onlineState.role})!`, 'grn');
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.event === 'broadcast' && msg.payload && msg.payload.event === 'posse_pos') {
+            const p = msg.payload.payload;
+            if (!p || p.id === onlineState.myId) return;
+            upsertRemotePeer(p);
+          }
+        } catch (_) {}
+      };
+    } catch (_) {}
+  }
+
+  function disconnectOnlinePosse() {
+    onlineState.active = false;
+    if (onlineState.beat) { clearInterval(onlineState.beat); onlineState.beat = null; }
+    if (onlineState.ws) { try { onlineState.ws.close(); } catch (_) {} onlineState.ws = null; }
+    remotePeers.forEach((rp) => { scene.remove(rp.group); });
+    remotePeers.clear();
+  }
+
+  function upsertRemotePeer(p) {
+    let rp = remotePeers.get(p.id);
+    if (!rp) {
+      const ch = buildCharacter({ coatColor: 0x7c3b28, pantsColor: 0x262f3b, hatColor: 0x241810, bandColor: 0x3fd6b4 });
+      scene.add(ch.group);
+      rp = { group: ch.group, char: ch, name: p.name || 'Outlaw', role: p.role || 'Trupp', targetPos: new THREE.Vector3(), yaw: 0, lastSeen: performance.now() };
+      remotePeers.set(p.id, rp);
+      toast(`🤠 ${rp.name} (${rp.role}) ist deinem Trupp beigetreten!`, 'grn');
+    }
+    rp.targetPos.set(Number(p.x) || 0, Number(p.y) || 6, Number(p.z) || 0);
+    rp.yaw = Number(p.yaw) || 0;
+    rp.lastSeen = performance.now();
+  }
+
+  function broadcastOnlinePos(dt) {
+    if (!onlineState.active || !onlineState.ws || onlineState.ws.readyState !== 1) return;
+    onlineState.sendAcc += dt;
+    if (onlineState.sendAcc < 0.12) return;
+    onlineState.sendAcc = 0;
+    try {
+      onlineState.ws.send(JSON.stringify({
+        topic: 'realtime:abendrot-' + onlineState.room,
+        event: 'broadcast',
+        payload: {
+          type: 'broadcast',
+          event: 'posse_pos',
+          payload: {
+            id: onlineState.myId,
+            name: S.name,
+            role: onlineState.role,
+            x: +player.pos.x.toFixed(1),
+            y: +player.pos.y.toFixed(1),
+            z: +player.pos.z.toFixed(1),
+            yaw: +player.yaw.toFixed(2)
+          }
+        },
+        ref: String(Date.now())
+      }));
+    } catch (_) {}
+  }
+
+  // ---------- 18. UI-Helfer (Toasts, Subtitles, Region-Banner, Menü) ----------
+  let subTimer = 0;
+  function showSubtitle(txt, ms = 5200) {
+    const el = document.getElementById('subtitle');
+    el.textContent = txt;
+    el.classList.add('show');
+    clearTimeout(subTimer);
+    subTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  function toast(txt, cls = '') {
+    const feed = document.getElementById('toastFeed');
+    const div = document.createElement('div');
+    div.className = 'wtoast' + (cls ? ' ' + cls : '');
+    div.textContent = txt;
+    feed.appendChild(div);
+    setTimeout(() => div.remove(), 3800);
+  }
+
+  let curRegionId = '';
+  let rbTimer = 0;
+  function checkRegionChange() {
+    const reg = getRegionAt(player.pos.x, player.pos.z);
+    if (reg.id === curRegionId) return;
+    curRegionId = reg.id;
+    if (!S.discoveredRegions.includes(reg.id)) {
+      S.discoveredRegions.push(reg.id);
+      toast(`🗺 Neuer Bundesstaat entdeckt: ${reg.name} (${S.discoveredRegions.length}/5)!`, 'grn');
+      persistSave();
+    }
+    document.getElementById('rbTitle').textContent = reg.name;
+    document.getElementById('rbSub').textContent = reg.sub;
+    const b = document.getElementById('regionBanner');
+    b.classList.add('show');
+    clearTimeout(rbTimer);
+    rbTimer = setTimeout(() => b.classList.remove('show'), 3600);
+    checkChapterProgress();
+  }
+
+  function setCoreRing(ringId, wrapId, ringVal, coreVal) {
+    const circ = 113.1;
+    const el = document.getElementById(ringId);
+    const wrap = document.getElementById(wrapId);
+    if (el) {
+      el.style.strokeDashoffset = String(circ * (1 - Math.max(0, Math.min(100, ringVal)) / 100));
+      el.style.stroke = ringVal < 28 ? '#ef5340' : '#f4ead8';
+    }
+    if (wrap) wrap.classList.toggle('low', coreVal < 28);
+  }
+
+  function updateHud() {
+    const reg = getRegionAt(player.pos.x, player.pos.z);
+    const ch = CHAPTERS[Math.min(S.chapter - 1, CHAPTERS.length - 1)];
+    document.getElementById('hudChap').textContent = S.won ? 'Freies Erkunden · Legende von 1899' : ch.title;
+    document.getElementById('hudObj').textContent = S.won ? 'Erkunde alle 5 Staaten, jage legendäre Tiere oder reite im Trupp.' : ch.objective;
+    document.getElementById('hudRegion').textContent = reg.name;
+    const hh = String(Math.floor(S.hour)).padStart(2, '0');
+    const mm = String(Math.floor((S.hour % 1) * 60)).padStart(2, '0');
+    document.getElementById('hudClock').textContent = `${hh}:${mm}`;
+    const effTemp = Math.round(reg.temp - (S.hour < 6 || S.hour > 20 ? 5 : 0));
+    document.getElementById('hudTemp').textContent = `${effTemp}°C`;
+    document.getElementById('hudMoney').textContent = `$${S.money}`;
+
+    const bEl = document.getElementById('hudBounty');
+    bEl.classList.toggle('hid', S.bounty <= 0);
+    document.getElementById('hudBountyVal').textContent = S.bounty;
+
+    setCoreRing('ringHp', 'coreHp', S.cores.hpRing, S.cores.hp);
+    setCoreRing('ringSt', 'coreSt', S.cores.stRing, S.cores.st);
+    setCoreRing('ringDe', 'coreDe', S.cores.deRing, S.cores.de);
+
+    document.getElementById('hudHorseName').textContent = S.horseName;
+    document.getElementById('hudHorseBond').textContent = S.horseBond;
+    const hd = Math.round(horse.pos.distanceTo(player.pos));
+    document.getElementById('hudHorseState').textContent = player.mounted
+      ? `Im Sattel · Ausdauer ${Math.round(horse.stamina)}%`
+      : `${hd}m entfernt (H = Pfeifen)`;
+
+    const pct = ((S.honor + 100) / 200) * 100;
+    document.getElementById('honorPin').style.left = pct + '%';
+    document.getElementById('honorText').textContent = `Ehre: ${S.honor >= 0 ? '+' : ''}${S.honor}`;
+
+    const w = WEAPONS[S.wepIdx];
+    document.getElementById('hudWepName').textContent = w.name;
+    document.getElementById('hudAmmo').textContent = `${S.mag[S.wepIdx]} / ${S.ammo[S.wepIdx]}`;
+    const cPct = Math.round(S.cond[S.wepIdx]);
+    document.getElementById('hudCond').textContent = `Zustand ${cPct}%`;
+    const cBar = document.getElementById('hudCondBar');
+    cBar.style.width = cPct + '%';
+    cBar.style.background = cPct > 60 ? '#68b96a' : (cPct > 30 ? '#e2a84b' : '#ef5340');
+  }
+
+  // Minimap / Radar zeichnen
+  const radarCanvas = document.getElementById('radar');
+  const rCtx = radarCanvas.getContext('2d');
+  function drawRadar() {
+    const W = 136, H = 136, cx = W / 2, cy = H / 2, scale = 0.55;
+    const reg = getRegionAt(player.pos.x, player.pos.z);
+    rCtx.clearRect(0, 0, W, H);
+    rCtx.fillStyle = '#1b1510';
+    rCtx.fillRect(0, 0, W, H);
+
+    // Biom-Tönung
+    rCtx.fillStyle = reg.color + '44';
+    rCtx.beginPath(); rCtx.arc(cx, cy, 66, 0, Math.PI * 2); rCtx.fill();
+
+    // Konvertiere Weltpunkt relativ zum Spieler
+    const toMap = (wx, wz) => ({
+      x: cx + (wx - player.pos.x) * scale,
+      y: cy + (wz - player.pos.z) * scale
+    });
+
+    // Mission-Ziel (goldener Punkt)
+    const ch = CHAPTERS[Math.min(S.chapter - 1, CHAPTERS.length - 1)];
+    if (ch && !S.won) {
+      const mp = toMap(ch.target.x, ch.target.z);
+      const dx = mp.x - cx, dy = mp.y - cy, d = Math.hypot(dx, dy);
+      const clampedX = d > 58 ? cx + (dx / d) * 58 : mp.x;
+      const clampedY = d > 58 ? cy + (dy / d) * 58 : mp.y;
+      rCtx.fillStyle = '#ffd17a';
+      rCtx.beginPath(); rCtx.arc(clampedX, clampedY, 5, 0, Math.PI * 2); rCtx.fill();
+    }
+
+    // Lager (blaues Zelt-Symbol)
+    const cp = toMap(0, 0);
+    if (Math.hypot(cp.x - cx, cp.y - cy) < 62) {
+      rCtx.fillStyle = '#69a8d8';
+      rCtx.fillRect(cp.x - 4, cp.y - 4, 8, 8);
+    }
+
+    // Pferd (weißer Kreis)
+    if (!player.mounted) {
+      const hp = toMap(horse.pos.x, horse.pos.z);
+      const dx = hp.x - cx, dy = hp.y - cy, d = Math.hypot(dx, dy);
+      rCtx.fillStyle = '#fff3dc';
+      rCtx.beginPath();
+      rCtx.arc(d > 58 ? cx + (dx / d) * 58 : hp.x, d > 58 ? cy + (dy / d) * 58 : hp.y, 4, 0, Math.PI * 2);
+      rCtx.fill();
+    }
+
+    // Wildtiere (grün/braun)
+    animals.forEach((a) => {
+      if (!a.alive && a.skinned) return;
+      const ap = toMap(a.pos.x, a.pos.z);
+      if (Math.hypot(ap.x - cx, ap.y - cy) > 62) return;
+      rCtx.fillStyle = !a.alive ? '#e2a84b' : (a.hostile ? '#ef5340' : '#7ac278');
+      rCtx.beginPath(); rCtx.arc(ap.x, ap.y, 2.8, 0, Math.PI * 2); rCtx.fill();
+    });
+
+    // Gegner (rot)
+    enemies.forEach((e) => {
+      if (!e.alive) return;
+      const ep = toMap(e.pos.x, e.pos.z);
+      if (Math.hypot(ep.x - cx, ep.y - cy) > 62) return;
+      rCtx.fillStyle = '#ff3b2a';
+      rCtx.beginPath(); rCtx.arc(ep.x, ep.y, 3.8, 0, Math.PI * 2); rCtx.fill();
+    });
+
+    // Online-Trupp-Spieler (türkis)
+    remotePeers.forEach((rp) => {
+      const pp = toMap(rp.group.position.x, rp.group.position.z);
+      if (Math.hypot(pp.x - cx, pp.y - cy) > 62) return;
+      rCtx.fillStyle = '#3fd6b4';
+      rCtx.beginPath(); rCtx.arc(pp.x, pp.y, 4.2, 0, Math.PI * 2); rCtx.fill();
+    });
+
+    // Spieler-Pfeil in der Mitte
+    rCtx.save();
+    rCtx.translate(cx, cy);
+    rCtx.rotate(-player.yaw);
+    rCtx.fillStyle = '#ffffff';
+    rCtx.beginPath();
+    rCtx.moveTo(0, -7); rCtx.lineTo(5, 5); rCtx.lineTo(0, 2.5); rCtx.lineTo(-5, 5);
+    rCtx.closePath();
+    rCtx.fill();
+    rCtx.restore();
+  }
+
+  // ---------- 19. Satteltasche / Lager / Trapper / 5-Staaten-Karte Menü ----------
+  const menuModal = document.getElementById('menuModal');
+  const mBody = document.getElementById('mBody');
+  let activeMenuTab = 'camp';
+
+  function toggleMenu(force, tabName) {
+    const show = typeof force === 'boolean' ? force : menuModal.classList.contains('hid');
+    if (tabName) activeMenuTab = tabName;
+    menuModal.classList.toggle('hid', !show);
+    if (show) {
+      if (document.pointerLockElement) document.exitPointerLock();
+      renderMenuTab();
+    }
+  }
+
+  document.getElementById('btnOpenMenu').addEventListener('click', () => toggleMenu(true, 'camp'));
+  document.getElementById('btnCloseMenu').addEventListener('click', () => toggleMenu(false));
+  document.querySelectorAll('#mTabs .mtab').forEach((b) => {
+    b.addEventListener('click', () => { activeMenuTab = b.dataset.t; renderMenuTab(); });
+  });
+
+  function renderMenuTab() {
+    document.querySelectorAll('#mTabs .mtab').forEach((b) => b.classList.toggle('on', b.dataset.t === activeMenuTab));
+    const discount = S.honor >= 25 ? 0.75 : 1.0;
+    const price = (base) => Math.max(1, Math.round(base * discount));
+
+    if (activeMenuTab === 'camp') {
+      const ch = CHAPTERS[Math.min(S.chapter - 1, CHAPTERS.length - 1)];
+      mBody.innerHTML = `
+        <div class="mgrid">
+          <div class="mitem">
+            <h4>🏕 Van-der-Linde Lager (Stufe ${S.campLevel}/5)</h4>
+            <p>Moral: <b>${S.campMorale}%</b> · Nahrung: ${S.campSupplies.food}% · Munition: ${S.campSupplies.ammo}% · Medizin: ${S.campSupplies.med}%</p>
+            <p>Spende Geld oder Wildfleisch, um die Bande zu versorgen, Schnellreise (Stufe 2) &amp; den <b>Weißen Araber</b> (Stufe 3) freizuschalten.</p>
+            <div class="mfoot">
+              <button class="btn pri sm" id="mDonateCash">$30 in Lagerkasse</button>
+              <button class="btn sm" id="mDonateMeat">Wildfleisch abgeben (${S.inv.venison})</button>
+            </div>
+          </div>
+          <div class="mitem">
+            <h4>📖 Aktuelles Kapitel (${S.chapter}/6)</h4>
+            <p><b>${ch.title}</b></p>
+            <p>${ch.objective}</p>
+            <p style="color:#f4ead8;font-style:italic">${ch.intro}</p>
+            <div class="mfoot"><span style="font-size:12px;color:var(--gold2)">Missionen erledigt: ${S.stats.missions}</span></div>
+          </div>
+          <div class="mitem">
+            <h4>🔥 Lagerfeuer &amp; Bartpflege</h4>
+            <p>Gewicht: <b>${S.weight < -3 ? 'Untergewichtig' : (S.weight > 3 ? 'Kräftig (+HP)' : 'Ideal')}</b> · Bartlänge: <b>Stufe ${Math.floor(S.beard)}/5</b></p>
+            <div class="mfoot">
+              <button class="btn sm" id="mCampStew">🍲 Pearsons Eintopf</button>
+              <button class="btn sm" id="mShave">🪒 Bart stutzen</button>
+            </div>
+          </div>
+        </div>`;
+      document.getElementById('mDonateCash').onclick = () => {
+        if (S.money < 30) { toast('Nicht genug Geld ($30 benötigt).', 'red'); return; }
+        S.money -= 30; S.campLevel = Math.min(5, S.campLevel + 1);
+        S.campMorale = Math.min(100, S.campMorale + 15);
+        S.campSupplies.ammo = Math.min(100, S.campSupplies.ammo + 25);
+        S.campSupplies.med = Math.min(100, S.campSupplies.med + 25);
+        shiftHonor(6);
+        toast(`Lager auf Stufe ${S.campLevel} ausgebaut! +6 Ehre`, 'grn');
+        persistSave(); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mDonateMeat').onclick = () => {
+        if (S.inv.venison <= 0) { toast('Kein Wildfleisch im Beutel. Jage zuerst Tiere!', 'red'); return; }
+        S.inv.venison--; S.campSupplies.food = Math.min(100, S.campSupplies.food + 25);
+        S.campMorale = Math.min(100, S.campMorale + 10); shiftHonor(4);
+        toast('Wildfleisch bei Pearson abgegeben! Lagermoral steigt.', 'grn');
+        persistSave(); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mCampStew').onclick = () => {
+        S.cores.hp = 100; S.cores.st = 100; S.cores.de = 100;
+        S.cores.hpRing = 100; S.cores.stRing = 100; S.cores.deRing = 100;
+        S.weight = Math.min(10, S.weight + 1);
+        toast('Pearsons Eintopf gegessen – alle Kerne & Ringe voll!', 'grn');
+        updateHud(); renderMenuTab();
+      };
+      document.getElementById('mShave').onclick = () => {
+        S.beard = 0; toast('Bart sauber gestutzt!'); persistSave(); renderMenuTab();
+      };
+      return;
+    }
+
+    if (activeMenuTab === 'satchel') {
+      const w = WEAPONS[S.wepIdx];
+      mBody.innerHTML = `
+        <div class="mgrid">
+          <div class="mitem">
+            <h4>🥫 Gebackene Bohnen (${S.inv.beans})</h4>
+            <p>Füllt Gesundheit &amp; Ausdauer-Kern um +45% auf.</p>
+            <div class="mfoot"><button class="btn pri sm" id="mEatBeans">Essen</button></div>
+          </div>
+          <div class="mitem">
+            <h4>🥩 Gebratenes Wild (${S.inv.venison})</h4>
+            <p>Füllt alle drei Kerne kräftig auf (+70%).</p>
+            <div class="mfoot"><button class="btn pri sm" id="mEatVenison">Essen</button></div>
+          </div>
+          <div class="mitem">
+            <h4>🧪 Wunder-Tonikum (${S.inv.tonic})</h4>
+            <p>Stellt Dead-Eye-Ring &amp; Gesundheit sofort auf 100% wieder her.</p>
+            <div class="mfoot"><button class="btn gold sm" id="mDrinkTonic">Trinken</button></div>
+          </div>
+          <div class="mitem">
+            <h4>🛢 Waffenpflege · ${w.name}</h4>
+            <p>Zustand: <b>${Math.round(S.cond[S.wepIdx])}%</b> · Waffenöl im Beutel: <b>${S.inv.oil}</b>. Verschmutzte Waffen schießen langsamer und ungenauer.</p>
+            <div class="mfoot"><button class="btn sm" id="mCleanWep">Mit Waffenöl reinigen</button></div>
+          </div>
+        </div>`;
+      document.getElementById('mEatBeans').onclick = () => {
+        if (S.inv.beans <= 0) return toast('Keine Bohnen mehr.', 'red');
+        S.inv.beans--; S.cores.hp = Math.min(100, S.cores.hp + 45); S.cores.st = Math.min(100, S.cores.st + 45);
+        S.weight = Math.min(10, S.weight + 1); toast('Bohnen gegessen!'); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mEatVenison').onclick = () => {
+        if (S.inv.venison <= 0) return toast('Kein Wildfleisch mehr.', 'red');
+        S.inv.venison--; S.cores.hp = Math.min(100, S.cores.hp + 70); S.cores.st = Math.min(100, S.cores.st + 70); S.cores.de = Math.min(100, S.cores.de + 55);
+        S.weight = Math.min(10, S.weight + 2); toast('Wildbraten gegessen!'); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mDrinkTonic').onclick = () => {
+        if (S.inv.tonic <= 0) return toast('Kein Tonikum mehr.', 'red');
+        S.inv.tonic--; S.cores.hpRing = 100; S.cores.deRing = 100; S.cores.de = 100;
+        toast('Wunder-Tonikum getrunken – Dead Eye 100%!', 'grn'); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mCleanWep').onclick = () => {
+        if (S.inv.oil <= 0) return toast('Kein Waffenöl! Kaufe welches beim Händler.', 'red');
+        S.inv.oil--; S.cond[S.wepIdx] = 100;
+        toast(`${w.name} glänzt wieder (100%)!`, 'grn'); updateHud(); renderMenuTab();
+      };
+      return;
+    }
+
+    if (activeMenuTab === 'horse') {
+      const reg = getRegionAt(player.pos.x, player.pos.z);
+      mBody.innerHTML = `
+        <div class="mgrid">
+          <div class="mitem">
+            <h4>🐎 ${S.horseName} · Bindung Stufe ${S.horseBond}/4</h4>
+            <p>Rasse: <b>${S.horseBreed === 'arabian' ? 'Weißer Araber (Legendär)' : 'Mustang-Vollblut'}</b> · XP: ${S.horseXp}</p>
+            <p>Füttern, Striegeln und Beruhigen steigern die Bindung und schalten mehr Tempo &amp; Ruhe im Gefecht frei.</p>
+            <div class="mfoot">
+              <button class="btn pri sm" id="mFeedHorse">🥕 Füttern (${S.inv.oats})</button>
+              <button class="btn sm" id="mBrushHorse">🧹 Striegeln</button>
+              <button class="btn sm" id="mCalmHorse">✋ Beruhigen</button>
+            </div>
+          </div>
+          <div class="mitem">
+            <h4>🐴 Pferdestall (Weißer Araber)</h4>
+            <p>Schalte den legendären <b>Weißen Araber</b> frei ab Lager-Stufe 3 oder Pferdebindung 3.</p>
+            <div class="mfoot">
+              <button class="btn gold sm" id="mSwitchHorse">${S.horseBreed === 'arabian' ? 'Zu Mustang wechseln' : 'Weißer Araber satteln'}</button>
+            </div>
+          </div>
+          <div class="mitem">
+            <h4>🧥 Satteltaschen-Outfits (Wetter: ${reg.temp}°C)</h4>
+            <p>Aktuell: <b>${OUTFITS[S.outfit].name}</b>. Falsche Kleidung in Ambarino (-6°C) oder New Austin (34°C) senkt deine Kerne!</p>
+            <div class="mfoot" style="flex-wrap:wrap">
+              <button class="btn sm ${S.outfit === 'summer' ? 'gold' : ''}" id="mOutSum">Sommer</button>
+              <button class="btn sm ${S.outfit === 'standard' ? 'gold' : ''}" id="mOutStd">Staubmantel</button>
+              <button class="btn sm ${S.outfit === 'winter' ? 'gold' : ''}" id="mOutWin">Winterpelz</button>
+            </div>
+          </div>
+        </div>`;
+      document.getElementById('mFeedHorse').onclick = () => {
+        if (S.inv.oats <= 0) return toast('Kein Hafer im Beutel.', 'red');
+        S.inv.oats--; horse.stamina = 100; addHorseBond(15); toast(`${S.horseName} gefüttert! +Bindung`, 'grn'); renderMenuTab();
+      };
+      document.getElementById('mBrushHorse').onclick = () => {
+        addHorseBond(10); toast(`${S.horseName} gestriegelt – das Fell glänzt!`, 'grn'); renderMenuTab();
+      };
+      document.getElementById('mCalmHorse').onclick = () => {
+        addHorseBond(8); horse.stamina = Math.min(100, horse.stamina + 25); toast(`${S.horseName} beruhigt.`, 'grn'); renderMenuTab();
+      };
+      document.getElementById('mSwitchHorse').onclick = () => {
+        if (S.horseBreed !== 'arabian' && S.campLevel < 3 && S.horseBond < 3) {
+          return toast('Benötigt Lager-Stufe 3 oder Pferdebindung 3!', 'red');
+        }
+        S.horseBreed = S.horseBreed === 'arabian' ? 'mustang' : 'arabian';
+        S.horseName = S.horseBreed === 'arabian' ? 'Weißer Araber' : 'Boadicea';
+        setupHorseModel();
+        toast(`Pferd gewechselt zu: ${S.horseName}!`, 'grn');
+        persistSave(); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mOutSum').onclick = () => { applyOutfit('summer'); renderMenuTab(); };
+      document.getElementById('mOutStd').onclick = () => { applyOutfit('standard'); renderMenuTab(); };
+      document.getElementById('mOutWin').onclick = () => { applyOutfit('winter'); renderMenuTab(); };
+      return;
+    }
+
+    if (activeMenuTab === 'trapper') {
+      const peltTotal = S.inv.pelts1 * 12 + S.inv.pelts2 * 24 + S.inv.pelts3 * 48 + S.inv.fish * 16;
+      const talHtml = TALISMANS.map((t) => {
+        const owned = S.talismans.includes(t.id);
+        return `<div class="mitem"><h4>✨ ${t.name}</h4><p>${t.desc}</p><div class="mfoot"><span style="font-size:12px;color:var(--gold2)">${owned ? 'Im Besitz' : `$${price(t.cost)} + ${t.needPelts}× 3★-Fell`}</span><button class="btn sm ${owned ? '' : 'gold'}" data-tal="${t.id}" ${owned ? 'disabled' : ''}>${owned ? 'Aktiv' : 'Herstellen'}</button></div></div>`;
+      }).join('');
+      mBody.innerHTML = `
+        <div class="mgrid">
+          <div class="mitem">
+            <h4>🦌 Felle &amp; Fische verkaufen</h4>
+            <p>1★: ${S.inv.pelts1} · 2★: ${S.inv.pelts2} · <b>3★ Perfekt: ${S.inv.pelts3}</b> · Fische: ${S.inv.fish}</p>
+            <div class="mfoot"><button class="btn pri sm" id="mSellAll">Alles verkaufen (+$${peltTotal})</button></div>
+          </div>
+          <div class="mitem">
+            <h4>🛒 Gemischtwarenladen ${discount < 1 ? '(25% Ehren-Rabatt!)' : ''}</h4>
+            <p>Guthaben: <b>$${S.money}</b></p>
+            <div class="mfoot" style="flex-wrap:wrap">
+              <button class="btn sm" id="mBuyAmmo">Munition ($${price(18)})</button>
+              <button class="btn sm" id="mBuyOil">Waffenöl ($${price(10)})</button>
+              <button class="btn sm" id="mBuyTonic">Tonikum ($${price(16)})</button>
+              <button class="btn sm" id="mBuyOats">Hafer ($${price(8)})</button>
+            </div>
+          </div>
+          <div class="mitem">
+            <h4>⚖ Postamt · Kopfgeld begleichen</h4>
+            <p>Aktuelles Kopfgeld: <b>$${S.bounty}</b>. Begleiche es, damit Kopfgeldjäger &amp; Pinkertons die Jagd abbrechen.</p>
+            <div class="mfoot"><button class="btn sm" id="mPayBounty" ${S.bounty <= 0 ? 'disabled' : ''}>Kopfgeld zahlen ($${S.bounty})</button></div>
+          </div>
+          ${talHtml}
+        </div>`;
+      document.getElementById('mSellAll').onclick = () => {
+        if (peltTotal <= 0) return toast('Keine Felle oder Fische zu verkaufen.', 'red');
+        S.money += peltTotal;
+        S.inv.pelts1 = 0; S.inv.pelts2 = 0; S.inv.pelts3 = 0; S.inv.fish = 0;
+        toast(`Alle Jagd- & Angelbeute verkauft: +$${peltTotal}!`, 'grn');
+        persistSave(); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mBuyAmmo').onclick = () => {
+        const c = price(18); if (S.money < c) return toast('Zu wenig Geld.', 'red');
+        S.money -= c; S.ammo[0] += 24; S.ammo[1] += 20; S.ammo[2] += 10; S.ammo[3] += 12;
+        toast('Munition aufgefüllt!', 'grn'); persistSave(); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mBuyOil').onclick = () => {
+        const c = price(10); if (S.money < c) return toast('Zu wenig Geld.', 'red');
+        S.money -= c; S.inv.oil += 2; toast('2× Waffenöl gekauft!', 'grn'); persistSave(); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mBuyTonic').onclick = () => {
+        const c = price(16); if (S.money < c) return toast('Zu wenig Geld.', 'red');
+        S.money -= c; S.inv.tonic += 1; toast('Wunder-Tonikum gekauft!', 'grn'); persistSave(); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mBuyOats').onclick = () => {
+        const c = price(8); if (S.money < c) return toast('Zu wenig Geld.', 'red');
+        S.money -= c; S.inv.oats += 3; toast('3× Pferdehafer gekauft!', 'grn'); persistSave(); updateHud(); renderMenuTab();
+      };
+      document.getElementById('mPayBounty').onclick = () => {
+        if (S.bounty <= 0) return;
+        if (S.money < S.bounty) return toast('Nicht genug Geld für das Kopfgeld!', 'red');
+        S.money -= S.bounty; S.bounty = 0; toast('Kopfgeld beglichen – du bist wieder frei!', 'grn');
+        persistSave(); updateHud(); renderMenuTab();
+      };
+      mBody.querySelectorAll('[data-tal]').forEach((btn) => {
+        btn.onclick = () => {
+          const t = TALISMANS.find((x) => x.id === btn.dataset.tal);
+          if (!t) return;
+          const c = price(t.cost);
+          if (S.money < c || S.stats.perfectPelts < t.needPelts) {
+            return toast(`Benötigt $${c} und insgesamt ${t.needPelts} erjagte 3★-Felle!`, 'red');
+          }
+          S.money -= c; S.talismans.push(t.id);
+          toast(`✨ ${t.name} beim Hehler gefertigt!`, 'grn');
+          persistSave(); updateHud(); renderMenuTab();
+        };
+      });
+      return;
+    }
+
+    if (activeMenuTab === 'map') {
+      const fastOk = S.campLevel >= 2;
+      mBody.innerHTML = `
+        <canvas id="worldMapCanvas" width="520" height="520"></canvas>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px">
+          <button class="btn sm" data-ft="0,10">🏕 Horseshoe Overlook (Lager)</button>
+          <button class="btn sm" data-ft="135,-28">🏘 Valentine (New Hanover)</button>
+          <button class="btn sm" data-ft="262,248">🏙 Saint Denis (Lemoyne)</button>
+          <button class="btn sm" data-ft="-40,-270">❄ Grizzlies (Ambarino)</button>
+          <button class="btn sm" data-ft="-248,92">⚓ Blackwater (West Elizabeth)</button>
+          <button class="btn sm" data-ft="-215,255">🌵 Canyon (New Austin)</button>
+        </div>
+        <p style="text-align:center;font-size:12px;color:var(--muted);margin:0">${fastOk ? 'Schnellreise freigeschaltet! Klicke einen Ort an, um dorthin zu reiten.' : 'Schnellreise per Kutsche ab Lager-Stufe 2 (oder reite direkt los!).'}</p>`;
+      drawWorldMap();
+      mBody.querySelectorAll('[data-ft]').forEach((b) => {
+        b.onclick = () => {
+          const [tx, tz] = b.dataset.ft.split(',').map(Number);
+          player.pos.set(tx, terrainHeight(tx, tz), tz);
+          horse.pos.set(tx + 4, terrainHeight(tx + 4, tz), tz + 3);
+          S.hour = (S.hour + 2.5) % 24;
+          toggleMenu(false);
+          checkRegionChange();
+          toast('Reise abgeschlossen!');
+          persistSave();
+        };
+      });
+      return;
+    }
+
+    if (activeMenuTab === 'online') {
+      mBody.innerHTML = `
+        <div class="mitem">
+          <h4>🤠 Abendrot Online · Trupp-Status</h4>
+          <p>Status: <b>${onlineState.active ? `Verbunden im Trupp „${onlineState.room}“ (${onlineState.role})` : 'Offline (Story-Modus)'}</b> · Mitspieler in Sichtweite: <b>${remotePeers.size}</b></p>
+          <div class="row">
+            <input id="mOnlineRoom" value="${onlineState.room || ''}" placeholder="Trupp-Code (z. B. WEST1)" style="text-transform:uppercase;padding:8px;border-radius:6px;border:1px solid var(--border);background:#120c08;color:var(--tx)">
+            <select id="mOnlineRole" style="padding:8px;border-radius:6px;border:1px solid var(--border);background:#120c08;color:var(--tx)">
+              ${['Kopfgeldjäger', 'Händler', 'Sammler', 'Schwarzbrenner', 'Naturkundler'].map((r) => `<option value="${r}" ${r === onlineState.role ? 'selected' : ''}>${r}</option>`).join('')}
+            </select>
+          </div>
+          <div class="mfoot">
+            <button class="btn gold sm" id="mJoinPosse">Trupp verbinden / wechseln</button>
+            <button class="btn sm" id="mLeavePosse" ${onlineState.active ? '' : 'disabled'}>Trupp verlassen</button>
+          </div>
+        </div>`;
+      document.getElementById('mJoinPosse').onclick = () => {
+        const code = document.getElementById('mOnlineRoom').value.trim();
+        const role = document.getElementById('mOnlineRole').value;
+        connectOnlinePosse(code, role);
+        renderMenuTab();
+      };
+      document.getElementById('mLeavePosse').onclick = () => {
+        disconnectOnlinePosse(); toast('Trupp verlassen.'); renderMenuTab();
+      };
+      return;
+    }
+
+    mBody.innerHTML = `
+      <div class="mgrid">
+        <div class="mitem">
+          <h4>🎮 Bewegung &amp; Reiten</h4>
+          <p><b>WASD</b>: Laufen / Reiten · <b>Shift</b>: Sprint / Galopp · <b>Maus</b>: Umsehen (Klick für Maus-Sperre)</p>
+          <p><b>E / F</b>: Auf-/Absitzen, Häuten, Sprechen · <b>H</b>: Nach Pferd pfeifen · <b>V</b>: Ego / 3rd-Person</p>
+        </div>
+        <div class="mitem">
+          <h4>🔫 Kampf, Dead Eye &amp; Jagd</h4>
+          <p><b>Linksklick</b>: Schießen · <b>Rechtsklick</b>: Zielen · <b>1–4</b>: Waffe wechseln</p>
+          <p><b>Q</b>: Dead Eye Zeitlupe (Ziele mit Klick markieren, dann Q/Klick für Salve!)</p>
+          <p><b>B</b>: Fernglas (Fell-Sterne prüfen) · <b>G</b>: Angeln am Fluss · <b>R</b>: Nachladen / NPC ausrauben / Zeuge einschüchtern</p>
+        </div>
+      </div>`;
+  }
+
+  function drawWorldMap() {
+    const cv = document.getElementById('worldMapCanvas');
+    if (!cv) return;
+    const c = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const tx = (x) => ((x + WORLD_SIZE / 2) / WORLD_SIZE) * W;
+    const ty = (z) => ((z + WORLD_SIZE / 2) / WORLD_SIZE) * H;
+    c.fillStyle = '#d7c29e';
+    c.fillRect(0, 0, W, H);
+
+    // 5 Bundesstaaten-Flächen zeichnen
+    const drawZone = (x1, z1, x2, z2, col, label) => {
+      c.fillStyle = col;
+      c.fillRect(tx(x1), ty(z1), tx(x2) - tx(x1), ty(z2) - ty(z1));
+      c.strokeStyle = 'rgba(60,36,18,.35)';
+      c.strokeRect(tx(x1), ty(z1), tx(x2) - tx(x1), ty(z2) - ty(z1));
+      c.fillStyle = 'rgba(42,24,12,.82)';
+      c.font = 'bold 14px Georgia,serif';
+      c.textAlign = 'center';
+      c.fillText(label, (tx(x1) + tx(x2)) / 2, (ty(z1) + ty(z2)) / 2);
+    };
+    drawZone(-480, -480, 480, -155, 'rgba(215,232,245,.7)', 'AMBARINO (Grizzlies)');
+    drawZone(-125, -155, 480, 135, 'rgba(138,168,104,.55)', 'NEW HANOVER');
+    drawZone(15, 135, 480, 480, 'rgba(90,132,100,.6)', 'LEMOYNE (Bayou & Saint Denis)');
+    drawZone(-480, -155, -125, 145, 'rgba(98,136,96,.55)', 'WEST ELIZABETH');
+    drawZone(-480, 145, 15, 480, 'rgba(205,134,82,.65)', 'NEW AUSTIN');
+
+    // Orte markieren
+    const pois = [
+      [0, 0, '🏕 Lager'], [135, -35, 'Valentine'], [300, -100, 'Annesburg'],
+      [265, 245, 'Saint Denis'], [-255, 90, 'Blackwater'], [-205, -20, 'Trapper'], [-220, 270, 'Canyon']
+    ];
+    c.font = 'bold 11px system-ui';
+    pois.forEach(([px, pz, lbl]) => {
+      c.fillStyle = '#2d190c';
+      c.beginPath(); c.arc(tx(px), ty(pz), 4.5, 0, Math.PI * 2); c.fill();
+      c.fillText(lbl, tx(px), ty(pz) - 8);
+    });
+
+    // Spielerposition
+    c.fillStyle = '#c93b2b';
+    c.beginPath(); c.arc(tx(player.pos.x), ty(player.pos.z), 6.5, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+  }
+
+  // ---------- 20. Haupt-Simulations-Loop ----------
+  let gameRunning = false;
+  let lastTs = performance.now();
+  let simTime = 0, hudAcc = 0, saveAcc = 0, hoofAcc = 0;
+
+  function resolveCollisions(pos, rad = 0.7) {
+    pos.x = Math.max(-WORLD_HALF, Math.min(WORLD_HALF, pos.x));
+    pos.z = Math.max(-WORLD_HALF, Math.min(WORLD_HALF, pos.z));
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      const dx = pos.x - c.x, dz = pos.z - c.z;
+      const minD = c.r + rad;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minD * minD && d2 > 0.0001) {
+        const d = Math.sqrt(d2);
+        pos.x = c.x + (dx / d) * minD;
+        pos.z = c.z + (dz / d) * minD;
+      }
+    }
+  }
+
+  function updateDayNightAndWeather(dt) {
+    S.hour = (S.hour + dt * 0.045) % 24;
+    const sunAngle = ((S.hour - 6) / 24) * Math.PI * 2;
+    const sy = Math.sin(sunAngle);
+    const sx = Math.cos(sunAngle);
+    sunLight.position.set(player.pos.x + sx * 140, Math.max(12, sy * 150), player.pos.z + 75);
+    sunLight.target.position.copy(player.pos);
+    sunDisc.position.set(player.pos.x + sx * 360, sy * 300, player.pos.z + 180);
+
+    const reg = getRegionAt(player.pos.x, player.pos.z);
+    const dayF = Math.max(0, Math.min(1, sy * 1.8 + 0.2));
+    const dusk = Math.max(0, 1 - Math.abs(sy) * 3.8);
+
+    const skyCol = new THREE.Color(reg.sky).lerp(new THREE.Color(0x0b111e), 1 - dayF);
+    if (dusk > 0.05) skyCol.lerp(new THREE.Color(0xd95932), dusk * 0.75); // Abendrot!
+    scene.background.copy(skyCol);
+    scene.fog.color.copy(skyCol);
+    scene.fog.density = reg.id === 'lemoyne' ? 0.0056 : (reg.id === 'ambarino' ? 0.0044 : 0.0026);
+    sunLight.intensity = 0.22 + dayF * 1.22;
+    sunLight.color.setHex(dusk > 0.25 ? 0xff9254 : (dayF > 0.2 ? 0xffe4be : 0x7799cc));
+    hemiLight.intensity = 0.28 + dayF * 0.52;
+
+    // Lagerfeuer flackern lassen
+    campFireLights.forEach((f) => {
+      f.light.intensity = f.base + Math.sin(simTime * 11 + f.phase) * 0.42;
+    });
+
+    // Schnee in Ambarino
+    const isSnow = reg.id === 'ambarino';
+    wpMat.opacity = isSnow ? 0.72 : 0.0;
+    if (isSnow) {
+      weatherPts.position.set(player.pos.x, player.pos.y, player.pos.z);
+      const arr = wpGeo.attributes.position.array;
+      for (let i = 0; i < W_PARTICLES; i++) {
+        arr[i * 3 + 1] -= dt * 4.2;
+        if (arr[i * 3 + 1] < -2) arr[i * 3 + 1] = 32;
+      }
+      wpGeo.attributes.position.needsUpdate = true;
+    }
+  }
+
+  function updateNeeds(dt) {
+    const wolfMult = S.talismans.includes('wolf_talisman') ? 0.7 : 1.0;
+    const reg = getRegionAt(player.pos.x, player.pos.z);
+    const outf = OUTFITS[S.outfit] || OUTFITS.standard;
+    const wrongTemp = reg.temp < outf.idealMin || reg.temp > outf.idealMax;
+    const drain = (wrongTemp ? 0.55 : 0.14) * wolfMult;
+
+    S.cores.hp = Math.max(0, S.cores.hp - drain * dt);
+    S.cores.st = Math.max(0, S.cores.st - drain * 1.15 * dt);
+    S.beard = Math.min(5, S.beard + dt * 0.003);
+
+    // Regeneration der Ringe abhängig vom Kern
+    if (S.cores.hp > 10 && S.cores.hpRing < 100) S.cores.hpRing = Math.min(100, S.cores.hpRing + (S.cores.hp / 22) * dt);
+    if (!keys.ShiftLeft && S.cores.stRing < 100) S.cores.stRing = Math.min(100, S.cores.stRing + (6 + S.cores.st / 6) * dt);
+    const deRegen = S.talismans.includes('bear_talisman') ? 4.8 : 2.8;
+    if (!player.deadEye && S.cores.deRing < 100) S.cores.deRing = Math.min(100, S.cores.deRing + deRegen * dt);
+
+    if (player.deadEye) {
+      const deDrain = S.talismans.includes('bear_talisman') ? 10 : 14;
+      S.cores.deRing = Math.max(0, S.cores.deRing - deDrain * dt);
+      if (S.cores.deRing <= 0) {
+        if (player.deadEyeMarks.length) executeDeadEyeVolley();
+        else endDeadEye();
+      }
+    }
+  }
+
+  function step(now) {
+    requestAnimationFrame(step);
+    const rawDt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    if (!gameRunning) {
+      renderer.render(scene, camera);
+      return;
+    }
+
+    const dt = player.deadEye ? rawDt * 0.22 : rawDt;
+    simTime += dt;
+    S.stats.playSec += rawDt;
+
+    updateDayNightAndWeather(rawDt);
+    updateNeeds(rawDt);
+
+    // 1) Spieler & Pferde-Steuerung
+    if (player.shootCd > 0) player.shootCd -= rawDt;
+    if (player.recoil > 0) player.recoil = Math.max(0, player.recoil - rawDt * 5);
+
+    const moveZ = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - touchMove.y;
+    const moveX = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touchMove.x;
+    const sprinting = !!(keys.ShiftLeft || keys.ShiftRight);
+    const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+    let moveSpeed = 0;
+    if (!player.fishing && menuModal.classList.contains('hid')) {
+      const wish = new THREE.Vector3().addScaledVector(fwd, moveZ).addScaledVector(right, moveX);
+      if (wish.lengthSq() > 0.001) {
+        wish.normalize();
+        if (player.mounted) {
+          const bondSpeed = (S.horseBreed === 'arabian' ? 16.5 : 13.8) + S.horseBond * 0.9;
+          const canGallop = sprinting && horse.stamina > 6;
+          moveSpeed = canGallop ? bondSpeed : 8.2;
+          if (canGallop) horse.stamina = Math.max(0, horse.stamina - (10 - S.horseBond * 1.4) * dt);
+          else horse.stamina = Math.min(100, horse.stamina + 9 * dt);
+
+          const tgtYaw = Math.atan2(wish.x, wish.z);
+          let diff = tgtYaw - horse.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          horse.yaw += diff * Math.min(1, dt * (5.5 + S.horseBond * 0.6));
+          horse.pos.addScaledVector(wish, moveSpeed * dt);
+          resolveCollisions(horse.pos, 1.0);
+          horse.pos.y = Math.max(WATER_Y - 0.1, terrainHeight(horse.pos.x, horse.pos.z));
+          player.pos.copy(horse.pos);
+          hoofAcc += dt * (canGallop ? 4.8 : 2.8);
+          if (hoofAcc >= 1) { hoofAcc = 0; AudioFX.hoof(); addHorseBond(0.12); }
+        } else {
+          const canSprint = sprinting && S.cores.stRing > 5 && !player.aiming;
+          moveSpeed = player.aiming ? 3.2 : (canSprint ? 8.0 : 4.9);
+          if (canSprint) S.cores.stRing = Math.max(0, S.cores.stRing - 14 * dt);
+          player.pos.addScaledVector(wish, moveSpeed * dt);
+          resolveCollisions(player.pos, 0.6);
+          player.pos.y = Math.max(WATER_Y - 0.15, terrainHeight(player.pos.x, player.pos.z));
+          if (player.char) player.char.group.rotation.y = Math.atan2(wish.x, wish.z);
+        }
+      } else if (player.mounted) {
+        horse.stamina = Math.min(100, horse.stamina + 12 * dt);
+      }
+    }
+
+    // 2) Pferde-KI (wenn gerufen) & Animation
+    if (!player.mounted) {
+      const distH = horse.pos.distanceTo(player.pos);
+      if (horse.called && distH > 3.8) {
+        const dirH = player.pos.clone().sub(horse.pos); dirH.y = 0; dirH.normalize();
+        horse.yaw = Math.atan2(dirH.x, dirH.z);
+        horse.pos.addScaledVector(dirH, 12.5 * dt);
+        horse.pos.y = Math.max(WATER_Y - 0.1, terrainHeight(horse.pos.x, horse.pos.z));
+        playClip(horse, '|Gallop');
+      } else {
+        horse.called = false;
+        playClip(horse, '|Idle');
+      }
+    } else {
+      playClip(horse, moveSpeed > 10 ? '|Gallop' : (moveSpeed > 0.5 ? '|Walk' : '|Idle'));
+    }
+    if (horse.group) {
+      horse.group.position.copy(horse.pos);
+      horse.group.rotation.y = horse.yaw;
+      if (horse.mixer) horse.mixer.update(dt);
+    }
+
+    // 3) Spieler-Charakter positionieren & animieren
+    if (player.char) {
+      if (player.mounted) {
+        player.char.group.position.set(horse.pos.x, horse.pos.y + 1.05, horse.pos.z);
+        player.char.group.rotation.y = horse.yaw;
+      } else {
+        player.char.group.position.copy(player.pos);
+        if (player.aiming || player.deadEye) player.char.group.rotation.y = player.yaw + Math.PI;
+      }
+      animateHumanoid(player.char, dt, { speed: moveSpeed, riding: player.mounted, aiming: player.aiming || player.deadEye, recoil: player.recoil, t: simTime });
+    }
+
+    // 4) Kamera (Ego-Perspektive vs Third-Person Schulterkamera + Fernglas-Zoom)
+    const targetFov = player.bino ? 20 : (player.aiming || player.deadEye ? 44 : 62);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, rawDt * 12);
+    camera.updateProjectionMatrix();
+
+    const eyeH = player.mounted ? 2.68 : 1.66;
+    if (player.firstPerson || player.bino) {
+      camera.position.set(player.pos.x, player.pos.y + eyeH, player.pos.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw;
+      camera.rotation.x = player.pitch;
+      if (player.fpWeapon) {
+        player.fpWeapon.visible = player.firstPerson && !player.bino;
+        player.fpWeapon.position.z = -0.52 + player.recoil * 0.08;
+      }
+    } else {
+      const distCam = player.aiming ? 2.4 : (player.mounted ? 5.2 : 3.9);
+      const shoulder = player.aiming ? 0.65 : 0.45;
+      const offset = new THREE.Vector3(
+        Math.sin(player.yaw) * Math.cos(player.pitch) * distCam + Math.cos(player.yaw) * shoulder,
+        -Math.sin(player.pitch) * distCam + 0.55,
+        Math.cos(player.yaw) * Math.cos(player.pitch) * distCam - Math.sin(player.yaw) * shoulder
+      );
+      const desired = new THREE.Vector3(player.pos.x, player.pos.y + eyeH, player.pos.z).add(offset);
+      const minG = terrainHeight(desired.x, desired.z) + 0.55;
+      if (desired.y < minG) desired.y = minG;
+      camera.position.lerp(desired, Math.min(1, rawDt * 14));
+      const lookTgt = new THREE.Vector3(
+        player.pos.x - Math.sin(player.yaw) * 18,
+        player.pos.y + eyeH + Math.sin(player.pitch) * 18,
+        player.pos.z - Math.cos(player.yaw) * 18
+      );
+      camera.lookAt(lookTgt);
+    }
+
+    // 5) Wildtiere-KI & Animation
+    let inCombat = false;
+    animals.forEach((a) => {
+      if (a.mixer) a.mixer.update(dt);
+      if (!a.alive) {
+        a.respawnT -= rawDt;
+        if (a.respawnT <= 0) {
+          a.alive = true; a.skinned = false; a.hp = a.maxHp;
+          a.pos.copy(a.home); a.group.position.copy(a.pos); a.group.rotation.z = 0;
+          playClip(a, '|Idle');
+        }
+        return;
+      }
+      const d = a.pos.distanceTo(player.pos);
+      if (a.hostile && d < 28) {
+        inCombat = true;
+        const toP = player.pos.clone().sub(a.pos); toP.y = 0; toP.normalize();
+        a.yaw = Math.atan2(toP.x, toP.z);
+        if (d > 2.4) {
+          a.pos.addScaledVector(toP, a.speed * dt);
+          playClip(a, '|Gallop');
+        } else {
+          playClip(a, '|Attack');
+          damagePlayer((a.kind === 'bear' ? 24 : 16) * dt);
+        }
+      } else if (!a.hostile && (a.state === 'flee' || d < (sprinting ? 22 : 12))) {
+        a.timer -= dt;
+        if (a.timer <= 0 && d > 28) a.state = 'idle';
+        const away = a.pos.clone().sub(player.pos); away.y = 0;
+        if (away.lengthSq() > 0.01) away.normalize();
+        a.yaw = Math.atan2(away.x, away.z);
+        a.pos.addScaledVector(away, a.speed * dt);
+        playClip(a, '|Gallop');
+      } else {
+        a.timer -= dt;
+        if (a.timer <= 0) {
+          a.state = Math.random() < 0.55 ? 'walk' : 'idle';
+          a.timer = 2.5 + Math.random() * 4;
+          a.yaw = Math.random() * Math.PI * 2;
+        }
+        if (a.state === 'walk') {
+          a.pos.x += Math.sin(a.yaw) * 2.2 * dt;
+          a.pos.z += Math.cos(a.yaw) * 2.2 * dt;
+          if (a.pos.distanceTo(a.home) > 45) a.yaw = Math.atan2(a.home.x - a.pos.x, a.home.z - a.pos.z);
+          playClip(a, '|Walk');
+        } else {
+          playClip(a, '|Idle');
+        }
+      }
+      a.pos.x = Math.max(-WORLD_HALF, Math.min(WORLD_HALF, a.pos.x));
+      a.pos.z = Math.max(-WORLD_HALF, Math.min(WORLD_HALF, a.pos.z));
+      a.pos.y = Math.max(WATER_Y - 0.1, terrainHeight(a.pos.x, a.pos.z));
+      a.group.position.copy(a.pos);
+      a.group.rotation.y = a.yaw;
+      if (a.group.userData.tail) a.group.userData.tail.rotation.y = Math.sin(simTime * 5) * 0.25;
+      if (a.group.userData.legs && a.state !== 'idle') {
+        a.group.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(simTime * 8 + i * Math.PI) * 0.45; });
+      }
+    });
+
+    // 6) Gegner / Banditen / Kopfgeldjäger
+    enemies.forEach((e) => {
+      if (!e.alive) {
+        e.respawnT -= rawDt;
+        if (e.respawnT <= 0) {
+          e.alive = true; e.hp = e.maxHp; e.pos.copy(e.home);
+          e.char.group.rotation.x = 0; e.char.group.position.copy(e.pos);
+        }
+        return;
+      }
+      const d = e.pos.distanceTo(player.pos);
+      if (d < 46) {
+        inCombat = true;
+        const toP = player.pos.clone().sub(e.pos); toP.y = 0; toP.normalize();
+        e.yaw = Math.atan2(toP.x, toP.z);
+        if (d > 16) {
+          e.pos.addScaledVector(toP, 4.1 * dt);
+          e.pos.y = terrainHeight(e.pos.x, e.pos.z);
+          animateHumanoid(e.char, dt, { speed: 4.1, aiming: true, t: simTime });
+        } else {
+          animateHumanoid(e.char, dt, { speed: 0, aiming: true, t: simTime });
+        }
+        e.shootCd -= dt;
+        if (e.shootCd <= 0) {
+          e.shootCd = 1.7 + Math.random() * 1.1;
+          AudioFX.shot('revolver');
+          spawnTracer(e.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xff7050);
+          if (Math.random() < (player.mounted ? 0.35 : 0.55)) damagePlayer(11);
+        }
+      } else {
+        animateHumanoid(e.char, dt, { speed: 0, t: simTime });
+      }
+      e.char.group.position.copy(e.pos);
+      e.char.group.rotation.y = e.yaw;
+    });
+
+    // 7) Zeugen-Flucht & NPCs
+    let anyWitness = false;
+    npcs.forEach((n) => {
+      if (n.witness) {
+        anyWitness = true;
+        n.fleeTimer -= dt;
+        const away = n.pos.clone().sub(player.pos); away.y = 0; away.normalize();
+        n.pos.addScaledVector(away, 5.2 * dt);
+        n.pos.y = terrainHeight(n.pos.x, n.pos.z);
+        n.char.group.position.copy(n.pos);
+        n.char.group.rotation.y = Math.atan2(away.x, away.z);
+        animateHumanoid(n.char, dt, { speed: 5.2, t: simTime });
+        if (n.fleeTimer <= 0) {
+          n.witness = false;
+          addBounty(25);
+        }
+      } else {
+        animateHumanoid(n.char, dt, { speed: 0, t: simTime });
+      }
+    });
+    if (!anyWitness) document.getElementById('hudWitness').classList.add('hid');
+
+    // 8) Fliegende Vögel
+    birds.forEach((b) => {
+      b.ang += dt * 0.35;
+      const nx = b.cx + Math.cos(b.ang) * b.r;
+      const nz = b.cz + Math.sin(b.ang) * b.r;
+      b.group.position.set(nx, b.alt + Math.sin(b.ang * 2) * 3, nz);
+      b.group.rotation.y = -b.ang;
+      b.mixer.update(dt);
+    });
+
+    // 9) Schuss-Tracer aufräumen
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      bullets[i].life -= rawDt;
+      if (bullets[i].life <= 0) { scene.remove(bullets[i].mesh); bullets.splice(i, 1); }
+    }
+
+    // 10) Online-Trupp-Peers interpolieren
+    remotePeers.forEach((rp, id) => {
+      rp.group.position.lerp(rp.targetPos, Math.min(1, rawDt * 8));
+      rp.group.rotation.y = rp.yaw + Math.PI;
+      if (now - rp.lastSeen > 15000) { scene.remove(rp.group); remotePeers.delete(id); }
+    });
+    broadcastOnlinePos(rawDt);
+
+    // 11) Angeln aktualisieren
+    if (player.fishing && player.fishState) {
+      if (player.fishState.phase === 'wait') {
+        player.fishState.waitT -= rawDt;
+        if (player.fishState.waitT <= 0) {
+          player.fishState.phase = 'bite';
+          document.getElementById('fishTitle').textContent = `🐟 BISS! (${player.fishState.fish.name}) – JETZT EINHOLEN!`;
+          AudioFX.mark();
+        }
+      } else {
+        player.fishState.prog = Math.max(0, player.fishState.prog - rawDt * 9);
+        document.getElementById('fishFill').style.width = player.fishState.prog + '%';
+      }
+    }
+
+    // 12) Dead Eye Markierungen auf Bildschirm projizieren
+    if (player.deadEye) {
+      const box = document.getElementById('deMarks');
+      box.innerHTML = '';
+      player.deadEyeMarks.forEach((m) => {
+        const p = m.ent.pos.clone().add(new THREE.Vector3(0, 1.4, 0)).project(camera);
+        if (p.z < 1) {
+          const sx = (p.x * 0.5 + 0.5) * window.innerWidth;
+          const sy = (-p.y * 0.5 + 0.5) * window.innerHeight;
+          const el = document.createElement('div');
+          el.className = 'de-mark';
+          el.style.left = sx + 'px'; el.style.top = sy + 'px';
+          el.textContent = '✕';
+          box.appendChild(el);
+        }
+      });
+    }
+
+    // 13) Fernglas-Analyse / Kontext-Eingabeaufforderung
+    const studyEl = document.getElementById('studyCard');
+    if (player.bino || player.aiming) {
+      const t = getCrosshairTarget(160);
+      if (t && t.kind === 'animal') {
+        const a = t.ent;
+        const wRec = a.ideal === 'bow' ? 'Jagdbogen' : 'Repetiergewehr';
+        studyEl.innerHTML = `<strong>${a.name}</strong><div class="stars">${'★'.repeat(a.stars)}${'☆'.repeat(3 - a.stars)}</div><div>Empfohlen: <b>${wRec}</b> (Kopfschuss)</div><div>Entfernung: ${Math.round(t.dist)} m</div>`;
+        studyEl.classList.remove('hid');
+      } else {
+        studyEl.classList.add('hid');
+      }
+    } else {
+      studyEl.classList.add('hid');
+    }
+
+    const ctx = findNearestContext();
+    const pBox = document.getElementById('promptBox');
+    if (ctx && menuModal.classList.contains('hid')) {
+      pBox.innerHTML = ctx.label;
+      pBox.classList.remove('hid');
+    } else {
+      pBox.classList.add('hid');
+    }
+
+    // 14) Musik, Region, HUD & Autosave
+    AudioFX.tickMusic(rawDt, curRegionId || 'newhanover', inCombat);
+    hudAcc += rawDt;
+    if (hudAcc >= 0.14) {
+      hudAcc = 0;
+      checkRegionChange();
+      updateHud();
+      drawRadar();
+    }
+    saveAcc += rawDt;
+    if (saveAcc >= 12) { saveAcc = 0; persistSave(); }
+
+    renderer.render(scene, camera);
+  }
+
+  function damagePlayer(amt) {
+    S.cores.hpRing = Math.max(0, S.cores.hpRing - amt);
+    const fx = document.getElementById('fxHurt');
+    fx.style.opacity = '0.85';
+    setTimeout(() => { fx.style.opacity = '0'; }, 190);
+    if (S.cores.hpRing <= 0) {
+      // Im Lager wieder aufwachen
+      S.cores.hpRing = 85; S.cores.hp = 70;
+      S.money = Math.max(0, S.money - 15);
+      player.pos.set(0, terrainHeight(0, 12), 12);
+      horse.pos.set(6, terrainHeight(6, 12), 12);
+      player.mounted = false;
+      toast('Du wurdest schwer verwundet und im Lager versorgt (-$15 Arztkosten).', 'red');
+      persistSave();
+    }
+  }
+
+  // ---------- 21. Start & Event-Buttons ----------
+  document.getElementById('btnCamToggle').addEventListener('click', toggleCameraMode);
+  document.getElementById('btnBino').addEventListener('click', toggleBinoculars);
+  document.getElementById('btnAudio').addEventListener('click', (e) => {
+    const on = AudioFX.toggle();
+    e.currentTarget.textContent = on ? '🔊' : '🔇';
+  });
+  document.getElementById('btnPauseTitle').addEventListener('click', () => {
+    persistSave();
+    if (document.pointerLockElement) document.exitPointerLock();
+    gameRunning = false;
+    document.getElementById('hud').classList.add('hid');
+    document.getElementById('reticle').classList.add('hid');
+    document.getElementById('scrTitle').classList.remove('hid');
+    refreshTitleSummary();
+  });
+  document.getElementById('btnBackHub').addEventListener('click', () => {
+    persistSave();
+    try { window.parent.postMessage({ ab: 'back' }, '*'); } catch (_) {}
+  });
+
+  function startSession(online = false) {
+    const nm = document.getElementById('inName').value.trim();
+    if (nm) { S.name = nm.slice(0, 14); try { localStorage.setItem(NAME_KEY, S.name); } catch (_) {} }
+    document.getElementById('scrTitle').classList.add('hid');
+    document.getElementById('hud').classList.remove('hid');
+    document.getElementById('reticle').classList.remove('hid');
+    gameRunning = true;
+    curRegionId = '';
+    checkRegionChange();
+    updateHud();
+    if (online) {
+      connectOnlinePosse(document.getElementById('inRoom').value.trim(), document.getElementById('selRole').value);
+    } else {
+      disconnectOnlinePosse();
+    }
+    const ch = CHAPTERS[Math.min(S.chapter - 1, CHAPTERS.length - 1)];
+    showSubtitle(`${ch.giver}: ${ch.intro}`, 6500);
+  }
+
+  document.getElementById('btnPlayStory').addEventListener('click', () => startSession(false));
+  document.getElementById('btnPlayOnline').addEventListener('click', () => startSession(true));
+  document.getElementById('btnNewStory').addEventListener('click', () => {
+    S = defaultSave();
+    player.pos.set(0, terrainHeight(0, 14), 14);
+    horse.pos.set(6, terrainHeight(6, 12), 12);
+    player.mounted = false;
+    setupHorseModel();
+    setupPlayerModel();
+    persistSave();
+    startSession(false);
+  });
+
+  function refreshTitleSummary() {
+    document.getElementById('inName').value = S.name || localStorage.getItem(NAME_KEY) || 'Arthur';
+    document.getElementById('saveSummary').textContent =
+      `Kapitel ${S.chapter}/6 · $${S.money} · Ehre ${S.honor >= 0 ? '+' : ''}${S.honor} · ${S.discoveredRegions.length}/5 Bundesstaaten · ${S.stats.hunted} Tiere gejagt`;
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // ---------- 22. Boot-Sequenz: alle 30 3D-GLB-Modelle laden ----------
+  async function boot() {
+    const bar = document.getElementById('loadBar');
+    const txt = document.getElementById('loadTxt');
+    let done = 0;
+    const total = MODEL_MANIFEST.length;
+
+    // Parallel in kleinen Batches laden für schnellen Start
+    const batchSize = 6;
+    for (let i = 0; i < total; i += batchSize) {
+      const slice = MODEL_MANIFEST.slice(i, i + batchSize);
+      await Promise.all(slice.map(([k, url, h, rig]) =>
+        loadOneModel(k, url, h, rig).then(() => {
+          done++;
+          bar.style.width = Math.round((done / total) * 100) + '%';
+          txt.textContent = `Lade 3D-Modelle (${done}/${total}) – ${k} …`;
+        })
+      ));
+    }
+
+    txt.textContent = 'Errichte fünf Bundesstaaten & Van-der-Linde-Lager …';
+    buildWorld();
+    setupHorseModel();
+    setupPlayerModel();
+    player.pos.y = Math.max(WATER_Y, terrainHeight(player.pos.x, player.pos.z));
+    horse.pos.y = Math.max(WATER_Y, terrainHeight(horse.pos.x, horse.pos.z));
+
+    // Titelkamera auf Horseshoe Overlook
+    camera.position.set(16, terrainHeight(16, 22) + 8, 22);
+    camera.lookAt(0, terrainHeight(0, 0) + 2, 0);
+
+    refreshTitleSummary();
+    document.getElementById('loading').classList.add('hid');
+    document.getElementById('scrTitle').classList.remove('hid');
+    requestAnimationFrame(step);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
