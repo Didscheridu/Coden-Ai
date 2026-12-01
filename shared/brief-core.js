@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const NAME = 'Morgenbrief';
   const LIMITS = { snapshot: 24000, text: 60000, perDay: 4, jobs: 4, briefs: 30, title: 80 };
-  const DEFAULT = { enabled: true, time: '07:00', tz: 'Europe/Berlin' };
+  const DEFAULT = { enabled: false, time: '07:00', tz: 'Europe/Berlin' };
   // So früh darf der Brief vor der Uhrzeit entstehen (die Nacht-Agenten brauchen ein paar Minuten)
   const EARLY_MIN = 120;
 

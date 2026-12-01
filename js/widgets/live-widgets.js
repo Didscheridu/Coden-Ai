@@ -2,6 +2,8 @@
 import { apiJson } from '../backend.js';
 import { parseLines, parseKV, parseTable, safeHttpUrl, extractYouTubeId, fmtDe } from './registry.js';
 import { h, ic, sv, widgetShell, loadingRow, errorRow, liveApi, openInSplitBrowser, registerWidgets } from './helpers.js';
+import { buildYouTubeEmbedUrl } from '../youtube-core.js';
+import { registerChatYouTube } from '../youtube-player.js';
 
 function miniSpark(points, positive = true) {
     const nums = (points || []).filter(v => Number.isFinite(v));
@@ -665,10 +667,26 @@ function buildYouTube(w) {
     const titleEl = head.querySelector('.cw-pro-title strong');
     const metaEl = head.querySelector('.cw-pro-meta');
     const headRight = head.querySelector('.cw-pro-head-r');
+    let activeCtrl = null;
 
-    const updateActions = (watchUrl) => {
+    const updateActions = (watchUrl, ctrl = null) => {
         if (!headRight) return;
         headRight.querySelectorAll('.cw-yt-act').forEach(el => el.remove());
+        if (ctrl) {
+            const miniBtn = h('button', {
+                type: 'button',
+                class: 'cw-mini-btn cw-yt-act',
+                title: 'Im schwebenden Mini-Player öffnen',
+                onclick: () => ctrl.sendToMini('mini')
+            }, ic('picture_in_picture_alt'), ' Mini-Player');
+            const bgBtn = h('button', {
+                type: 'button',
+                class: 'cw-mini-btn cw-yt-act',
+                title: 'Im Hintergrund abspielen (nur Ton, kein Video auf dem Bildschirm)',
+                onclick: () => ctrl.sendToMini('background')
+            }, ic('headphones'), ' Hintergrund');
+            headRight.append(miniBtn, bgBtn);
+        }
         if (!watchUrl) return;
         const ext = h('a', { class: 'cw-mini-btn cw-yt-act', href: watchUrl, target: '_blank', rel: 'noopener noreferrer' }, ic('open_in_new'), ' YouTube');
         const br = h('button', { type: 'button', class: 'cw-mini-btn cw-yt-act', onclick: () => openInSplitBrowser(watchUrl) }, ic('open_in_browser'), ' Browser');
@@ -685,26 +703,26 @@ function buildYouTube(w) {
         if (!video || !extractYouTubeId(video.id)) return;
         const vid = extractYouTubeId(video.id);
         const watchUrl = `https://www.youtube.com/watch?v=${vid}${startSec ? `&t=${startSec}s` : ''}`;
-        const embedUrl = `https://www.youtube-nocookie.com/embed/${vid}?rel=0${startSec ? `&start=${startSec}` : ''}`;
+        const origin = typeof location !== 'undefined' && /^https?:/i.test(location.origin) ? location.origin : '';
+        const embedUrl = buildYouTubeEmbedUrl(vid, { startSec, origin }) || `https://www.youtube-nocookie.com/embed/${vid}?rel=0&enablejsapi=1&playsinline=1${startSec ? `&start=${startSec}` : ''}`;
 
         box.dataset.ytId = vid;
         const displayTitle = video.title || w.attrs.title || 'YouTube-Video';
-        const displaySub = [video.channel || w.attrs.channel, video.duration || w.attrs.duration].filter(Boolean).join(' · ') || 'YouTube';
+        const displayChannel = video.channel || w.attrs.channel || '';
+        const displaySub = [displayChannel, video.duration || w.attrs.duration].filter(Boolean).join(' · ') || 'YouTube';
         if (titleEl) titleEl.textContent = displayTitle;
         if (metaEl) metaEl.textContent = displaySub;
-        updateActions(watchUrl);
 
-        const wrap = h('div', { class: 'cw-yt-wrap' },
-            h('iframe', {
-                class: 'cw-yt-frame',
-                src: embedUrl,
-                title: displayTitle,
-                loading: 'lazy',
-                allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
-                allowfullscreen: true,
-                referrerpolicy: 'strict-origin-when-cross-origin'
-            })
-        );
+        const frame = h('iframe', {
+            class: 'cw-yt-frame',
+            src: embedUrl,
+            title: displayTitle,
+            loading: 'lazy',
+            allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+            allowfullscreen: true,
+            referrerpolicy: 'strict-origin-when-cross-origin'
+        });
+        const wrap = h('div', { class: 'cw-yt-wrap' }, frame);
 
         const nodes = [wrap];
         if (noteText) nodes.push(h('p', { class: 'cw-pro-desc', text: noteText }));
@@ -727,6 +745,14 @@ function buildYouTube(w) {
         }
 
         body.replaceChildren(...nodes);
+        activeCtrl = registerChatYouTube(box, frame, {
+            vid,
+            title: displayTitle,
+            channel: displayChannel || 'YouTube',
+            watchUrl,
+            startSec
+        });
+        updateActions(watchUrl, activeCtrl);
     };
 
     if (directId) {
@@ -738,6 +764,10 @@ function buildYouTube(w) {
                     if (d.video.title && titleEl) titleEl.textContent = d.video.title;
                     const sub = [d.video.channel || w.attrs.channel, w.attrs.duration].filter(Boolean).join(' · ');
                     if (sub && metaEl) metaEl.textContent = sub;
+                    activeCtrl?.updateMeta({
+                        title: d.video.title || '',
+                        channel: d.video.channel || w.attrs.channel || ''
+                    });
                 })
                 .catch(() => {});
         }

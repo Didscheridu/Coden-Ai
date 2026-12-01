@@ -117,6 +117,42 @@ const chk = (name, got, want) => { const ok = JSON.stringify(got) === JSON.strin
   ], [2, [['youtube', true, 'Photosynthese einfach erklärt'], ['youtube', true, 'https://youtu.be/dQw4w9WgXcQ']]]);
   chk('Systemprompt erklärt <youtube>', /<youtube\b/.test(prompt), true);
 
+  // ---------- YouTube Mini-Player & Hintergrundwiedergabe Core ----------
+  const Yt = await import(pathToFileURL(path.join(__dirname, '../js/youtube-core.js')).href);
+  chk('buildYouTubeEmbedUrl mit enablejsapi, start, autoplay, origin & XSS-Schutz', [
+    Yt.buildYouTubeEmbedUrl('https://youtu.be/dQw4w9WgXcQ', { startSec: 42.9, autoplay: true, origin: 'https://coden.app' }),
+    Yt.buildYouTubeEmbedUrl('javascript:alert(1)', { autoplay: true })
+  ], [
+    'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&enablejsapi=1&playsinline=1&start=42&autoplay=1&origin=https%3A%2F%2Fcoden.app',
+    ''
+  ]);
+  const ytParsed = Yt.parseYouTubeMessage(JSON.stringify({
+    event: 'infoDelivery',
+    id: 'yt-chat-1',
+    info: { playerState: 1, currentTime: 65.4, duration: 210, muted: false, videoData: { video_id: 'dQw4w9WgXcQ', title: 'Testvideo', author: 'Kanal' } }
+  }));
+  chk('parseYouTubeMessage extrahiert Status, Zeit & Metadaten', [
+    ytParsed?.event, ytParsed?.id, ytParsed?.playerState, ytParsed?.currentTime, ytParsed?.duration, ytParsed?.videoTitle, ytParsed?.author
+  ], ['infoDelivery', 'yt-chat-1', 1, 65.4, 210, 'Testvideo', 'Kanal']);
+  chk('parseYouTubeMessage für onStateChange & ungültige Eingaben', [
+    Yt.parseYouTubeMessage(JSON.stringify({ event: 'onStateChange', info: 2 }))?.playerState,
+    Yt.parseYouTubeMessage('kein-json'),
+    Yt.parseYouTubeMessage(null)
+  ], [2, null, null]);
+  chk('shouldAutoHandoffVideo nur bei aktiver Wiedergabe / Buffering', [
+    Yt.shouldAutoHandoffVideo({ vid: 'dQw4w9WgXcQ', state: 1 }),
+    Yt.shouldAutoHandoffVideo({ vid: 'dQw4w9WgXcQ', state: 3 }),
+    Yt.shouldAutoHandoffVideo({ vid: 'dQw4w9WgXcQ', state: 2 }),
+    Yt.shouldAutoHandoffVideo({ vid: 'dQw4w9WgXcQ', state: -1 }),
+    Yt.shouldAutoHandoffVideo({ vid: 'bad', state: 1 })
+  ], [true, true, false, false, false]);
+  chk('formatYtTime & isYouTubeOrigin', [
+    Yt.formatYtTime(0), Yt.formatYtTime(65), Yt.formatYtTime(3661),
+    Yt.isYouTubeOrigin('https://www.youtube-nocookie.com'),
+    Yt.isYouTubeOrigin('https://evil.example')
+  ], ['0:00', '1:05', '1:01:01', true, false]);
+
   console.log(fails ? `\n${fails} Fehler` : '\nAlle Rich-Element-Tests grün');
   process.exit(fails ? 1 : 0);
 })();
+

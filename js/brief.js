@@ -94,11 +94,11 @@ export const Brief = {
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 function headerEl() {
-    const s = state.settings || { enabled: true, time: '07:00' };
-    const sw = h('input', { type: 'checkbox', class: 'bf-switch-in', checked: !!s.enabled, 'aria-label': 'Jeden Morgen einen Morgenbrief' });
+    const s = state.settings || { enabled: false, time: '07:00' };
+    const sw = h('input', { type: 'checkbox', class: 'bf-switch-in', checked: !!s.enabled, 'aria-label': 'Morgenbrief einschalten' });
     const time = h('input', { type: 'time', class: 'bf-time', value: s.time, min: '04:00', max: '12:00', step: '900', 'aria-label': 'Uhrzeit' });
     const saveSet = async () => {
-        try { const r = await apiJson('/brief/settings', { method: 'PUT', body: JSON.stringify({ enabled: sw.checked, time: time.value || '07:00', tz: tz() }) }); state.settings = r.settings; toast(r.settings.enabled ? `Morgenbrief jeden Tag um ${r.settings.time} Uhr` : 'Morgenbrief pausiert', { type: 'ok' }); }
+        try { const r = await apiJson('/brief/settings', { method: 'PUT', body: JSON.stringify({ enabled: sw.checked, time: time.value || '07:00', tz: tz() }) }); state.settings = r.settings; render(); toast(r.settings.enabled ? `Morgenbrief eingeschaltet · jeden Tag um ${r.settings.time} Uhr` : 'Morgenbrief ausgeschaltet', { type: 'ok' }); }
         catch (e) { toast(e.message, { type: 'error' }); }
     };
     sw.addEventListener('change', saveSet); time.addEventListener('change', saveSet);
@@ -227,11 +227,11 @@ function letterEl(cur) {
 }
 
 function emptyEl() {
-    const s = state.settings || { time: '07:00', enabled: true };
+    const s = state.settings || { time: '07:00', enabled: false };
     return h('div', { class: 'bf-empty' },
         mark(),
         h('h2', { text: 'Noch kein Brief für heute' }),
-        h('p', { text: s.enabled ? `Morgen früh um ${s.time} Uhr liegt hier dein Morgenbrief. Oder fordere jetzt einen an – das dauert etwa 2–5 Minuten.` : 'Der tägliche Morgenbrief ist pausiert. Du kannst trotzdem jederzeit einen anfordern.' }),
+        h('p', { text: s.enabled ? `Morgen früh um ${s.time} Uhr liegt hier dein Morgenbrief. Oder fordere jetzt einen an – das dauert etwa 2–5 Minuten.` : 'Der automatische Morgenbrief ist ausgeschaltet. Schalte ihn oben ein, um jeden Morgen einen Brief zu erhalten – oder fordere einmalig einen an.' }),
         h('p', { class: 'bf-hint', text: 'Tipp: Je mehr im Lern-Studio steht (Fächer, Aufträge, Arbeiten, Lernplan), desto mehr kann Coden in der Nacht für dich erledigen.' }));
 }
 

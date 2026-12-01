@@ -27,10 +27,10 @@ const { setup } = require('./helpers');
   // ---------- Logik ----------
   const at = (iso) => new Date(iso).getTime();
   chk('dateKey: Berliner Datum (23:30 UTC = nächster Tag)', B.dateKey(at('2026-11-28T23:30:00Z'), 'Europe/Berlin'), '2026-11-29');
-  chk('isDue: vor 05:00 (07:00 − 2 h) nein, ab 05:00 ja', [B.isDue({ time: '07:00' }, at('2026-11-29T03:59:00Z'), ''), B.isDue({ time: '07:00' }, at('2026-11-29T04:00:00Z'), '')], [false, true]);
-  chk('isDue: heute schon geschrieben / ausgeschaltet → nein', [B.isDue({}, at('2026-11-29T07:00:00Z'), '2026-11-29'), B.isDue({ enabled: false }, at('2026-11-29T07:00:00Z'), '')], [false, false]);
-  chk('isDue: Sommerzeit (UTC+2) richtig', [B.isDue({ time: '07:00' }, at('2026-07-01T02:59:00Z'), ''), B.isDue({ time: '07:00' }, at('2026-07-01T03:00:00Z'), '')], [false, true]);
-  chk('cleanSettings: Unsinn → Standard, zu spät abgelehnt', [B.cleanSettings({ time: '25:00', tz: 'Mars/Base' }), B.cleanSettings({ time: '15:00' }).time], [{ enabled: true, time: '07:00', tz: 'Europe/Berlin' }, '07:00']);
+  chk('isDue: Standard ist aus; vor 05:00 nein, ab 05:00 wenn eingeschaltet ja', [B.isDue({ time: '07:00' }, at('2026-11-29T04:00:00Z'), ''), B.isDue({ enabled: true, time: '07:00' }, at('2026-11-29T03:59:00Z'), ''), B.isDue({ enabled: true, time: '07:00' }, at('2026-11-29T04:00:00Z'), '')], [false, false, true]);
+  chk('isDue: heute schon geschrieben / ausgeschaltet → nein', [B.isDue({ enabled: true }, at('2026-11-29T07:00:00Z'), '2026-11-29'), B.isDue({ enabled: false }, at('2026-11-29T07:00:00Z'), '')], [false, false]);
+  chk('isDue: Sommerzeit (UTC+2) richtig', [B.isDue({ enabled: true, time: '07:00' }, at('2026-07-01T02:59:00Z'), ''), B.isDue({ enabled: true, time: '07:00' }, at('2026-07-01T03:00:00Z'), '')], [false, true]);
+  chk('cleanSettings: Unsinn → Standard (aus), zu spät abgelehnt', [B.cleanSettings({ time: '25:00', tz: 'Mars/Base' }), B.cleanSettings({ time: '15:00' }).time], [{ enabled: false, time: '07:00', tz: 'Europe/Berlin' }, '07:00']);
   const st = {
     subjects: [{ id: 'd', name: 'Deutsch', topics: [{ title: 'Sachtexte', done: false }, { title: 'Lyrik', done: true }] }, { id: 'm', name: 'Mathe', topics: [] }],
     exams: [{ subjectId: 'm', date: '2026-12-04', title: 'Parabeln', topics: ['Scheitelform'] }],
@@ -86,7 +86,15 @@ const { setup } = require('./helpers');
   const apiSnap = { ...snap, assignments: [{ subject: 'Deutsch', title: 'Sachtext M4 zusammenfassen', desc: '', due: B.addDays(apiToday, 1), status: 'offen' }] };
   chk('Brief: ohne Login 401', (await G('/brief')).s, 401);
   const g0 = (await G('/brief', anna)).j;
-  chk('Brief: anfangs leer, Standard 07:00', [g0.briefs, g0.settings, g0.left], [[], { enabled: true, time: '07:00', tz: 'Europe/Berlin' }, 4]);
+  chk('Brief: anfangs leer, Standard aus (07:00)', [g0.briefs, g0.settings, g0.left, g0.due], [[], { enabled: false, time: '07:00', tz: 'Europe/Berlin' }, 4, false]);
+  const Brief = require('../server/brief');
+  // Ohne Einschalten startet weder Tick noch Cron (auch bei altem Datensatz ohne user_set)
+  await db.setDoc('brief_settings/uid-ben', { uid: 'uid-ben', enabled: true, time: '04:00', tz: 'Europe/Berlin', last_date: '' });
+  const benLegacy = (await G('/brief', ben)).j;
+  const tOffAnna = await P('/brief/tick', { snapshot: apiSnap }, anna);
+  const tLegacyBen = await P('/brief/tick', { snapshot: apiSnap }, ben);
+  const cronOff = await Brief.dispatchDue();
+  chk('Opt-in-Pflicht: Ohne Einschalten kein automatischer Brief (Tick & Cron)', [benLegacy.settings.enabled, tOffAnna.j.started, tLegacyBen.j.started, cronOff], [false, false, false, 0]);
   chk('Brief: Einstellungen speichern', (await U('/brief/settings', { enabled: true, time: '06:30', tz: 'Europe/Berlin' }, anna)).j.settings.time, '06:30');
   chk('Brief: Schnappschuss ohne Inhalt → 400, mit → ok', [(await U('/brief/snapshot', {}, anna)).s, (await U('/brief/snapshot', { snapshot: apiSnap }, anna)).j.ok], [400, true]);
   const now1 = await P('/brief/now', { snapshot: apiSnap }, anna);
@@ -114,17 +122,16 @@ const { setup } = require('./helpers');
   chk('Planer kaputt: Rückfall-Plan aus dem Schnappschuss', [done2?.status, seen.workers.length], ['done', B.fallbackPlan(apiSnap, apiToday).length]);
   plannerBroken = false;
 
-  // Tick: nur einmal pro Tag, nur wenn fällig
+  // Tick: nur einmal pro Tag, nur wenn eingeschaltet & fällig
   await U('/brief/settings', { enabled: true, time: '04:00', tz: 'Europe/Berlin' }, anna); // 04:00 − 2 h → immer fällig (außer 00–02 Uhr)
-  const due = B.isDue({ time: '04:00' }, Date.now(), '');
+  const due = B.isDue({ enabled: true, time: '04:00' }, Date.now(), '');
   const t1 = await P('/brief/tick', { snapshot: snap }, anna);
   const t2 = await P('/brief/tick', { snapshot: snap }, anna);
   chk('Tick: einmal starten, zweites Mal nicht', [t1.j.started, t2.j.started], [due, false]);
   if (t1.j.started) await waitFor(async () => (await G('/brief/' + t1.j.id, anna)).j.status !== 'running');
 
-  // Cron: Ben hat Einstellungen, ist fällig → Brief entsteht ohne App
+  // Cron: Ben hat eingeschaltet, ist fällig → Brief entsteht ohne App
   await U('/brief/settings', { enabled: true, time: '04:00' }, ben);
-  const Brief = require('../server/brief');
   const ran = await Brief.dispatchDue();
   const benBriefs = (await G('/brief', ben)).j.briefs;
   chk('Cron: fällige Nutzer bekommen ihren Brief (einmal)', [ran >= (due ? 1 : 0), benBriefs.length === (due ? 1 : 0), await Brief.dispatchDue()], [true, true, 0]);

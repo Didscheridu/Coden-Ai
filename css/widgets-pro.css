@@ -826,3 +826,252 @@ html[data-theme="light"] .cw-cal-day.has-ev { color: #1d4ed8; }
     .wc-left { max-height: 220px; border-right: 0; border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,.08)); }
     .cw-quad-grid { grid-template-columns: 1fr; }
 }
+
+/* ==================== YOUTUBE MINI-PLAYER & HINTERGRUNDWIEDERGABE ==================== */
+.yt-mini {
+    position: fixed;
+    right: 20px;
+    bottom: 132px;
+    z-index: 2450;
+    font-family: var(--font-main);
+    color: var(--text-primary, #ECECF1);
+    user-select: none;
+    -webkit-user-select: none;
+}
+.yt-mini[hidden] { display: none !important; }
+.yt-mini.dragging .yt-mini-head,
+.yt-mini.dragging .yt-bg-pill { cursor: grabbing; }
+
+.yt-mini-card {
+    width: 344px;
+    max-width: calc(100vw - 24px);
+    border-radius: 16px;
+    background: var(--bg-surface, #252529);
+    border: 1px solid var(--border-strong, rgba(255,255,255,.12));
+    box-shadow: var(--shadow-float, 0 14px 44px rgba(0,0,0,.45));
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.yt-mini-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    cursor: grab;
+    touch-action: none;
+    border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,.08));
+}
+.yt-mini-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: rgba(239, 68, 68, .16);
+    color: #ef4444;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.yt-mini-badge .material-symbols-outlined { font-size: 17px; }
+.yt-mini-meta { flex: 1; min-width: 0; }
+.yt-mini-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yt-mini-sub { font-size: 11px; color: var(--text-secondary, #A1A1AA); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yt-mini-head-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+
+.yt-m-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary, #A1A1AA);
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    text-decoration: none;
+    padding: 0;
+    flex-shrink: 0;
+    transition: background .15s, color .15s;
+}
+.yt-m-btn:hover { background: rgba(255,255,255,.09); color: var(--text-primary, #ECECF1); }
+.yt-m-btn.yt-m-close:hover { background: rgba(239,68,68,.18); color: #f87171; }
+.yt-m-btn .material-symbols-outlined { font-size: 18px; }
+.yt-m-btn.yt-m-play {
+    background: rgba(255,255,255,.08);
+    color: var(--text-primary, #ECECF1);
+}
+.yt-m-btn.yt-m-play:hover { background: rgba(255,255,255,.15); }
+
+.yt-mini-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #09090b;
+}
+.yt-mini-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+}
+
+.yt-mini-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-top: 1px solid var(--border-subtle, rgba(255,255,255,.08));
+}
+.yt-mini-ctrl-l { display: flex; align-items: center; gap: 4px; }
+.yt-mini-time {
+    font-size: 11.5px;
+    color: var(--text-secondary, #A1A1AA);
+    font-variant-numeric: tabular-nums;
+    margin-left: 4px;
+}
+.yt-mini-mode-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border-subtle, rgba(255,255,255,.12));
+    background: transparent;
+    color: var(--text-primary, #ECECF1);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.yt-mini-mode-btn:hover { background: rgba(255,255,255,.07); }
+.yt-mini-mode-btn .material-symbols-outlined { font-size: 15px; color: #ef4444; }
+
+/* Hintergrundwiedergabe: Video verschwindet unsichtbar außerhalb des Bildschirms (KEIN display:none, sonst stoppt Audio!), nur winzige Audio-Steuerung bleibt */
+.yt-bg-pill { display: none; }
+.yt-mini.is-bg { bottom: 24px; }
+.yt-mini.is-bg .yt-mini-card {
+    width: auto;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    pointer-events: none;
+}
+.yt-mini.is-bg .yt-mini-head,
+.yt-mini.is-bg .yt-mini-foot { display: none; }
+.yt-mini.is-bg .yt-mini-stage {
+    position: fixed;
+    left: -9999px;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    aspect-ratio: auto;
+    opacity: 0.001;
+    pointer-events: none;
+    overflow: hidden;
+}
+.yt-mini.is-bg .yt-bg-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 8px 6px 10px;
+    border-radius: 999px;
+    background: var(--bg-surface, #252529);
+    border: 1px solid var(--border-strong, rgba(255,255,255,.14));
+    box-shadow: var(--shadow-float, 0 12px 36px rgba(0,0,0,.42));
+    max-width: min(340px, calc(100vw - 24px));
+    cursor: grab;
+    touch-action: none;
+}
+.yt-bg-ic {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(239,68,68,.16);
+    color: #ef4444;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.yt-bg-ic .material-symbols-outlined { font-size: 16px; }
+.yt-mini.is-playing .yt-bg-ic .material-symbols-outlined { opacity: .22; }
+.yt-eq {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+}
+.yt-mini.is-playing .yt-eq { display: flex; }
+.yt-eq i {
+    width: 2.5px;
+    height: 6px;
+    background: #ef4444;
+    border-radius: 1px;
+    animation: yt-eq-pulse .85s ease-in-out infinite;
+}
+.yt-eq i:nth-child(2) { animation-delay: -.28s; }
+.yt-eq i:nth-child(3) { animation-delay: -.56s; }
+@keyframes yt-eq-pulse {
+    0%, 100% { height: 4px; }
+    50% { height: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .yt-eq i { animation: none; height: 8px; }
+}
+.yt-bg-copy {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.yt-bg-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.yt-bg-time {
+    font-size: 10.5px;
+    color: var(--text-secondary, #A1A1AA);
+    font-variant-numeric: tabular-nums;
+}
+.yt-bg-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+
+html[data-theme="light"] .yt-mini-card,
+html[data-theme="light"] .yt-bg-pill {
+    background: #ffffff;
+    border-color: rgba(0,0,0,.12);
+    color: #18181b;
+    box-shadow: 0 12px 32px rgba(0,0,0,.16);
+}
+html[data-theme="light"] .yt-m-btn:hover { background: rgba(0,0,0,.06); color: #18181b; }
+html[data-theme="light"] .yt-m-btn.yt-m-play { background: rgba(0,0,0,.06); color: #18181b; }
+html[data-theme="light"] .yt-mini-mode-btn:hover { background: rgba(0,0,0,.05); }
+
+@media (max-width: 639px) {
+    .yt-mini {
+        left: 8px;
+        right: 8px;
+        top: calc(env(safe-area-inset-top) + 58px);
+        bottom: auto;
+    }
+    .yt-mini-card { width: 100%; max-width: none; }
+    .yt-mini.is-bg {
+        left: auto;
+        right: 10px;
+        top: calc(env(safe-area-inset-top) + 58px);
+        bottom: auto;
+    }
+}
+

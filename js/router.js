@@ -80,6 +80,7 @@ export const Router = {
         const h = host();
         const c = chat();
 
+        const prevView = document.body.dataset.view || 'chat';
         const activeRoute = view ? name : 'chat';
         document.querySelectorAll('.sb-nav [data-route]').forEach(a => {
             const inHub = (a.dataset.routes || '').split(/\s+/).includes(activeRoute);
@@ -92,12 +93,18 @@ export const Router = {
         }
 
         if (!view || !h) {
+            if (prevView !== 'chat') {
+                document.dispatchEvent(new CustomEvent('coden:viewChanged', { detail: { prevView, view: 'chat' } }));
+            }
             if (h) { h.classList.add('hidden'); h.classList.remove('has-hub'); h.replaceChildren(); }
             c?.classList.remove('hidden');
             document.body.dataset.view = 'chat';
             return;
         }
 
+        if (prevView !== name) {
+            document.dispatchEvent(new CustomEvent('coden:viewChanged', { detail: { prevView, view: name } }));
+        }
         c?.classList.add('hidden');
         h.classList.remove('hidden');
         h.replaceChildren();

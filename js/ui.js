@@ -4,6 +4,8 @@ import { createThinkPanel, thinkSummary } from './think-panel.js';
 import { splitSuggestions } from './system-prompt.js';
 import { colorize, extractWidgets, hydrateWidgets, loader } from './rich-elements.js';
 import { extractYouTubeId } from './widgets/registry.js';
+import { buildYouTubeEmbedUrl } from './youtube-core.js';
+import { registerChatYouTube } from './youtube-player.js';
 
 const AI_PROFILE_PIC_SRC = './images/coden_logo.jpg';
 
@@ -304,13 +306,29 @@ function buildFallbackYouTubeCard(vid, title, watchUrl) {
     ttl.append(ic, strong);
     const right = document.createElement('div');
     right.className = 'cw-pro-head-r';
+
+    const mkBtn = (iconName, label, tip) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cw-mini-btn cw-yt-act';
+        b.title = tip;
+        const sp = document.createElement('span');
+        sp.className = 'material-symbols-outlined';
+        sp.setAttribute('aria-hidden', 'true');
+        sp.textContent = iconName;
+        b.append(sp, ' ' + label);
+        return b;
+    };
+    const miniBtn = mkBtn('picture_in_picture_alt', 'Mini-Player', 'Im schwebenden Mini-Player öffnen');
+    const bgBtn = mkBtn('headphones', 'Hintergrund', 'Im Hintergrund abspielen (nur Ton, kein Video auf dem Bildschirm)');
+
     const ext = document.createElement('a');
     ext.className = 'cw-mini-btn cw-yt-act';
     ext.href = watchUrl;
     ext.target = '_blank';
     ext.rel = 'noopener noreferrer';
     ext.textContent = 'YouTube';
-    right.append(ext);
+    right.append(miniBtn, bgBtn, ext);
     head.append(ttl, right);
     const body = document.createElement('div');
     body.className = 'cw-pro-body';
@@ -318,7 +336,8 @@ function buildFallbackYouTubeCard(vid, title, watchUrl) {
     wrap.className = 'cw-yt-wrap';
     const frame = document.createElement('iframe');
     frame.className = 'cw-yt-frame';
-    frame.src = `https://www.youtube-nocookie.com/embed/${vid}?rel=0`;
+    const origin = typeof location !== 'undefined' && /^https?:/i.test(location.origin) ? location.origin : '';
+    frame.src = buildYouTubeEmbedUrl(vid, { origin }) || `https://www.youtube-nocookie.com/embed/${vid}?rel=0&enablejsapi=1&playsinline=1`;
     frame.title = title || 'YouTube-Video';
     frame.loading = 'lazy';
     frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
@@ -327,6 +346,10 @@ function buildFallbackYouTubeCard(vid, title, watchUrl) {
     wrap.append(frame);
     body.append(wrap);
     box.append(head, body);
+
+    const ctrl = registerChatYouTube(box, frame, { vid, title: title || 'YouTube-Video', channel: 'YouTube', watchUrl });
+    miniBtn.addEventListener('click', () => ctrl?.sendToMini('mini'));
+    bgBtn.addEventListener('click', () => ctrl?.sendToMini('background'));
     return box;
 }
 
@@ -752,6 +775,7 @@ export const UI = {
     },
 
     resetUI: () => {
+        document.dispatchEvent(new CustomEvent('coden:beforeChatReset'));
         Artifacts.reset();
         const messages = UI.chatContainer.querySelectorAll('.message-row');
         messages.forEach(msg => msg.remove());

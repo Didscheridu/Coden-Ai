@@ -35,12 +35,14 @@ const meta = (x) => ({ id: Number(x.id), date: x.date, origin: x.origin, status:
 
 async function getSettings(uid) {
   const s = await db.getDoc(setPath(uid)).catch(() => null);
-  return { row: s, settings: B.cleanSettings(s || {}), snapshot: s && s.snapshot ? parseSnap(s.snapshot) : null };
+  const effective = s ? { ...s, enabled: !!(s.enabled && s.user_set) } : {};
+  return { row: s, settings: B.cleanSettings(effective), snapshot: s && s.snapshot ? parseSnap(s.snapshot) : null };
 }
 async function saveSettings(uid, patch, user) {
   const cur = await db.getDoc(setPath(uid)).catch(() => null);
-  const base = { uid, email: (user && user.email) || (cur && cur.email) || '', is_owner: !!(user ? user.isOwner : cur && cur.is_owner), ...B.DEFAULT, last_date: '', manual_day: '', manual_count: 0, snapshot: '', snapshot_at: null, created_at: db.nowIso() };
+  const base = { uid, email: (user && user.email) || (cur && cur.email) || '', is_owner: !!(user ? user.isOwner : cur && cur.is_owner), ...B.DEFAULT, user_set: false, last_date: '', manual_day: '', manual_count: 0, snapshot: '', snapshot_at: null, created_at: db.nowIso() };
   const next = { ...base, ...(cur || {}), ...patch, updated_at: db.nowIso() };
+  if (!next.user_set) next.enabled = false;
   delete next._id; delete next._updateTime;
   return db.setDoc(setPath(uid), next);
 }
@@ -131,7 +133,7 @@ async function running(uid) {
 // Den heutigen Brief beanspruchen (nur einmal, auch wenn Cron und App gleichzeitig kommen)
 async function claimToday(uid, now = Date.now()) {
   const s = await db.getDoc(setPath(uid)).catch(() => null);
-  if (!s) return null;
+  if (!s || !s.user_set) return null;
   const settings = B.cleanSettings(s);
   if (!B.isDue(settings, now, s.last_date)) return null;
   try {
@@ -143,7 +145,7 @@ async function claimToday(uid, now = Date.now()) {
 // Cron: alle fälligen Briefe (wenige pro Aufruf, weil eine Funktion höchstens 300 s läuft)
 async function dispatchDue({ limit = 4 } = {}) {
   const rows = await db.runQuery('brief_settings', { where: [['enabled', '==', true]], limit: 0 }).catch(() => []);
-  const due = rows.filter(r => B.isDue(r, Date.now(), r.last_date)).slice(0, limit);
+  const due = rows.filter(r => r.user_set && B.isDue(r, Date.now(), r.last_date)).slice(0, limit);
   const runs = [];
   for (const r of due) {
     const got = await claimToday(r.uid);
@@ -183,7 +185,7 @@ function briefRouter(requireAuth) {
   r.put('/settings', rateLimit('brief-set', 30, 60), async (req, res) => {
     const { settings } = await getSettings(req.user.uid);
     const next = B.cleanSettings(req.body, settings);
-    await saveSettings(req.user.uid, next, req.user);
+    await saveSettings(req.user.uid, { ...next, user_set: true }, req.user);
     res.json({ settings: next });
   });
 

@@ -33,6 +33,7 @@ import { Brief } from './brief.js';
 import { WebSearch } from './websearch.js';
 import * as Spotify from './spotify.js';
 import { mount as mountSpotifyPlayer, show as showSpotifyPlayer } from './spotify-player.js';
+import { mountYouTubePlayer } from './youtube-player.js';
 import * as Menu from './menu.js';
 import { Router } from './router.js';
 import { Storage } from './storage.js';
@@ -3211,6 +3212,7 @@ function mountSpotify() {
         const l = b.querySelector('.cm-label'); if (l) l.textContent = Spotify.connected() ? 'Spotify-Player' : 'Spotify verbinden';
     };
     mountSpotifyPlayer();
+    mountYouTubePlayer();
     Spotify.boot().then(sync).catch(() => {});
     Spotify.onChange(sync);
     window.addEventListener('coden:spotify-connected', sync);
