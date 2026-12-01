@@ -65,7 +65,8 @@ async function runBrief({ user, briefId, snapshot, settings }) {
     // 1) Planer
     let jobs = null;
     try { jobs = B.parsePlan(await ask('flash', B.plannerPrompt(), `## Lage\n${lage}`, 45_000, 1200)); } catch (e) { console.warn('[brief] Planer', e.message); }
-    if (!jobs) jobs = B.fallbackPlan(snapshot, today);
+    if (jobs) jobs = B.enforcePlanRules(jobs, snapshot, today);
+    if (!jobs || !jobs.length) jobs = B.fallbackPlan(snapshot, today);
     let hasApps = false;
     try { hasApps = (await db.runQuery('apps', { where: [['memberUids', 'ARRAY_CONTAINS', user.uid]], limit: 1 })).length > 0; } catch (_) { /* ohne Apps */ }
     steps = B.steps(jobs, hasApps);

@@ -43,7 +43,25 @@ const { setup } = require('./helpers');
   const lage = B.snapshotText(snap, '2026-11-29');
   chk('Lage: überfällig, Arbeit mit Tagen, Lerneinheit heute, Montag-Stundenplan morgen', [/ÜBERFÄLLIG.*Sachtext M4/.test(lage), /in 5 Tagen\) Mathe – Parabeln/.test(lage), /Lerneinheiten heute: 16:00 30 min Mathe/.test(lage), /Stundenplan morgen \(Montag\): 08:00–09:30 Mathe/.test(lage)], [true, true, true, true]);
   const fb = B.fallbackPlan(snap, '2026-11-29');
-  chk('Rückfall-Plan: Hausaufgabe, Arbeit, Lerneinheit', fb.map(j => j.kind), ['hausaufgabe', 'arbeit', 'lernen']);
+  chk('Rückfall-Plan: überfälliger Auftrag wird NICHT erledigt (nur Arbeit & Lerneinheit)', fb.map(j => j.kind), ['arbeit', 'lernen']);
+  const snapRule = B.cleanSnapshot({
+    subjects: [{ name: 'Deutsch', open: [] }],
+    assignments: [
+      { subject: 'Deutsch', title: 'Überfällig', due: '2026-11-28', status: 'offen' },
+      { subject: 'Mathe', title: 'Heute', due: '2026-11-29', status: 'offen' },
+      { subject: 'Bio', title: 'In Arbeit morgen', due: '2026-11-30', status: 'arbeit' },
+      { subject: 'Chemie', title: 'Fertig morgen', due: '2026-11-30', status: 'fertig' },
+      { subject: 'Physik', title: 'Übermorgen', due: '2026-12-01', status: 'offen' },
+      { subject: 'Englisch', title: 'Morgen offen 1', due: '2026-11-30', status: 'offen' },
+      { subject: 'Kunst', title: 'Morgen offen 2', due: '2026-11-30', status: 'offen' }
+    ]
+  });
+  const fbRule = B.fallbackPlan(snapRule, '2026-11-29');
+  chk('Auftragsregel: nur status=offen UND fällig morgen (höchstens 1 Auftrag)', [B.eligibleAssignments(snapRule, '2026-11-29').map(a => a.title), fbRule.map(j => [j.kind, j.title])], [['Morgen offen 1', 'Morgen offen 2'], [['hausaufgabe', 'Englisch: Morgen offen 1']]]);
+  chk('enforcePlanRules: blockt Hausaufgabe wenn nichts passt & kappt bei 1', [
+    B.enforcePlanRules([{ kind: 'hausaufgabe', title: 'X', task: 'Y' }, { kind: 'arbeit', title: 'A', task: 'B' }], snap, '2026-11-29').map(j => j.kind),
+    B.enforcePlanRules([{ kind: 'hausaufgabe', title: '1', task: 'a' }, { kind: 'hausaufgabe', title: '2', task: 'b' }], snapRule, '2026-11-29').map(j => j.title)
+  ], [['arbeit'], ['1']]);
   chk('parsePlan: kaputt → null, unbekannte Art → lernen, max. 4', [B.parsePlan('nix'), B.parsePlan('{"jobs":[{"kind":"x","title":"A","task":"B"}]}')[0].kind, B.parsePlan(JSON.stringify({ jobs: Array(9).fill({ kind: 'lernen', title: 'a', task: 'b' }) })).length], [null, 'lernen', 4]);
   const doc = B.assemble({ frame: '# Hallo\n\n{{ARBEITEN}}\n\n## Zum Schluss\nx', sections: [{ kind: 'hausaufgabe', title: 'Deutsch', text: 'Lösung' }, { kind: 'lernen', title: 'Leer', text: '' }], apps: 'Apps ok', today: '2026-11-29' });
   chk('assemble: Arbeiten an der Stelle, leere weg, Apps-Abschnitt', [/## ✍️ Deutsch\n\nLösung/.test(doc), doc.includes('Leer'), doc.includes('## 🧩 Deine Apps'), doc.indexOf('Deine Apps') < doc.indexOf('Zum Schluss')], [true, false, true, true]);
@@ -64,28 +82,36 @@ const { setup } = require('./helpers');
   chk('Apps nachsehen: zu kurze Frage → 400', (await P('/appinfo/ask', { question: 'a' }, anna)).s, 400);
 
   // ---------- Morgenbrief über die API ----------
+  const apiToday = B.dateKey(Date.now(), 'Europe/Berlin');
+  const apiSnap = { ...snap, assignments: [{ subject: 'Deutsch', title: 'Sachtext M4 zusammenfassen', desc: '', due: B.addDays(apiToday, 1), status: 'offen' }] };
   chk('Brief: ohne Login 401', (await G('/brief')).s, 401);
   const g0 = (await G('/brief', anna)).j;
   chk('Brief: anfangs leer, Standard 07:00', [g0.briefs, g0.settings, g0.left], [[], { enabled: true, time: '07:00', tz: 'Europe/Berlin' }, 4]);
   chk('Brief: Einstellungen speichern', (await U('/brief/settings', { enabled: true, time: '06:30', tz: 'Europe/Berlin' }, anna)).j.settings.time, '06:30');
-  chk('Brief: Schnappschuss ohne Inhalt → 400, mit → ok', [(await U('/brief/snapshot', {}, anna)).s, (await U('/brief/snapshot', { snapshot: snap }, anna)).j.ok], [400, true]);
-  const now1 = await P('/brief/now', { snapshot: snap }, anna);
+  chk('Brief: Schnappschuss ohne Inhalt → 400, mit → ok', [(await U('/brief/snapshot', {}, anna)).s, (await U('/brief/snapshot', { snapshot: apiSnap }, anna)).j.ok], [400, true]);
+  const now1 = await P('/brief/now', { snapshot: apiSnap }, anna);
   chk('Jetzt anfordern: 202 und läuft', [now1.s, now1.j.brief.status], [202, 'running']);
-  chk('Jetzt anfordern: zweiter parallel → 409', (await P('/brief/now', { snapshot: snap }, anna)).s, 409);
+  chk('Jetzt anfordern: zweiter parallel → 409', (await P('/brief/now', { snapshot: apiSnap }, anna)).s, 409);
   const done1 = await waitFor(async () => { const x = (await G('/brief/' + now1.j.id, anna)).j; return x.status !== 'running' ? x : null; });
   chk('Brief fertig: Rahmen + Handschrift-Hausaufgabe + Quiz + Apps-Abschnitt', [done1?.status, /^# Guten Morgen, Anna/.test(done1?.text || ''), /<handwriting title="M4"/.test(done1?.text || ''), /<quiz title="Parabeln">/.test(done1?.text || ''), /## 🧩 Deine Apps/.test(done1?.text || '')], ['done', true, true, true, true]);
   chk('Brief: Schritte alle erledigt (Planer, 2 Agenten, Apps, Redakteur)', (done1?.steps || []).map(s => s.state), ['done', 'done', 'done', 'done', 'done']);
-  chk('Brief: Agenten bekamen die Lage, der Redakteur die Liste', [/ÜBERFÄLLIG/.test(seen.workers[0]), /Deutsch: Sachtext M4 \(hausaufgabe\)/.test(seen.editor[0])], [true, true]);
+  chk('Brief: Agenten bekamen die Lage, der Redakteur die Liste', [/fällig morgen/.test(seen.workers[0]), /Deutsch: Sachtext M4 \(hausaufgabe\)/.test(seen.editor[0])], [true, true]);
   chk('Brief: Push „Dein Morgenbrief ist da“', pushes.length === 0 || /Morgenbrief ist da/.test(pushes[pushes.length - 1].title), true);
   const list1 = (await G('/brief', anna)).j;
   chk('Brief: ungelesen, 3 Anfragen übrig, gelesen markieren', [list1.unseen, list1.left, (await P(`/brief/${now1.j.id}/seen`, {}, anna)).j.ok, (await G('/brief', anna)).j.unseen], [1, 3, true, 0]);
   chk('Brief: Ben sieht ihn nicht', [(await G('/brief/' + now1.j.id, ben)).s, (await G('/brief', ben)).j.briefs.length, (await D('/brief/' + now1.j.id, ben)).s], [404, 0, 404]);
 
+  // Planer schlägt Hausaufgabe vor, obwohl keine offen + morgen fällig → serverseitig herausgefiltert
+  seen.workers = [];
+  const nowNoHw = await P('/brief/now', { snapshot: snap }, anna);
+  const doneNoHw = await waitFor(async () => { const x = (await G('/brief/' + nowNoHw.j.id, anna)).j; return x.status !== 'running' ? x : null; });
+  chk('API: unzulässige Hausaufgabe des Planers wird gefiltert', [doneNoHw?.status, /<handwriting/.test(doneNoHw?.text || ''), /<quiz/.test(doneNoHw?.text || '')], ['done', false, true]);
+
   // Planer fällt aus → Rückfall-Plan aus dem Schnappschuss
   plannerBroken = true; seen.workers = [];
-  const now2 = await P('/brief/now', { snapshot: snap }, anna);
+  const now2 = await P('/brief/now', { snapshot: apiSnap }, anna);
   const done2 = await waitFor(async () => { const x = (await G('/brief/' + now2.j.id, anna)).j; return x.status !== 'running' ? x : null; });
-  chk('Planer kaputt: Rückfall-Plan aus dem Schnappschuss', [done2?.status, seen.workers.length], ['done', B.fallbackPlan(snap, B.dateKey(Date.now(), 'Europe/Berlin')).length]);
+  chk('Planer kaputt: Rückfall-Plan aus dem Schnappschuss', [done2?.status, seen.workers.length], ['done', B.fallbackPlan(apiSnap, apiToday).length]);
   plannerBroken = false;
 
   // Tick: nur einmal pro Tag, nur wenn fällig

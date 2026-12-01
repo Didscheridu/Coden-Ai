@@ -224,8 +224,8 @@ const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const icon = (name) => mk('span', 'material-symbols-outlined', name);
 const LABEL = { quiz: 'Quiz wird erstellt', flashcards: 'Karteikarten werden erstellt', steps: 'Schritte werden geschrieben', stats: 'Kennzahlen werden berechnet', proscons: 'Vor- und Nachteile werden gesammelt', bars: 'Balken werden gezeichnet', tabs: 'Abschnitte werden geschrieben' };
 
-const VERB = { lernplan: 'Erstellt deinen Lernplan', quiz: 'Erstellt Quiz', flashcards: 'Erstellt Karteikarten', steps: 'Schreibt die Schritte', stats: 'Berechnet Kennzahlen', proscons: 'Sammelt Vor- und Nachteile', bars: 'Zeichnet Balken', tabs: 'Schreibt Abschnitte', plot: 'Zeichnet den Graphen', pie: 'Zeichnet das Kreisdiagramm', handwriting: 'Schreibt in deiner Handschrift', browser: 'Erstellt Web-Vorschau' };
-const PICON = { lernplan: 'event_note', quiz: 'quiz', flashcards: 'style', steps: 'format_list_numbered', stats: 'monitoring', proscons: 'thumbs_up_down', bars: 'bar_chart', tabs: 'tab', plot: 'show_chart', pie: 'pie_chart', handwriting: 'stylus_note', browser: 'public' };
+const VERB = { lernplan: 'Erstellt deinen Lernplan', quiz: 'Erstellt Quiz', flashcards: 'Erstellt Karteikarten', steps: 'Schreibt die Schritte', stats: 'Berechnet Kennzahlen', proscons: 'Sammelt Vor- und Nachteile', bars: 'Zeichnet Balken', tabs: 'Schreibt Abschnitte', plot: 'Zeichnet den Graphen', pie: 'Zeichnet das Kreisdiagramm', handwriting: 'Schreibt in deiner Handschrift', browser: 'Erstellt Web-Vorschau', youtube: 'Lädt YouTube-Video', video_card: 'Erstellt Video-Karte' };
+const PICON = { lernplan: 'event_note', quiz: 'quiz', flashcards: 'style', steps: 'format_list_numbered', stats: 'monitoring', proscons: 'thumbs_up_down', bars: 'bar_chart', tabs: 'tab', plot: 'show_chart', pie: 'pie_chart', handwriting: 'stylus_note', browser: 'public', youtube: 'smart_display', video_card: 'smart_display' };
 // Platzhalter, solange ein Block noch geschrieben wird: gleiche Lade-Animation + was entsteht + wie weit
 function pending(type) {
     const box = mk('div', 'cw-card cw-pending cw-new');

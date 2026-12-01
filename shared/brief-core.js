@@ -99,8 +99,13 @@
     if (s.timetable[day] && s.timetable[day].length) L.push(`Stundenplan heute: ${s.timetable[day].join(', ')}.`);
     const tomorrow = dayOf(addDays(today, 1));
     if (s.timetable[tomorrow] && s.timetable[tomorrow].length) L.push(`Stundenplan morgen (${DAY_NAMES[tomorrow]}): ${s.timetable[tomorrow].join(', ')}.`);
+    const tomorrowIso = addDays(today, 1);
     const over = s.assignments.filter(a => a.due && a.due < today), soon = s.assignments.filter(a => a.due && a.due >= today && daysBetween(today, a.due) <= 3), later = s.assignments.filter(a => !a.due || daysBetween(today, a.due) > 3);
-    const aLine = (a) => `${a.subject}: ${a.title}${a.due ? ` (fällig ${fmt(a.due)})` : ''}${a.status && a.status !== 'offen' ? ` [${a.status}]` : ''}${a.desc ? ` – ${a.desc}` : ''}`;
+    const aLine = (a) => {
+      const st = a.status || 'offen';
+      const when = a.due ? (a.due === tomorrowIso ? `fällig morgen, ${fmt(a.due)}` : `fällig ${fmt(a.due)}`) : '';
+      return `${a.subject}: ${a.title}${when ? ` (${when})` : ''} [${st}]${a.desc ? ` – ${a.desc}` : ''}`;
+    };
     if (over.length) L.push('ÜBERFÄLLIG / vergessen: ' + over.map(aLine).join('; '));
     if (soon.length) L.push('Bald fällig (≤ 3 Tage): ' + soon.map(aLine).join('; '));
     if (later.length) L.push('Weitere offene Aufträge: ' + later.slice(0, 6).map(aLine).join('; '));
@@ -119,11 +124,31 @@
 
   // ---------- Plan: Was erledigen die Nacht-Agenten? ----------
   const KINDS = ['hausaufgabe', 'lernen', 'arbeit', 'wiederholen'];
+  // Nur Aufträge, deren Status „offen“ ist UND die genau am nächsten Tag fällig sind
+  function eligibleAssignments(snap, today) {
+    const s = cleanSnapshot(snap);
+    const tomorrow = addDays(today, 1);
+    return s.assignments.filter(a => (!a.status || a.status.toLowerCase() === 'offen') && a.due === tomorrow);
+  }
+  function enforcePlanRules(jobs, snap, today) {
+    const eligible = eligibleAssignments(snap, today);
+    let hwUsed = 0;
+    const out = [];
+    for (const j of (Array.isArray(jobs) ? jobs : [])) {
+      if (!j) continue;
+      if (j.kind === 'hausaufgabe') {
+        if (!eligible.length || hwUsed >= 1) continue;
+        hwUsed++;
+      }
+      out.push(j);
+    }
+    return out.slice(0, LIMITS.jobs);
+  }
   // Ohne Modell: aus dem Schnappschuss ableiten (Rückfall, falls der Planer ausfällt)
   function fallbackPlan(snap, today) {
     const s = cleanSnapshot(snap); const jobs = [];
-    const urgent = s.assignments.filter(a => a.due && a.due <= addDays(today, 2) && a.status !== 'fertig').sort((a, b) => a.due.localeCompare(b.due));
-    for (const a of urgent.slice(0, 2)) jobs.push({ kind: 'hausaufgabe', title: `${a.subject}: ${a.title}`.slice(0, LIMITS.title), task: `Erledige den Auftrag „${a.title}“ im Fach ${a.subject}${a.desc ? ` (${a.desc})` : ''}, fällig ${fmt(a.due)}.` });
+    const eligible = eligibleAssignments(s, today);
+    for (const a of eligible.slice(0, 1)) jobs.push({ kind: 'hausaufgabe', title: `${a.subject}: ${a.title}`.slice(0, LIMITS.title), task: `Erledige den Auftrag „${a.title}“ im Fach ${a.subject}${a.desc ? ` (${a.desc})` : ''}, fällig ${fmt(a.due)}.` });
     const ex = s.exams.filter(e => e.date >= today && daysBetween(today, e.date) <= 14).sort((a, b) => a.date.localeCompare(b.date))[0];
     if (ex) jobs.push({ kind: 'arbeit', title: `Lernzettel: ${ex.subject} – ${ex.title || 'Arbeit'}`.slice(0, LIMITS.title), task: `Bereite Kayden auf die Arbeit am ${fmt(ex.date)} in ${ex.subject} vor${ex.topics.length ? ` (Themen: ${ex.topics.join(', ')})` : ''}: kompakter Lernzettel und ein kurzes Quiz.` });
     const pl = s.plan.find(p => p.date === today) || s.plan.find(p => p.date < today);
@@ -151,7 +176,7 @@
   function plannerPrompt() {
     return `Du bist der Planer in Codens Nacht-Team. Coden ist Kaydens persönlicher KI-Assistent – auch für die Schule.
 Heute Nacht erledigen bis zu ${LIMITS.jobs} Agenten Arbeit für Kayden, die er morgens im Morgenbrief findet. Wähle die wichtigsten Aufgaben:
-1. Überfällige oder bald fällige Aufträge (vergessene Hausaufgaben) → kind "hausaufgabe": wird fertig gelöst, in Kaydens Handschrift.
+1. Aufträge (Hausaufgaben) NUR wenn ihr Status „offen“ ist UND sie genau morgen (am nächsten Tag) fällig sind → kind "hausaufgabe" (höchstens 1 Auftrag): wird fertig gelöst, in Kaydens Handschrift. KEINE überfälligen, KEINE heute oder später fälligen Aufträge und KEINE mit Status „In Arbeit“ oder „Fertig“ bearbeiten!
 2. Arbeiten in den nächsten 14 Tagen → kind "arbeit": Lernzettel + Quiz.
 3. Lerneinheiten von heute oder verpasste → kind "lernen": Erklärung + Karteikarten.
 4. Sonst offene Themen → kind "wiederholen".
@@ -283,5 +308,5 @@ Insgesamt kurz (höchstens 220 Wörter). Erfinde keine Termine.`;
     return { head, sections, closing };
   }
 
-  return { splitSections, NAME, LIMITS, DEFAULT, EARLY_MIN, cleanSettings, isDue, dateKey, minutesOf, longDate, snapshotFromStudy, cleanSnapshot, snapshotText, fallbackPlan, parsePlan, plannerPrompt, workerPrompt, editorPrompt, assemble, steps, addDays };
+  return { splitSections, NAME, LIMITS, DEFAULT, EARLY_MIN, cleanSettings, isDue, dateKey, minutesOf, longDate, snapshotFromStudy, cleanSnapshot, snapshotText, eligibleAssignments, enforcePlanRules, fallbackPlan, parsePlan, plannerPrompt, workerPrompt, editorPrompt, assemble, steps, addDays };
 });

@@ -97,6 +97,26 @@ const chk = (name, got, want) => { const ok = JSON.stringify(got) === JSON.strin
   ], [2, [['weather', true, 'Berlin'], ['github_preview', true, 'owner/app']], true]);
   chk('Mindestens 125 Widgets registriert (Kern + Katalog)', R.WIDGETS.length >= 125, true);
 
+  // ---------- YouTube-Video-Widget & ID-Validierung ----------
+  const Reg = await import(pathToFileURL(path.join(__dirname, '../js/widgets/registry.js')).href);
+  chk('extractYouTubeId: watch, youtu.be, shorts, live, nocookie, bare ID, unsichere URLs abgewiesen', [
+    Reg.extractYouTubeId('https://www.youtube.com/watch?v=DHjqpvDnNGE&t=10s'),
+    Reg.extractYouTubeId('https://youtu.be/dQw4w9WgXcQ?si=abc'),
+    Reg.extractYouTubeId('https://youtube.com/shorts/abcdefghijk'),
+    Reg.extractYouTubeId('https://www.youtube.com/live/12345678901'),
+    Reg.extractYouTubeId('https://www.youtube-nocookie.com/embed/DHjqpvDnNGE'),
+    Reg.extractYouTubeId('DHjqpvDnNGE'),
+    Reg.extractYouTubeId('javascript:alert(1)'),
+    Reg.extractYouTubeId('https://evil.example/watch?v=DHjqpvDnNGE'),
+    Reg.extractYouTubeId('zu-kurz')
+  ], ['DHjqpvDnNGE', 'dQw4w9WgXcQ', 'abcdefghijk', '12345678901', 'DHjqpvDnNGE', 'DHjqpvDnNGE', '', '', '']);
+  const ytEx = R.extractWidgets('Schau dir das an:\n<youtube q="Photosynthese einfach erklärt" title="Photosynthese"/>\n<youtube url="https://youtu.be/dQw4w9WgXcQ"/>\nFertig');
+  chk('YouTube-Widgets werden extrahiert', [
+    ytEx.widgets.length,
+    ytEx.widgets.map(w => [w.type, w.closed, w.attrs.q || w.attrs.url])
+  ], [2, [['youtube', true, 'Photosynthese einfach erklärt'], ['youtube', true, 'https://youtu.be/dQw4w9WgXcQ']]]);
+  chk('Systemprompt erklärt <youtube>', /<youtube\b/.test(prompt), true);
+
   console.log(fails ? `\n${fails} Fehler` : '\nAlle Rich-Element-Tests grün');
   process.exit(fails ? 1 : 0);
 })();

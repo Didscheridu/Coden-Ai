@@ -982,6 +982,148 @@ async function handleGithub(query, token) {
   return cacheKey ? cached(cacheKey, 600_000, run) : run();
 }
 
+const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+function extractYouTubeId(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return '';
+  if (YT_ID_RE.test(raw)) return raw;
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^(www\.|m\.|music\.)/i, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const seg = u.pathname.split('/').filter(Boolean)[0] || '';
+      return YT_ID_RE.test(seg) ? seg : '';
+    }
+    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      const v = u.searchParams.get('v') || '';
+      if (YT_ID_RE.test(v)) return v;
+      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})(?:[/?#]|$)/);
+      if (m && YT_ID_RE.test(m[1])) return m[1];
+    }
+  } catch (_) {}
+  return '';
+}
+
+async function youtubeOembed(id) {
+  const url = `https://www.youtube.com/watch?v=${id}`;
+  try {
+    const d = await fetchJson('https://www.youtube.com/oembed?' + new URLSearchParams({ url, format: 'json' }), { ms: 5500, retries: 0 });
+    return {
+      id,
+      url,
+      title: String(d.title || '').slice(0, 180),
+      channel: String(d.author_name || '').slice(0, 100),
+      duration: '',
+      thumb: String(d.thumbnail_url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`)
+    };
+  } catch (_) {
+    return { id, url, title: '', channel: '', duration: '', thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` };
+  }
+}
+
+function parseYouTubeSearchHtml(html) {
+  const out = [];
+  const seen = new Set();
+  const m = String(html || '').match(/var\s+ytInitialData\s*=\s*(\{[\s\S]*?\})\s*;\s*<\/script>/);
+  if (m) {
+    try {
+      const data = JSON.parse(m[1]);
+      const stack = [data];
+      while (stack.length && out.length < 6) {
+        const cur = stack.pop();
+        if (!cur || typeof cur !== 'object') continue;
+        const vr = cur.videoRenderer;
+        if (vr && YT_ID_RE.test(vr.videoId || '') && !seen.has(vr.videoId)) {
+          seen.add(vr.videoId);
+          const title = (vr.title?.runs || []).map(r => r.text).join('') || vr.title?.simpleText || '';
+          const channel = (vr.ownerText?.runs || vr.longBylineText?.runs || []).map(r => r.text).join('') || '';
+          const duration = vr.lengthText?.simpleText || '';
+          out.push({
+            id: vr.videoId,
+            url: `https://www.youtube.com/watch?v=${vr.videoId}`,
+            title: String(title).slice(0, 180),
+            channel: String(channel).slice(0, 100),
+            duration: String(duration).slice(0, 24),
+            thumb: `https://i.ytimg.com/vi/${vr.videoId}/hqdefault.jpg`
+          });
+          continue;
+        }
+        if (Array.isArray(cur)) {
+          for (let i = cur.length - 1; i >= 0; i--) stack.push(cur[i]);
+        } else {
+          for (const k of Object.keys(cur)) stack.push(cur[k]);
+        }
+      }
+    } catch (_) {}
+  }
+  if (!out.length) {
+    const matches = String(html || '').matchAll(/"videoRenderer"\s*:\s*\{\s*"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"/g);
+    for (const hit of matches) {
+      if (seen.has(hit[1])) continue;
+      seen.add(hit[1]);
+      out.push({
+        id: hit[1],
+        url: `https://www.youtube.com/watch?v=${hit[1]}`,
+        title: '',
+        channel: '',
+        duration: '',
+        thumb: `https://i.ytimg.com/vi/${hit[1]}/hqdefault.jpg`
+      });
+      if (out.length >= 5) break;
+    }
+  }
+  return out;
+}
+
+async function getYouTube({ q, id, url }) {
+  const directId = extractYouTubeId(id || url);
+  if (directId) {
+    return cached(`yt:id:${directId}`, 600_000, async () => {
+      const video = await youtubeOembed(directId);
+      return { video, videos: [video] };
+    });
+  }
+  const query = String(q || '').trim().slice(0, 120);
+  if (!query) throw fail(400, 'YouTube-Suchbegriff oder Link fehlt.');
+  return cached(`yt:q:${query.toLowerCase()}`, 600_000, async () => {
+    let videos = [];
+    try {
+      const r = await fetch('https://www.youtube.com/results?' + new URLSearchParams({ search_query: query, hl: 'de', gl: 'DE' }), {
+        signal: AbortSignal.timeout(8000),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+          'Accept-Language': 'de-DE,de;q=0.9,en;q=0.7',
+          Cookie: 'CONSENT=PENDING+987; SOCS=CAI'
+        }
+      });
+      if (r.ok) videos = parseYouTubeSearchHtml(await r.text());
+    } catch (_) {}
+
+    if (!videos.length) {
+      try {
+        const { freeSearch } = require('./websearch');
+        const ws = await freeSearch(`site:youtube.com/watch ${query}`, 8, AbortSignal.timeout(8000));
+        const seen = new Set();
+        const ids = [];
+        for (const item of ws.results || []) {
+          const vid = extractYouTubeId(item.url);
+          if (vid && !seen.has(vid)) { seen.add(vid); ids.push({ vid, title: item.title || '' }); }
+          if (ids.length >= 4) break;
+        }
+        videos = await Promise.all(ids.map(async (x) => {
+          const meta = await youtubeOembed(x.vid);
+          return { ...meta, title: meta.title || x.title.replace(/\s*-\s*YouTube$/i, '') };
+        }));
+      } catch (_) {}
+    } else if (videos.some(v => !v.title)) {
+      videos = await Promise.all(videos.slice(0, 4).map(v => (v.title ? v : youtubeOembed(v.id))));
+    }
+
+    if (!videos.length) throw fail(404, 'Kein passendes YouTube-Video gefunden.');
+    return { query, video: videos[0], videos: videos.slice(0, 4) };
+  });
+}
+
 function liveDataRouter(requireAuth) {
   const r = wrapRouter(express.Router());
   r.use(requireAuth, rateLimit('live-data', 120, 60));
@@ -998,6 +1140,7 @@ function liveDataRouter(requireAuth) {
   r.get('/country', guard((req) => getCountry(req.query.name || req.query.q)));
   r.get('/earthquakes', guard((req) => getEarthquakes(req.query.min)));
   r.get('/github', guard((req) => handleGithub(req.query || {}, req.headers['x-github-token'])));
+  r.get('/youtube', guard((req) => getYouTube({ q: req.query.q, id: req.query.id, url: req.query.url })));
   r.get('/wiki', guard(async (req) => {
     const q = String(req.query.q || '').trim().slice(0, 120);
     if (!q) throw fail(400, 'Suchbegriff fehlt.');
@@ -1013,4 +1156,4 @@ function liveDataRouter(requireAuth) {
   return r;
 }
 
-module.exports = { liveDataRouter, getWeather, getCurrency, getCrypto, getStock, handleGithub };
+module.exports = { liveDataRouter, getWeather, getCurrency, getCrypto, getStock, handleGithub, getYouTube, extractYouTubeId };

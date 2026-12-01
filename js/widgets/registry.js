@@ -79,7 +79,8 @@ export const EXTRA_CATALOG = [
     { id: 'search_results', name: 'Web-Suchergebnisse', category: 'search', icon: 'search', live: true, desc: 'Quellen-Karten, Bild-Strip & News direkt im Chat', sample: '<search_results q="Quantencomputer 2026"/>' },
     { id: 'news_feed', name: 'News-Feed', category: 'search', icon: 'newspaper', live: true, desc: 'Aktuelle Schlagzeilen zu einem Thema (Google News)', sample: '<news_feed q="Technologie"/>' },
     { id: 'image_gallery', name: 'Bildergalerie', category: 'search', icon: 'photo_library', live: true, desc: 'Bilder-Raster mit Lightbox-Ansicht', sample: '<image_gallery q="Alpen Berge"/>' },
-    { id: 'video_card', name: 'Video-Karte', category: 'search', icon: 'smart_display', desc: 'Video-Vorschau mit Kanal, Dauer & Direktlink', sample: '<video_card title="JavaScript in 100 Sekunden" channel="Fireship" duration="2:36" url="https://www.youtube.com/watch?v=DHjqpvDnNGE"/>' },
+    { id: 'youtube', name: 'YouTube-Video', category: 'search', icon: 'smart_display', live: true, desc: 'YouTube-Video direkt im Chat abspielen (per Suche, Link oder Video-ID)', sample: '<youtube q="JavaScript in 100 Sekunden"/>' },
+    { id: 'video_card', name: 'Video-Karte', category: 'search', icon: 'smart_display', desc: 'Video-Vorschau / YouTube-Player mit Kanal, Dauer & Direktlink', sample: '<video_card title="JavaScript in 100 Sekunden" channel="Fireship" duration="2:36" url="https://www.youtube.com/watch?v=DHjqpvDnNGE"/>' },
     { id: 'podcast_card', name: 'Podcast-Karte', category: 'search', icon: 'podcasts', desc: 'Episode, Show, Dauer & Beschreibung', sample: '<podcast_card title="KI im Alltag" show="Tech Briefing" duration="34 min">\nEin Gespräch über moderne Assistenten und offene Standards.\n</podcast_card>' },
     { id: 'music_track', name: 'Song-Karte', category: 'search', icon: 'album', desc: 'Titel, Künstler, Album, Dauer & Genre', sample: '<music_track title="Blinding Lights" artist="The Weeknd" album="After Hours" duration="3:20" year="2020"/>' },
     { id: 'book_card', name: 'Buch-Karte', category: 'search', icon: 'menu_book', desc: 'Buchtitel, Autor, Bewertung, Seiten & Kurzbeschreibung', sample: '<book_card title="Clean Code" author="Robert C. Martin" year="2008" rating="4.7" pages="464">\nEin Handbuch für saubere, wartbare Softwarearchitektur.\n</book_card>' },
@@ -188,7 +189,7 @@ export const CATALOG_PROMPT_INDEX = (() => {
     for (const { label, items } of byCat.values()) {
         lines.push(`- **${label}**: ${items.map(w => `\`<${w.id}>\``).join(', ')}`);
     }
-    lines.push('Beispiele: `<weather city="Berlin"/>`, `<github_preview repo="owner/repo"/>`, `<github_repo repo="owner/repo"/>`, `<github_tree repo="owner/repo"/>`, `<github_file repo="owner/repo" path="index.js"/>`, `<github_readme repo="owner/repo"/>`, `<github_diff repo="owner/repo"/>`, `<github_pr repo="owner/repo"/>`, `<github_issue repo="owner/repo"/>`, `<github_release repo="owner/repo"/>`, `<github_actions repo="owner/repo"/>`, `<github_contributors repo="owner/repo"/>`, `<github_langs repo="owner/repo"/>`, `<github_commits repo="owner/repo"/>`, `<github_profile user="name"/>`, `<stock symbol="NVDA"/>`, `<crypto coin="ethereum"/>`, `<currency from="EUR" to="USD" amount="50"/>`, `<search_results q="Thema"/>`, `<qr_card value="https://..."/>`, `<kanban title="Board">Offen | Aufgabe</kanban>`.');
+    lines.push('Beispiele: `<weather city="Berlin"/>`, `<youtube q="Photosynthese einfach erklärt"/>`, `<youtube url="https://www.youtube.com/watch?v=DHjqpvDnNGE" title="JS in 100s"/>`, `<github_preview repo="owner/repo"/>`, `<github_repo repo="owner/repo"/>`, `<github_tree repo="owner/repo"/>`, `<github_file repo="owner/repo" path="index.js"/>`, `<github_readme repo="owner/repo"/>`, `<github_diff repo="owner/repo"/>`, `<github_pr repo="owner/repo"/>`, `<github_issue repo="owner/repo"/>`, `<github_release repo="owner/repo"/>`, `<github_actions repo="owner/repo"/>`, `<github_contributors repo="owner/repo"/>`, `<github_langs repo="owner/repo"/>`, `<github_commits repo="owner/repo"/>`, `<github_profile user="name"/>`, `<stock symbol="NVDA"/>`, `<crypto coin="ethereum"/>`, `<currency from="EUR" to="USD" amount="50"/>`, `<search_results q="Thema"/>`, `<qr_card value="https://..."/>`, `<kanban title="Board">Offen | Aufgabe</kanban>`.');
     return lines.join('\n');
 })();
 
@@ -212,6 +213,28 @@ export function parseTable(body) {
 
 export function safeHttpUrl(u) {
     return /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+}
+
+const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+export function extractYouTubeId(input) {
+    const raw = String(input || '').trim();
+    if (!raw) return '';
+    if (YT_ID_RE.test(raw)) return raw;
+    try {
+        const u = new URL(raw);
+        const host = u.hostname.replace(/^(www\.|m\.|music\.)/i, '').toLowerCase();
+        if (host === 'youtu.be') {
+            const seg = u.pathname.split('/').filter(Boolean)[0] || '';
+            return YT_ID_RE.test(seg) ? seg : '';
+        }
+        if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+            const v = u.searchParams.get('v') || '';
+            if (YT_ID_RE.test(v)) return v;
+            const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})(?:[/?#]|$)/);
+            if (m && YT_ID_RE.test(m[1])) return m[1];
+        }
+    } catch (_) {}
+    return '';
 }
 
 export function fmtDe(n, digits = 2) {

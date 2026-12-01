@@ -21,7 +21,7 @@ export const WebSearch = {
         if (!this.enabled()) return '';
         return `\nWEBSUCHE: Du hast eine starke Live-Websuche (Web, News, Bilder, Deep-Read). Heute ist ${today()}.\n` +
             'Braucht die Frage aktuelle oder genaue Fakten, die sich ändern können (Nachrichten, Sport, Preise, neue Versionen, wer gerade ein Amt hat, Termine, Öffnungszeiten, Produkte, Ereignisse), oder bist du dir nicht sicher, dann antworte NUR mit <web_search>kurze Suchanfrage</web_search> (2 bis 6 Wörter, ohne weiteren Text). ' +
-            'Du bekommst nummerierte Ergebnisse (inklusive gelesener Seiteninhalte) und antwortest danach mit Belegen wie [1]. Hinweis: Für Live-Wetter, Aktien/Krypto/Währungen oder GitHub-Repos kannst du direkt die Live-Widgets (<weather>, <stock>, <crypto>, <currency>, <github_repo>, <github_preview>) verwenden. Für Allgemeinwissen, Mathe, Code oder Plaudern suchst du NICHT.\n';
+            'Du bekommst nummerierte Ergebnisse (inklusive gelesener Seiteninhalte) und antwortest danach mit Belegen wie [1]. Hinweis: Für Live-Wetter, YouTube-Videos, Aktien/Krypto/Währungen oder GitHub-Repos kannst du direkt die Live-Widgets (<weather>, <youtube q="..."/>, <stock>, <crypto>, <currency>, <github_repo>, <github_preview>) verwenden. Für Allgemeinwissen, Mathe, Code oder Plaudern suchst du NICHT.\n';
     },
     requested: (t) => R().requestedSearch(t),
     strip: (t) => R().stripSearch(t),

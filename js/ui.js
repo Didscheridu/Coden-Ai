@@ -3,6 +3,7 @@ import { splitArtifacts, Artifacts, ARTIFACT_ICON, ARTIFACT_LABEL } from './arti
 import { createThinkPanel, thinkSummary } from './think-panel.js';
 import { splitSuggestions } from './system-prompt.js';
 import { colorize, extractWidgets, hydrateWidgets, loader } from './rich-elements.js';
+import { extractYouTubeId } from './widgets/registry.js';
 
 const AI_PROFILE_PIC_SRC = './images/coden_logo.jpg';
 
@@ -286,6 +287,80 @@ function enhance(root, groupPrefix = '') {
     groupToolSteps(root, groupPrefix);
 }
 
+function buildFallbackYouTubeCard(vid, title, watchUrl) {
+    const box = document.createElement('div');
+    box.className = 'cw-card cw-pro cw-yt cw-yt-inline';
+    box.dataset.ytId = vid;
+    const head = document.createElement('div');
+    head.className = 'cw-pro-head';
+    const ttl = document.createElement('div');
+    ttl.className = 'cw-pro-title';
+    const ic = document.createElement('span');
+    ic.className = 'material-symbols-outlined';
+    ic.setAttribute('aria-hidden', 'true');
+    ic.textContent = 'smart_display';
+    const strong = document.createElement('strong');
+    strong.textContent = title || 'YouTube-Video';
+    ttl.append(ic, strong);
+    const right = document.createElement('div');
+    right.className = 'cw-pro-head-r';
+    const ext = document.createElement('a');
+    ext.className = 'cw-mini-btn cw-yt-act';
+    ext.href = watchUrl;
+    ext.target = '_blank';
+    ext.rel = 'noopener noreferrer';
+    ext.textContent = 'YouTube';
+    right.append(ext);
+    head.append(ttl, right);
+    const body = document.createElement('div');
+    body.className = 'cw-pro-body';
+    const wrap = document.createElement('div');
+    wrap.className = 'cw-yt-wrap';
+    const frame = document.createElement('iframe');
+    frame.className = 'cw-yt-frame';
+    frame.src = `https://www.youtube-nocookie.com/embed/${vid}?rel=0`;
+    frame.title = title || 'YouTube-Video';
+    frame.loading = 'lazy';
+    frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    frame.allowFullscreen = true;
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    wrap.append(frame);
+    body.append(wrap);
+    box.append(head, body);
+    return box;
+}
+
+function enhanceYouTubeLinks(container) {
+    if (!container) return;
+    const rendered = new Set();
+    container.querySelectorAll('.cw-yt[data-yt-id]').forEach(el => {
+        if (el.dataset.ytId) rendered.add(el.dataset.ytId);
+    });
+    const links = [...container.querySelectorAll('a[href]')];
+    for (const a of links) {
+        if (a.closest('pre, code, .cw-card, .cw-yt-inline, .tool-step, .tool-group')) continue;
+        const href = a.getAttribute('href') || '';
+        const vid = extractYouTubeId(href);
+        if (!vid || rendered.has(vid)) continue;
+        rendered.add(vid);
+        const linkText = (a.textContent || '').trim();
+        const isBareUrl = /^https?:\/\//i.test(linkText) || extractYouTubeId(linkText) === vid;
+        const title = isBareUrl ? '' : linkText.slice(0, 140);
+        const watchUrl = `https://www.youtube.com/watch?v=${vid}`;
+        const builder = typeof window !== 'undefined' ? window.CodenWidgets?.youtube : null;
+        const card = (builder ? builder({ type: 'youtube', attrs: { id: vid, url: href, ...(title ? { title } : {}) }, body: '' }) : null)
+            || buildFallbackYouTubeCard(vid, title, watchUrl);
+        card.classList.add('cw-yt-inline');
+        const p = a.closest('p');
+        if (p && p.parentElement && p.textContent.trim() === linkText) {
+            p.replaceWith(card);
+        } else {
+            const host = p || a.closest('li') || a;
+            if (host.parentElement) host.after(card);
+        }
+    }
+}
+
 const customRenderer = new marked.Renderer();
 
 customRenderer.code = function(tokenOrCode, language) {
@@ -424,6 +499,7 @@ export const UI = {
             }
         }
         content.replaceChildren(frag);
+        if (final) enhanceYouTubeLinks(content);
         content.querySelectorAll('.md img:not(.cl-logo)').forEach(UI._imageTools);
         content.querySelectorAll('pre code:not(.hljs)').forEach(b => { try { hljs.highlightElement(b); } catch (_) {} });
         return items;
@@ -453,7 +529,7 @@ export const UI = {
     appendMessage: (text, isUser, animate = false, extra = {}) => {
         const { content, row } = UI._newRow(isUser);
         if (extra.failed) row.dataset.failed = '1';
-        if (isUser) { content.innerHTML = safeMarkdown(text); }
+        if (isUser) { content.innerHTML = safeMarkdown(text); enhanceYouTubeLinks(content); }
         else {
             const think = thinkSummary(extra.think); const answer = document.createElement('div'); answer.className = 'answer';
             if (think) content.append(think); content.append(answer);

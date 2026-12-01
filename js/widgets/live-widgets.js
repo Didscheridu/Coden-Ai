@@ -1,6 +1,6 @@
 // js/widgets/live-widgets.js – 40 Live-Daten, Wetter, Finanzen, Suche/Medien & Karten/Reise Widgets.
 import { apiJson } from '../backend.js';
-import { parseLines, parseKV, parseTable, safeHttpUrl, fmtDe } from './registry.js';
+import { parseLines, parseKV, parseTable, safeHttpUrl, extractYouTubeId, fmtDe } from './registry.js';
 import { h, ic, sv, widgetShell, loadingRow, errorRow, liveApi, openInSplitBrowser, registerWidgets } from './helpers.js';
 
 function miniSpark(points, positive = true) {
@@ -651,7 +651,129 @@ function buildMediaCard(w, { icon, kindLabel, primary, sub, url }) {
     return box;
 }
 
-const buildVideoCard = (w) => buildMediaCard(w, { icon: 'smart_display', kindLabel: 'Video', primary: w.attrs.title || 'Video', sub: [w.attrs.channel, w.attrs.duration].filter(Boolean).join(' · ') });
+function buildYouTube(w) {
+    const rawTarget = w.attrs.id || w.attrs.v || w.attrs.url || w.attrs.src || parseLines(w.body)[0] || '';
+    const directId = extractYouTubeId(rawTarget);
+    const q = String(w.attrs.q || w.attrs.query || w.attrs.search || (!directId && !safeHttpUrl(rawTarget) ? rawTarget : '')).trim();
+    const startSec = Math.max(0, parseInt(w.attrs.start || w.attrs.t || '0', 10) || 0);
+    if (!directId && !q) return null;
+
+    const initialTitle = w.attrs.title || (q ? `YouTube · ${q}` : 'YouTube-Video');
+    const initialSub = [w.attrs.channel, w.attrs.duration].filter(Boolean).join(' · ') || 'YouTube';
+    const { box, head, body } = widgetShell('cw-yt', { icon: 'smart_display', title: initialTitle, meta: initialSub });
+
+    const titleEl = head.querySelector('.cw-pro-title strong');
+    const metaEl = head.querySelector('.cw-pro-meta');
+    const headRight = head.querySelector('.cw-pro-head-r');
+
+    const updateActions = (watchUrl) => {
+        if (!headRight) return;
+        headRight.querySelectorAll('.cw-yt-act').forEach(el => el.remove());
+        if (!watchUrl) return;
+        const ext = h('a', { class: 'cw-mini-btn cw-yt-act', href: watchUrl, target: '_blank', rel: 'noopener noreferrer' }, ic('open_in_new'), ' YouTube');
+        const br = h('button', { type: 'button', class: 'cw-mini-btn cw-yt-act', onclick: () => openInSplitBrowser(watchUrl) }, ic('open_in_browser'), ' Browser');
+        headRight.append(ext, br);
+    };
+
+    const noteText = (() => {
+        const b = String(w.body || '').trim();
+        if (!b || b === rawTarget || extractYouTubeId(b)) return '';
+        return b;
+    })();
+
+    const renderPlayer = (video, list = []) => {
+        if (!video || !extractYouTubeId(video.id)) return;
+        const vid = extractYouTubeId(video.id);
+        const watchUrl = `https://www.youtube.com/watch?v=${vid}${startSec ? `&t=${startSec}s` : ''}`;
+        const embedUrl = `https://www.youtube-nocookie.com/embed/${vid}?rel=0${startSec ? `&start=${startSec}` : ''}`;
+
+        box.dataset.ytId = vid;
+        const displayTitle = video.title || w.attrs.title || 'YouTube-Video';
+        const displaySub = [video.channel || w.attrs.channel, video.duration || w.attrs.duration].filter(Boolean).join(' · ') || 'YouTube';
+        if (titleEl) titleEl.textContent = displayTitle;
+        if (metaEl) metaEl.textContent = displaySub;
+        updateActions(watchUrl);
+
+        const wrap = h('div', { class: 'cw-yt-wrap' },
+            h('iframe', {
+                class: 'cw-yt-frame',
+                src: embedUrl,
+                title: displayTitle,
+                loading: 'lazy',
+                allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+                allowfullscreen: true,
+                referrerpolicy: 'strict-origin-when-cross-origin'
+            })
+        );
+
+        const nodes = [wrap];
+        if (noteText) nodes.push(h('p', { class: 'cw-pro-desc', text: noteText }));
+
+        if (list.length > 1) {
+            const picks = h('div', { class: 'cw-yt-picks' }, ...list.slice(0, 4).map(item =>
+                h('button', {
+                    type: 'button',
+                    class: 'cw-yt-pick' + (item.id === vid ? ' active' : ''),
+                    onclick: () => renderPlayer(item, list)
+                },
+                    item.thumb ? h('img', { src: item.thumb, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
+                    h('span', { class: 'cw-yt-pick-copy' },
+                        h('b', { text: item.title || 'Video' }),
+                        item.channel || item.duration ? h('small', { text: [item.channel, item.duration].filter(Boolean).join(' · ') }) : null
+                    )
+                )
+            ));
+            nodes.push(picks);
+        }
+
+        body.replaceChildren(...nodes);
+    };
+
+    if (directId) {
+        renderPlayer({ id: directId, title: w.attrs.title || '', channel: w.attrs.channel || '', duration: w.attrs.duration || '' });
+        if (!w.attrs.title) {
+            liveApi(`/youtube?id=${encodeURIComponent(directId)}`)
+                .then(d => {
+                    if (!box.isConnected || !d?.video) return;
+                    if (d.video.title && titleEl) titleEl.textContent = d.video.title;
+                    const sub = [d.video.channel || w.attrs.channel, w.attrs.duration].filter(Boolean).join(' · ');
+                    if (sub && metaEl) metaEl.textContent = sub;
+                })
+                .catch(() => {});
+        }
+        return box;
+    }
+
+    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+    updateActions(searchUrl);
+    const load = (force = false) => {
+        body.replaceChildren(loadingRow(`Suche YouTube-Video zu „${q}“ …`));
+        liveApi(`/youtube?q=${encodeURIComponent(q)}`, { force })
+            .then(d => {
+                if (!box.isConnected) return;
+                const list = Array.isArray(d?.videos) && d.videos.length ? d.videos : (d?.video ? [d.video] : []);
+                if (!list.length) {
+                    body.replaceChildren(errorRow('Kein passendes YouTube-Video gefunden.', () => load(true)));
+                    return;
+                }
+                renderPlayer(list[0], list);
+            })
+            .catch(e => {
+                if (!box.isConnected) return;
+                body.replaceChildren(errorRow(e?.message || 'YouTube-Video konnte nicht geladen werden.', () => load(true)));
+            });
+    };
+    load(false);
+    return box;
+}
+
+function buildVideoCard(w) {
+    if (extractYouTubeId(w.attrs.id || w.attrs.v || w.attrs.url || w.attrs.src || w.body) || ((w.attrs.q || w.attrs.query) && !safeHttpUrl(w.attrs.url))) {
+        const yt = buildYouTube(w);
+        if (yt) return yt;
+    }
+    return buildMediaCard(w, { icon: 'smart_display', kindLabel: 'Video', primary: w.attrs.title || 'Video', sub: [w.attrs.channel, w.attrs.duration].filter(Boolean).join(' · ') });
+}
 const buildPodcastCard = (w) => buildMediaCard(w, { icon: 'podcasts', kindLabel: 'Podcast', primary: w.attrs.title || 'Episode', sub: [w.attrs.show, w.attrs.duration].filter(Boolean).join(' · ') });
 const buildMusicTrack = (w) => buildMediaCard(w, { icon: 'album', kindLabel: 'Song', primary: w.attrs.title || 'Titel', sub: [w.attrs.artist, w.attrs.album, w.attrs.duration, w.attrs.year].filter(Boolean).join(' · ') });
 const buildBookCard = (w) => buildMediaCard(w, { icon: 'menu_book', kindLabel: 'Buch', primary: w.attrs.title || 'Buch', sub: [w.attrs.author, w.attrs.year, w.attrs.rating ? `★ ${w.attrs.rating}` : '', w.attrs.pages ? `${w.attrs.pages} S.` : ''].filter(Boolean).join(' · ') });
@@ -818,6 +940,7 @@ registerWidgets({
     search_results: buildSearchResults,
     news_feed: buildNewsFeed,
     image_gallery: buildImageGallery,
+    youtube: buildYouTube,
     video_card: buildVideoCard,
     podcast_card: buildPodcastCard,
     music_track: buildMusicTrack,
