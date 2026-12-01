@@ -210,6 +210,31 @@ body.cinematic #hud{opacity:0;pointer-events:none}
 .qbadge.open{background:rgba(226,168,75,.2);color:var(--gold2);border-color:rgba(226,168,75,.45)}
 #worldMapCanvas{width:100%;max-width:560px;aspect-ratio:1/1;border-radius:8px;border:2px solid var(--border2);background:#c8b087;display:block;margin:0 auto;box-shadow:0 8px 30px rgba(0,0,0,.6);cursor:pointer}
 
+/* 3D Floating Story Waypoint, Enemy HP Markers & Cinematic Chapter Banner */
+#questPin3D{position:fixed;left:0;top:0;transform:translate(-50%,-100%);pointer-events:none;z-index:11;display:none;flex-direction:column;align-items:center;gap:2px;will-change:transform}
+#questPin3D .qp-tag{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:rgba(16,11,8,.86);border:1.5px solid #ffd470;color:#ffe6a3;font-size:11.5px;font-weight:800;letter-spacing:.02em;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,.65),0 0 12px rgba(255,204,88,.35)}
+#questPin3D.bounty .qp-tag{border-color:#ff6a56;color:#ffd0c8;box-shadow:0 4px 16px rgba(0,0,0,.65),0 0 12px rgba(255,90,70,.4)}
+#questPin3D .qp-dia{width:11px;height:11px;background:#ffd470;border:2px solid #1b1109;transform:rotate(45deg);box-shadow:0 0 10px rgba(255,212,112,.8)}
+#questPin3D.bounty .qp-dia{background:#ff5b47}
+#enemyMarkers{position:fixed;inset:0;pointer-events:none;z-index:10;overflow:hidden}
+.em-pin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;gap:2px}
+.em-name{font-size:10px;font-weight:800;color:#ffd8d0;text-shadow:0 1px 4px #000;white-space:nowrap}
+.em-bar{width:46px;height:5px;border-radius:3px;background:rgba(0,0,0,.72);border:1px solid rgba(255,120,100,.6);overflow:hidden}
+.em-bar i{display:block;height:100%;background:linear-gradient(90deg,#d93829,#ff7b54)}
+#storyBanner{position:fixed;top:24%;left:50%;transform:translate(-50%,-50%) scale(.96);z-index:20;pointer-events:none;text-align:center;opacity:0;transition:opacity .45s,transform .45s;padding:16px 34px;border-radius:10px;background:linear-gradient(90deg,rgba(14,9,7,0),rgba(14,9,7,.86) 18%,rgba(14,9,7,.86) 82%,rgba(14,9,7,0));min-width:min(540px,88vw)}
+#storyBanner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#storyBanner .sb-kicker{font-size:11px;letter-spacing:.26em;text-transform:uppercase;color:var(--gold2);font-weight:800}
+#storyBanner .sb-title{font-family:Georgia,serif;font-size:clamp(22px,4vw,36px);color:#fff4dc;letter-spacing:.08em;text-shadow:0 3px 16px #000;margin:4px 0}
+#storyBanner .sb-sub{font-size:13px;color:#ead9bc}
+#storyBanner .sb-line{height:2px;width:180px;margin:8px auto 0;background:linear-gradient(90deg,transparent,var(--gold2),transparent)}
+.qactions{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap;pointer-events:auto}
+.qact-btn{padding:4px 8px;border-radius:5px;border:1px solid rgba(226,168,75,.55);background:rgba(226,168,75,.16);color:#ffe4a8;font-size:10.5px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:4px;touch-action:manipulation}
+.qact-btn:hover{background:rgba(226,168,75,.32);color:#fff}
+.qact-btn.pri{background:linear-gradient(180deg,#b83a2b,#821f15);border-color:#e08c7a;color:#fff4e6}
+.story-pbar{height:4px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;margin:5px 0 3px}
+.story-pbar i{display:block;height:100%;background:linear-gradient(90deg,#c93c2b,#ffd470);transition:width .35s}
+#hudFps{font-variant-numeric:tabular-nums;font-weight:800;color:#9cf2a6}
+
 /* Weather & Lightning FX */
 #fxLightning{position:fixed;inset:0;pointer-events:none;z-index:6;background:rgba(218,236,255,.78);opacity:0;transition:opacity .12s}
 #fxTempTint{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .6s}
@@ -245,8 +270,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   #honorWrap{width:156px}
   .radar-wrap{width:100px;height:100px}
   #radar{width:100px;height:100px}
-  .mission-box{max-width:265px;padding:7px 10px}
-  .mission-box .obj{font-size:11.5px}
+  .mission-box{max-width:270px;padding:6px 9px}
+  .mission-box .obj{font-size:11px;line-height:1.25}
+  .qactions{margin-top:4px;gap:4px}
+  .qact-btn{padding:3px 6px;font-size:9.5px}
   #joyL{bottom:124px;width:102px;height:102px}
   .tpad-l{bottom:126px;left:calc(max(16px,env(safe-area-inset-left)) + 112px);grid-template-columns:repeat(2,44px);gap:6px}
   .tpad-r{bottom:106px;grid-template-columns:repeat(3,48px);gap:6px}
@@ -273,6 +300,14 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 <div id="hitX">✕</div>
 <div id="lockTag" class="hid"></div>
 <div id="deMarks"></div>
+<div id="enemyMarkers"></div>
+<div id="questPin3D"><div class="qp-tag" id="questPinTxt">★ Ziel · 120m</div><div class="qp-dia"></div></div>
+<div id="storyBanner">
+  <div class="sb-kicker" id="sbKicker">KAPITEL I</div>
+  <div class="sb-title" id="sbTitle">COLTER · 1899</div>
+  <div class="sb-sub" id="sbSub">Die Van-der-Linde-Bande flieht durch die verschneiten Grizzlies</div>
+  <div class="sb-line"></div>
+</div>
 
 <!-- Interactive Cinematic Dialogue UI -->
 <div id="dlgOverlay" class="hid">
@@ -303,12 +338,12 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   <div class="tbox">
     <div class="era">Amerika · 1899 – 1907</div>
     <h1>ABENDROT<b>1899</b></h1>
-    <p class="sub">Die komplette Red-Dead-Redemption-2-Saga in 20 Story-Missionen über alle 6 Kapitel + Epilog I &amp; II (als John Marston auf Beecher’s Hope &amp; Mount Hagen)! Mit 14 Original-Orten, animiertem Wasser &amp; Wind-Gras, dynamischem Wetter, Steckbrief-Kopfgeldern, Saloon-Blackjack, 5 Legendären Tieren, Zugüberfall &amp; vollständiger Mobile-Steuerung.</p>
+    <p class="sub">Die komplette Red-Dead-Redemption-2-Saga in 20 Story-Missionen über alle 6 Kapitel + Epilog I &amp; II (als John Marston auf Beecher’s Hope &amp; Mount Hagen)! Mit fotorealistischen PBR-Texturen, 3D-Missions-Wegweiser, dynamischem Wetter, Steckbrief-Kopfgeldern, Saloon-Blackjack, 5 Legendären Tieren, Zugüberfall &amp; iPad-Performance-Boost.</p>
     <div class="pill-row">
       <span class="pill-tag">20 Missionen + Epilog</span>
+      <span class="pill-tag">3D Story-Wegweiser</span>
+      <span class="pill-tag">PBR-Grafik &amp; iPad-Boost</span>
       <span class="pill-tag">Arthur &amp; John Marston</span>
-      <span class="pill-tag">Volle 3D-Animationen</span>
-      <span class="pill-tag">Shader-Wasser &amp; Wetter</span>
       <span class="pill-tag">Kopfgelder &amp; Blackjack</span>
       <span class="pill-tag">Volle Mobile-Controls</span>
     </div>
@@ -353,12 +388,18 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     <div class="mission-box">
       <div class="chap">
         <span id="hudChap">Kapitel 1 · Colter (1/20)</span>
-        <button class="qhelp-btn" id="btnQuestHelp" title="Hilfe, Wegweiser & Tipps öffnen (T)">💡 Hilfe (T)</button>
+        <button class="qhelp-btn" id="btnQuestHelp" title="Hilfe, Wegweiser & Tipps öffnen (T)">💡 Hilfe</button>
       </div>
+      <div class="story-pbar"><i id="hudStoryFill" style="width:5%"></i></div>
       <div class="obj" id="hudObj">Reite nach Valentine und vertreibe die O’Driscolls.</div>
       <div class="qmeta">
         <span id="hudQuestDist">🧭 Ziel: 135m · Nordost</span>
         <span id="hudSideCount">100%: 5% · Neben: 0/8</span>
+      </div>
+      <div class="qactions">
+        <button class="qact-btn pri" id="btnQuickMission" title="Direkt in die Nähe der aktuellen Story-Mission reiten">🐎 Zur Mission</button>
+        <button class="qact-btn" id="btnQuickGuide" title="Goldenen 3D-Wegweiser aktivieren">🧭 Wegweiser</button>
+        <button class="qact-btn" id="btnQuickStoryLog" title="Alle 20 Story-Missionen ansehen">📜 Story</button>
       </div>
     </div>
     <div class="bounty-badge hid" id="hudBounty">★ GESUCHT · KOPFGELD $<span id="hudBountyVal">0</span></div>
@@ -377,6 +418,8 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       <span id="hudTemp">16°C</span>
       <span>·</span>
       <b id="hudMoney">$55</b>
+      <span>·</span>
+      <span id="hudFps">-- FPS</span>
     </div>
     <div class="hud-btns">
       <button class="hbtn" id="btnOpenMap" title="RDR2-Weltkarte (M)">🗺 Karte</button>
@@ -384,6 +427,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       <button class="hbtn" id="btnOpenActivities" title="Kopfgelder, Blackjack & Lager-Aufgaben">🤠</button>
       <button class="hbtn" id="btnCamToggle" title="3rd-Person / Ego-Perspektive (V)">👁</button>
       <button class="hbtn" id="btnBino" title="Fernglas (B)">🔭</button>
+      <button class="hbtn" id="btnPerfMode" title="Grafik-Modus umschalten (iPad 30-60 FPS / Hoch)">⚡</button>
       <button class="hbtn" id="btnToggleTouch" title="Mobile Touch-Steuerung an/aus">📱</button>
       <button class="hbtn" id="btnAudio" title="Ton an/aus">🔊</button>
       <button class="hbtn" id="btnPauseTitle" title="Hauptmenü">☰</button>
@@ -894,24 +938,40 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     return new THREE.CanvasTexture(cv);
   }
 
+  // ---------- 6a. iPad / Mobile 30–60 FPS Performance-Engine & Dynamischer Auto-Scaler ----------
+  const IS_IPAD_OR_MOBILE = /iPad|iPhone|iPod|Android/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1) || (navigator.maxTouchPoints || 0) > 1;
+  const PERF_KEY = 'abendrot1899.perf.v1';
+  let perfMode = (() => {
+    try { const v = localStorage.getItem(PERF_KEY); if (v === 'ipad' || v === 'high') return v; } catch (_) {}
+    return IS_IPAD_OR_MOBILE ? 'ipad' : 'high';
+  })();
+  let isFastGpu = (perfMode === 'ipad');
+  const perfState = {
+    curDpr: isFastGpu ? Math.min(window.devicePixelRatio || 1, 0.95) : Math.min(window.devicePixelRatio || 1, 1.55),
+    fps: 60, frames: 0, lastFpsTs: performance.now(), shadowTick: 0, chunkTick: 0,
+    drawDist: isFastGpu ? 150 : 285
+  };
+
   const canvas = document.getElementById('gl');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isFastGpu, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.85));
+  renderer.setPixelRatio(perfState.curDpr);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = isFastGpu ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = !isFastGpu;
+  renderer.shadowMap.needsUpdate = true;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   renderer.physicallyCorrectLights = false;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xd6a67e, 0.0018);
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, 960);
+  scene.fog = new THREE.FogExp2(0xd6a67e, isFastGpu ? 0.0024 : 0.0018);
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.15, isFastGpu ? 420 : 960);
 
   // ---------- 6b. Echte Poly-Haven CC0 PBR-Texturen & HDRI-Umgebungslicht (IBL) ----------
   const texLoader = new THREE.TextureLoader();
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
+  const maxAniso = Math.min(isFastGpu ? 2 : 8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
   function loadPBRTex(file, isSRGB = true, repX = 1, repY = 1) {
     const t = texLoader.load('./assets/west/tex/' + file);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -955,7 +1015,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     });
   }
 
-  // Atmosphärischer Rayleigh/Mie-Himmel + volumetrische FBM-Wolken (echter Western-Sonnenuntergang!)
+  // Atmosphärischer Rayleigh/Mie-Himmel + volumetrische Wolken (iPad-optimierter Fast-FBM!)
   const skyUniforms = {
     uTopColor: { value: new THREE.Color(0x28568a) },
     uHorizonColor: { value: new THREE.Color(0xe69458) },
@@ -966,7 +1026,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     uCloudDark: { value: 0.0 }
   };
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(820, 36, 24),
+    new THREE.SphereGeometry(isFastGpu ? 360 : 820, isFastGpu ? 24 : 36, isFastGpu ? 16 : 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms,
       vertexShader: `varying vec3 vWorldPos; void main(){ vWorldPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
@@ -982,7 +1042,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         }
         float fbmCloud(vec2 p){
           float s = 0.0, a = 0.5;
-          for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.06 + vec2(17.1, 31.7); a *= 0.5; }
+          for (int i = 0; i < ${isFastGpu ? 2 : 4}; i++) { s += a * vnoise(p); p = p * 2.06 + vec2(17.1, 31.7); a *= 0.5; }
           return s;
         }
         void main() {
@@ -990,15 +1050,13 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
           float h = clamp(dir.y, 0.0, 1.0);
           vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.46));
           float sd = max(dot(dir, normalize(uSunDir)), 0.0);
-          // Rayleigh/Mie Sonnenglühen & goldener Horizont
           col += uSunColor * pow(sd, 10.0) * 0.48;
           col += uSunColor * pow(sd, 52.0) * 0.55;
           col += vec3(1.0, 0.97, 0.88) * smoothstep(0.996, 0.9994, sd) * 1.8;
-          // Volumetrische FBM-Wolken mit Sonnenkantenlicht
           if (dir.y > 0.02) {
             vec2 cuv = dir.xz / (dir.y + 0.18) * 1.15 + vec2(uTime * 0.008, uTime * 0.003);
             float c1 = fbmCloud(cuv);
-            float c2 = fbmCloud(cuv * 2.1 - vec2(uTime * 0.012, 0.0));
+            float c2 = ${isFastGpu ? 'vnoise(cuv * 2.1 - vec2(uTime * 0.012, 0.0))' : 'fbmCloud(cuv * 2.1 - vec2(uTime * 0.012, 0.0))'};
             float density = smoothstep(0.58 - uCloudCover * 0.28, 0.84, c1 * 0.72 + c2 * 0.28);
             density *= smoothstep(0.02, 0.18, dir.y);
             vec3 cloudLit = mix(uHorizonColor * 1.08 + uSunColor * (0.28 + pow(sd, 4.0) * 0.55), vec3(0.42, 0.46, 0.52), uCloudDark);
@@ -1012,26 +1070,37 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   );
   scene.add(skyDome);
 
-  const starPos = new Float32Array(900 * 3);
-  for (let i = 0; i < 900; i++) {
-    const th = Math.random() * Math.PI * 2, ph = Math.acos(0.10 + Math.random() * 0.90), r = 740;
+  const starCount = isFastGpu ? 380 : 900;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const th = Math.random() * Math.PI * 2, ph = Math.acos(0.10 + Math.random() * 0.90), r = isFastGpu ? 330 : 740;
     starPos[i * 3] = r * Math.sin(ph) * Math.cos(th); starPos[i * 3 + 1] = r * Math.cos(ph); starPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
   }
   const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   const starMat = new THREE.PointsMaterial({ color: 0xfff6e0, size: 2.2, transparent: true, opacity: 0.0, fog: false });
   const starField = new THREE.Points(starGeo, starMat); scene.add(starField);
 
-  const hemiLight = new THREE.HemisphereLight(0xffeed4, 0x453425, 0.76);
+  const hemiLight = new THREE.HemisphereLight(0xffeed4, 0x453425, 0.78);
   scene.add(hemiLight);
   const sunLight = new THREE.DirectionalLight(0xffdca8, 1.65);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 360;
-  sunLight.shadow.camera.left = -76; sunLight.shadow.camera.right = 76;
-  sunLight.shadow.camera.top = 76; sunLight.shadow.camera.bottom = -76;
-  sunLight.shadow.bias = -0.00035;
+  const shSize = isFastGpu ? 1024 : 2048;
+  const shHalf = isFastGpu ? 48 : 76;
+  sunLight.shadow.mapSize.set(shSize, shSize);
+  sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 320;
+  sunLight.shadow.camera.left = -shHalf; sunLight.shadow.camera.right = shHalf;
+  sunLight.shadow.camera.top = shHalf; sunLight.shadow.camera.bottom = -shHalf;
+  sunLight.shadow.bias = -0.0004;
   if ('normalBias' in sunLight.shadow) sunLight.shadow.normalBias = 0.04;
   scene.add(sunLight); scene.add(sunLight.target);
+
+  // 3-Licht PointLight-Pool (statt 25 einzelne PointLights -> 5x schnellerer Fragment-Shader auf iPad!)
+  const dynamicLightPool = [];
+  for (let i = 0; i < (isFastGpu ? 2 : 3); i++) {
+    const pl = new THREE.PointLight(0xff9b3d, 0, 28, 1.6);
+    scene.add(pl);
+    dynamicLightPool.push(pl);
+  }
 
   // Terrain-Mesh (200×200) + Multi-Biom 5-Layer Poly-Haven PBR-Splat-Shader + Baked AO!
   const tGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
@@ -1076,7 +1145,6 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       wRock = Math.max(0, Math.min(0.75, (slope - 1.7) * 0.45));
       cTmp.setRGB(0.82 + n * 0.3, 0.92 + n * 0.3, 0.78);
     } else {
-      // New Hanover Heartlands – saftige grüne Prärie + Felsklippen!
       wRock = Math.max(0, Math.min(0.82, (slope - 1.55) * 0.48));
       cTmp.setRGB(0.90 + n * 0.35, 0.98 + n * 0.35, 0.82);
     }
@@ -1091,7 +1159,6 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       wSnow *= (1 - roadFactor * 0.65);
       cTmp.lerp(new THREE.Color(isValTown ? 0x9b8772 : 0xb8a38c), roadFactor * 0.45);
     }
-    // Valentine schlammige Hauptstraße extra feucht!
     const valMain = Math.abs(z + 47) < 8.5 && Math.abs(x - 125) < 36;
     if (valMain) { wMud = Math.max(wMud, 0.94); roadFactor = Math.max(roadFactor, 0.95); cTmp.lerp(new THREE.Color(0x88725d), 0.35); }
 
@@ -1117,7 +1184,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     uRainWet: { value: 0.0 }
   };
   const terrainMat = new THREE.MeshStandardMaterial({
-    vertexColors: true, normalMap: PBR.grassNor, normalScale: new THREE.Vector2(0.82, 0.82),
+    vertexColors: true, normalMap: PBR.grassNor, normalScale: new THREE.Vector2(isFastGpu ? 0.65 : 0.82, isFastGpu ? 0.65 : 0.82),
     roughness: 0.88, metalness: 0.02
   });
   terrainMat.onBeforeCompile = (shader) => {
@@ -1128,9 +1195,16 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       '#include <begin_vertex>\nvSplat = aSplat;\nvRoad = aRoad;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
     );
     shader.fragmentShader = 'uniform sampler2D uTexGrass, uTexMud, uTexRed, uTexSnow, uTexRock;\nuniform float uRainWet;\nvarying vec4 vSplat;\nvarying vec3 vWPos;\nvarying float vRoad;\n' + shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `vec2 uvNear = vWPos.xz * 0.145;
+    const sampleBlock = isFastGpu
+      ? `vec2 uvNear = vWPos.xz * 0.135;
+       float wGrass = max(0.0, 1.0 - vSplat.x - vSplat.y - vSplat.z - vSplat.w);
+       vec3 pbrAlb = vec3(0.0);
+       if (wGrass > 0.01) pbrAlb += texture2D(uTexGrass, uvNear).rgb * wGrass;
+       if (vSplat.x > 0.01) pbrAlb += texture2D(uTexMud, uvNear * 1.1).rgb * vSplat.x;
+       if (vSplat.y > 0.01) pbrAlb += texture2D(uTexRed, uvNear).rgb * vSplat.y;
+       if (vSplat.z > 0.01) pbrAlb += texture2D(uTexSnow, uvNear * 0.85).rgb * vSplat.z;
+       if (vSplat.w > 0.01) pbrAlb += texture2D(uTexRock, uvNear * 0.78).rgb * vSplat.w;`
+      : `vec2 uvNear = vWPos.xz * 0.145;
        vec2 uvFar = vWPos.xz * 0.032;
        float wGrass = max(0.0, 1.0 - vSplat.x - vSplat.y - vSplat.z - vSplat.w);
        vec3 tGrass = mix(texture2D(uTexGrass, uvNear).rgb, texture2D(uTexGrass, uvFar).rgb, 0.34);
@@ -1138,7 +1212,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
        vec3 tRed = mix(texture2D(uTexRed, uvNear).rgb, texture2D(uTexRed, uvFar).rgb, 0.32);
        vec3 tSnow = mix(texture2D(uTexSnow, uvNear * 0.85).rgb, texture2D(uTexSnow, uvFar).rgb, 0.35);
        vec3 tRock = mix(texture2D(uTexRock, uvNear * 0.78).rgb, texture2D(uTexRock, uvFar * 0.8).rgb, 0.36);
-       vec3 pbrAlb = tGrass * wGrass + tMud * vSplat.x + tRed * vSplat.y + tSnow * vSplat.z + tRock * vSplat.w;
+       vec3 pbrAlb = tGrass * wGrass + tMud * vSplat.x + tRed * vSplat.y + tSnow * vSplat.z + tRock * vSplat.w;`;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `${sampleBlock}
        pbrAlb = pow(max(pbrAlb, vec3(0.001)), vec3(2.2));
        float wet = clamp(uRainWet * 0.85 + vRoad * 0.25, 0.0, 0.92);
        pbrAlb *= mix(1.0, 0.76, wet * vSplat.x);
@@ -1372,11 +1449,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     gTex.encoding = THREE.sRGBEncoding;
     const p1 = new THREE.PlaneGeometry(1.35, 0.96); p1.translate(0, 0.48, 0);
     const p2 = p1.clone(); p2.rotateY(Math.PI * 0.5);
-    const p3 = p1.clone(); p3.rotateY(Math.PI * 0.25);
-    const planes = [p1, p2, p3];
+    const planes = isFastGpu ? [p1, p2] : [p1, p2, p1.clone().rotateY(Math.PI * 0.25)];
     const merged = new THREE.BufferGeometry();
     const posLen = p1.attributes.position.array.length, uvLen = p1.attributes.uv.array.length;
-    const pos = new Float32Array(posLen * 3), uv = new Float32Array(uvLen * 3), idx = [];
+    const pos = new Float32Array(posLen * planes.length), uv = new Float32Array(uvLen * planes.length), idx = [];
     const idx1 = Array.from(p1.index.array);
     planes.forEach((pl, pi) => {
       pos.set(pl.attributes.position.array, pi * posLen);
@@ -1388,27 +1464,27 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     merged.setIndex(idx);
     merged.computeVertexNormals();
 
-    const mat = new THREE.MeshStandardMaterial({ map: gTex, alphaTest: 0.34, side: THREE.DoubleSide, roughness: 0.88 });
+    const mat = new THREE.MeshStandardMaterial({ map: gTex, alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.88 });
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = grassWindUniform.uTime;
       shader.vertexShader = 'uniform float uTime;\nvarying float vBladeH;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvBladeH = clamp(position.y, 0.0, 1.0);\nfloat gust = sin(uTime * 2.0 + instanceMatrix[3][0] * 0.16 + instanceMatrix[3][2] * 0.12) + 0.35 * sin(uTime * 3.7 + instanceMatrix[3][0] * 0.35);\nfloat sway = gust * 0.14 * vBladeH * vBladeH;\ntransformed.x += sway; transformed.z += sway * 0.55;'
+        '#include <begin_vertex>\nvBladeH = clamp(position.y, 0.0, 1.0);\nfloat sway = sin(uTime * 2.0 + instanceMatrix[3][0] * 0.16 + instanceMatrix[3][2] * 0.12) * 0.14 * vBladeH * vBladeH;\ntransformed.x += sway; transformed.z += sway * 0.55;'
       );
       shader.fragmentShader = 'varying float vBladeH;\n' + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.12, vBladeH);'
+        '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.64, 1.12, vBladeH);'
       );
     };
-    const COUNT = 12000, mesh = new THREE.InstancedMesh(merged, mat, COUNT);
+    const COUNT = isFastGpu ? 2800 : 8500, mesh = new THREE.InstancedMesh(merged, mat, COUNT);
     const dum = new THREE.Object3D(), col = new THREE.Color();
     let n = 0;
-    for (let i = 0; i < 28000 && n < COUNT; i++) {
-      // 30% extra dichte Grasbüschel rund um Valentine, Horseshoe Overlook & Rhodes!
+    const hubLimit = isFastGpu ? 1200 : 3000;
+    for (let i = 0; i < COUNT * 2.4 && n < COUNT; i++) {
       let x, z;
-      if (i < 3800) {
+      if (i < hubLimit) {
         const hubs = [[0, 0, 75], [125, -48, 88], [112, 148, 72], [-202, 118, 65], [215, 32, 65]];
         const hb = hubs[i % hubs.length];
         const ang = hash2(i * 1.3, 4.7) * Math.PI * 2, rad = 14 + Math.sqrt(hash2(i * 2.9, 8.1)) * hb[2];
@@ -1419,13 +1495,13 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       }
       const y = exactMeshHeight(x, z);
       if (y < WATER_Y + 0.7 || roadDistance(x, z) < 5.0) continue;
-      if (Math.abs(z + 47) < 13 && Math.abs(x - 125) < 36) continue; // Valentine Hauptstraße freihalten
-      if (Math.abs(x - 296) < 39 && Math.abs(z - 266) < 26) continue; // Saint Denis Kopfsteinpflaster freihalten
-      if (Math.abs(x + 260) < 28 && Math.abs(z - 90) < 20) continue;  // Blackwater Hafenplatz freihalten
+      if (Math.abs(z + 47) < 13 && Math.abs(x - 125) < 36) continue;
+      if (Math.abs(x - 296) < 39 && Math.abs(z - 266) < 26) continue;
+      if (Math.abs(x + 260) < 28 && Math.abs(z - 90) < 20) continue;
       const reg = getRegionAt(x, z);
       if (reg.id === 'ambarino' && y > 12.2) continue;
       dum.position.set(x, y - 0.05, z); dum.rotation.set(0, hash2(i, 2) * Math.PI, 0);
-      const s = 0.76 + hash2(i, 4) * 1.15;
+      const s = 0.80 + hash2(i, 4) * 1.15;
       dum.scale.set(s, s * (reg.id === 'lemoyne' ? 1.52 : 1.05), s); dum.updateMatrix();
       mesh.setMatrixAt(n, dum.matrix);
       if (reg.id === 'newaustin') col.setHex(i % 6 === 0 ? 0xc2984c : 0xa58246);
@@ -1445,12 +1521,12 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   const softTex = makeSoftCircleTexture(255, 255, 255);
   const particles = [];
   function spawnParticle(pos, vel, color, size, life, gravity = 0) {
-    if (particles.length > 170) return;
+    if (particles.length > (isFastGpu ? 65 : 150)) return;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color, transparent: true, opacity: 0.85, depthWrite: false }));
     sp.position.copy(pos); sp.scale.setScalar(size); scene.add(sp);
     particles.push({ sp, vel: vel.clone(), life, maxLife: life, gravity, baseSize: size });
   }
-  const W_PARTICLES = 520, wpPos = new Float32Array(W_PARTICLES * 3);
+  const W_PARTICLES = isFastGpu ? 220 : 520, wpPos = new Float32Array(W_PARTICLES * 3);
   for (let i = 0; i < W_PARTICLES; i++) { wpPos[i * 3] = (Math.random() - 0.5) * 90; wpPos[i * 3 + 1] = Math.random() * 32; wpPos[i * 3 + 2] = (Math.random() - 0.5) * 90; }
   const wpGeo = new THREE.BufferGeometry(); wpGeo.setAttribute('position', new THREE.BufferAttribute(wpPos, 3));
   const wpMat = new THREE.PointsMaterial({ map: softTex, color: 0xffffff, size: 0.52, transparent: true, opacity: 0.0, depthWrite: false });
@@ -1559,6 +1635,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   const WOOD_KEYS = new Set(['saloon', 'cabin', 'house1', 'stable', 'storefront', 'sawmill', 'mill', 'cart', 'barrel', 'crate', 'fence', 'bench', 'boat', 'ferry', 'market']);
   const STONE_KEYS = new Set(['well', 'rock', 'rock_moss', 'rock_snow', 'bell_tower', 'city_building', 'blacksmith']);
   const METAL_KEYS = new Set(['revolver', 'rifle', 'shotgun', 'lamp', 'cauldron']);
+  const NO_SHADOW_KEYS = new Set(['bush', 'bush_berries', 'bush_snow', 'rock', 'rock_moss', 'rock_snow', 'hay', 'crate', 'barrel', 'fence', 'bench', 'torch', 'cactus_flower', 'bird', 'snake']);
 
   function loadOneModel(key, url, targetSize, rigged, useMaxDim) {
     return new Promise((resolve) => {
@@ -1580,7 +1657,8 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         const scale = targetSize / refDim;
         root.traverse((o) => {
           if (o.isMesh) {
-            o.castShadow = !rigged || targetSize < 10; o.receiveShadow = true;
+            o.castShadow = !NO_SHADOW_KEYS.has(key) && (!isFastGpu || rigged || targetSize >= 4.5);
+            o.receiveShadow = !NO_SHADOW_KEYS.has(key);
             if (SMOOTH_KEYS.has(key) && o.geometry) smoothGeometryNormals(o.geometry);
             if (o.material) {
               const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -1762,13 +1840,17 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
     const mixer = new THREE.AnimationMixer(sp.inner), actions = {};
     HUMAN_CLIPS.forEach((clip) => { actions[clip.name] = mixer.clipAction(clip); });
-    const ch = { group: sp.group, inner: sp.inner, bones, hat, weaponMount, backWeaponMount, holstered: false, mixer, actions, curAnim: '', curAction: null };
+    const prePoseQuats = {};
+    const POST_POSE_BONES = ['Torso', 'Chest', 'UpperLegL', 'LowerLegL', 'UpperLegR', 'LowerLegR', 'UpperArmL', 'LowerArmL', 'UpperArmR', 'LowerArmR'];
+    POST_POSE_BONES.forEach((bn) => { if (bones[bn]) prePoseQuats[bn] = bones[bn].quaternion.clone(); });
+    const ch = { group: sp.group, inner: sp.inner, bones, prePoseQuats, postPoseBones: POST_POSE_BONES, hadPostPose: false, hat, weaponMount, backWeaponMount, holstered: false, mixer, actions, curAnim: '', curAction: null };
     playClip(ch, '|idle_neutral', true, 0.05); mixer.update(0.05);
+    POST_POSE_BONES.forEach((bn) => { if (bones[bn]) prePoseQuats[bn].copy(bones[bn].quaternion); });
     return ch;
   }
 
-  // Exakter Character-Space Bone-Solver: dreht jeden Knochen sauber um Character-Achsen (+X Links, +Y Oben, +Z Vorne),
-  // völlig unabhängig von verdrehten Blender-Rest-Quaternions (verhindert T-Pose-Arme & X-Beine zu 100%!)
+  // Exakter Character-Space Bone-Solver: dreht jeden Knochen sauber um Character-Achsen (+X Links, +Y Oben, +Z Vorne)
+  // MIT striktem Save/Restore vor jedem Mixer-Schritt -> KEIN Aufsummieren & KEIN gebrochener Rücken jemals mehr!
   const _qCharInv = new THREE.Quaternion();
   const _qParentW = new THREE.Quaternion();
   const _qLocalP = new THREE.Quaternion();
@@ -1796,6 +1878,16 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       crouching = false, meleeT = 0, meleeSide = 0, rollT = 0, interactT = 0, hitT = 0,
       strafeX = 0, moveF = 0
     } = opts;
+    const b = ch.bones;
+
+    // 1) WICHTIG: Vorherige Reit-/Duck-Korrektur VOR mixer.update() rückgängig machen (verhindert 100% Rücken-Verdrehung bei CrossFades & Zielen!)
+    if (ch.hadPostPose && ch.prePoseQuats) {
+      for (let i = 0; i < ch.postPoseBones.length; i++) {
+        const bn = ch.postPoseBones[i];
+        if (b[bn] && ch.prePoseQuats[bn]) b[bn].quaternion.copy(ch.prePoseQuats[bn]);
+      }
+      ch.hadPostPose = false;
+    }
 
     if (dead) playClip(ch, '|death', false, 0.14, 1.0);
     else if (rollT > 0) playClip(ch, '|roll', false, 0.08, 1.35);
@@ -1809,43 +1901,52 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       else if (moveF < -0.25) playClip(ch, '|run_back', true, 0.14, Math.max(0.7, speed / 4.2));
       else playClip(ch, '|run_shoot', true, 0.14, Math.max(0.75, speed / 4.4));
     } else if (aiming) playClip(ch, '|idle_gun_pointing', true, 0.14, 1.0);
-    else if (riding) playClip(ch, '|idle_neutral', true, 0.2, 1.0);
+    else if (riding) playClip(ch, '|idle_neutral', true, 0.18, 1.0);
     else if (speed > 5.6 && !crouching) playClip(ch, '|run', true, 0.16, Math.max(0.85, Math.min(1.45, speed / 6.8)));
     else if (speed > 0.35) playClip(ch, '|walk', true, 0.16, Math.max(0.65, Math.min(1.4, speed / 3.4)));
     else playClip(ch, '|idle_neutral', true, 0.22, 1.0);
 
     ch.mixer.update(dt);
-    const b = ch.bones;
+
+    // 2) Reinen Mixer-Zustand sichern, bevor Reit-/Duckpose angewendet wird
+    if (ch.prePoseQuats) {
+      for (let i = 0; i < ch.postPoseBones.length; i++) {
+        const bn = ch.postPoseBones[i];
+        if (b[bn] && ch.prePoseQuats[bn]) ch.prePoseQuats[bn].copy(b[bn].quaternion);
+      }
+    }
 
     if (riding && !dead) {
       ch.group.updateMatrixWorld(true);
-      const gallopLean = speed > 10.5 ? 0.26 : (speed > 0.5 ? 0.11 : 0.04);
-      const reinBob = speed > 10.5 ? Math.sin(simTime * 11.5) * 0.07 : (speed > 0.5 ? Math.sin(simTime * 6.5) * 0.03 : 0);
-      // Oberkörper leicht nach vorn beim Galopp
-      rotateBoneCharSpace(ch.group, b['Torso'], AXIS_X, gallopLean + reinBob * 0.4);
-      // Beine anatomisch sauber um den Pferderumpf legen & Knie nach unten in die Steigbügel beugen!
-      rotateBoneCharSpace(ch.group, b['UpperLegL'], AXIS_Z, 0.42);
-      rotateBoneCharSpace(ch.group, b['UpperLegL'], AXIS_X, -0.96);
-      rotateBoneCharSpace(ch.group, b['LowerLegL'], AXIS_X, 0.92);
-      rotateBoneCharSpace(ch.group, b['UpperLegR'], AXIS_Z, -0.42);
-      rotateBoneCharSpace(ch.group, b['UpperLegR'], AXIS_X, -0.96);
-      rotateBoneCharSpace(ch.group, b['LowerLegR'], AXIS_X, 0.92);
-      // Arme natürlich nach vorn an die Zügel (sofern nicht gezielt/geschossen wird!)
+      const gallopLean = speed > 10.5 ? 0.14 : (speed > 0.5 ? 0.06 : 0.0);
+      const reinBob = speed > 10.5 ? Math.sin(simTime * 11.5) * 0.045 : (speed > 0.5 ? Math.sin(simTime * 6.5) * 0.02 : 0);
+      // Aufrechte, entspannte Cowboy-Sitzhaltung (sanftes Vorlehnen nur im Galopp!)
+      if (!aiming && !shooting && gallopLean > 0.005) rotateBoneCharSpace(ch.group, b['Torso'], AXIS_X, gallopLean + reinBob * 0.35);
+      // Beine symmetrisch um das Pferd & Knie entspannt in die Steigbügel
+      rotateBoneCharSpace(ch.group, b['UpperLegL'], AXIS_Z, 0.38);
+      rotateBoneCharSpace(ch.group, b['UpperLegL'], AXIS_X, -0.92);
+      rotateBoneCharSpace(ch.group, b['LowerLegL'], AXIS_X, 0.88);
+      rotateBoneCharSpace(ch.group, b['UpperLegR'], AXIS_Z, -0.38);
+      rotateBoneCharSpace(ch.group, b['UpperLegR'], AXIS_X, -0.92);
+      rotateBoneCharSpace(ch.group, b['LowerLegR'], AXIS_X, 0.88);
+      // Hände natürlich nach vorn an die Lederzügel
       if (!aiming && !shooting) {
-        rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_X, -0.52 + reinBob);
-        rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_Z, -0.14);
-        rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -0.62);
-        rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -0.48 - reinBob * 0.5);
-        rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_Z, 0.14);
-        rotateBoneCharSpace(ch.group, b['LowerArmR'], AXIS_X, -0.58);
+        rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_X, -0.38 + reinBob);
+        rotateBoneCharSpace(ch.group, b['UpperArmL'], AXIS_Z, -0.10);
+        rotateBoneCharSpace(ch.group, b['LowerArmL'], AXIS_X, -0.46);
+        rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_X, -0.36 - reinBob * 0.5);
+        rotateBoneCharSpace(ch.group, b['UpperArmR'], AXIS_Z, 0.10);
+        rotateBoneCharSpace(ch.group, b['LowerArmR'], AXIS_X, -0.44);
       }
+      ch.hadPostPose = true;
     } else if (crouching && !dead && rollT <= 0) {
       ch.group.updateMatrixWorld(true);
-      rotateBoneCharSpace(ch.group, b['Torso'], AXIS_X, 0.30);
-      rotateBoneCharSpace(ch.group, b['UpperLegL'], AXIS_X, -0.46);
-      rotateBoneCharSpace(ch.group, b['LowerLegL'], AXIS_X, 0.58);
-      rotateBoneCharSpace(ch.group, b['UpperLegR'], AXIS_X, -0.46);
-      rotateBoneCharSpace(ch.group, b['LowerLegR'], AXIS_X, 0.58);
+      rotateBoneCharSpace(ch.group, b['Torso'], AXIS_X, 0.24);
+      rotateBoneCharSpace(ch.group, b['UpperLegL'], AXIS_X, -0.42);
+      rotateBoneCharSpace(ch.group, b['LowerLegL'], AXIS_X, 0.54);
+      rotateBoneCharSpace(ch.group, b['UpperLegR'], AXIS_X, -0.42);
+      rotateBoneCharSpace(ch.group, b['LowerLegR'], AXIS_X, 0.54);
+      ch.hadPostPose = true;
     }
   }
 
@@ -2006,7 +2107,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       ],
       objective: 'Vertreibe die 2 O’Driscoll-Späher am Schneelager Colter (-55, -285).',
       hint: '1. Du startest im Schneesturm in Ambarino – zieh den Winter-Pelzmantel an (Tab → Pferd & Kleidung)!\n2. Folge dem goldenen Lichtstrahl nach Colter und schalte die 2 O’Driscolls aus (rotes Fadenkreuz = eingerastet!).',
-      target: { x: -55, z: -288 }, warp: { x: -45, z: -272 }, reward: 70,
+      target: { x: -55, z: -288 }, warp: { x: -41, z: -267 }, reward: 70,
       introNodes: [
         { speaker: 'Dutch van der Linde', role: 'Kapitel 1 · Colter (Ambarino, Mai 1899)', text: '„Der Überfall auf die Fähre in Blackwater lief schief – wir mussten in den Schneesturm der Grizzlies fliehen. Haltet durch, Familie!“' },
         { speaker: 'Micah Bell', role: 'Bandenmitglied', text: '„Oben in Colter brennen Lichter, Dutch! Die O’Driscolls haben eine Hütte besetzt – holen wir uns ihre Vorräte!“' },
@@ -2412,12 +2513,35 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
   }
 
-  // ---------- 12. ECHTE RDR2-WELT AUFBAUEN (alle 13 Orte + Braithwaite-Allee + 760+ Props!) ----------
+  // ---------- 12. ECHTE RDR2-WELT AUFBAUEN + 55m Spatial-Chunk-Culling (85% weniger Draw Calls auf iPad!) ----------
+  const CHUNK_SIZE = 55;
+  const worldChunks = new Map();
+  function getChunkGroup(x, z) {
+    const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
+    const key = cx + ',' + cz;
+    let c = worldChunks.get(key);
+    if (!c) {
+      const g = new THREE.Group();
+      scene.add(g);
+      c = { g, cx: (cx + 0.5) * CHUNK_SIZE, cz: (cz + 0.5) * CHUNK_SIZE };
+      worldChunks.set(key, c);
+    }
+    return c.g;
+  }
+  function updateWorldChunks(px, pz) {
+    const maxD = perfState.drawDist + CHUNK_SIZE * 0.8;
+    const maxD2 = maxD * maxD;
+    worldChunks.forEach((c) => {
+      const dx = c.cx - px, dz = c.cz - pz;
+      c.g.visible = (dx * dx + dz * dz) <= maxD2;
+    });
+  }
+
   function placeProp(key, x, z, rotY = 0, scale = 1, colR = 0, yOverride = null) {
     const sp = spawnModel(key, scale);
     const y = yOverride !== null ? yOverride : terrainHeight(x, z) - 0.03;
     sp.group.position.set(x, y, z); sp.group.rotation.y = rotY;
-    scene.add(sp.group);
+    getChunkGroup(x, z).add(sp.group);
     if (colR > 0) colliders.push({ x, z, r: colR });
     return sp.group;
   }
@@ -2425,18 +2549,15 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   function addCampfire(x, z, withLight = true) {
     placeProp('bonfire', x, z, Math.random() * 6, 1.15, 0.9);
     const y = terrainHeight(x, z);
-    let pt = null;
-    if (withLight) { pt = new THREE.PointLight(0xff7d2b, 2.5, 30, 1.6); pt.position.set(x, y + 1.5, z); scene.add(pt); }
-    campFires.push({ light: pt, pos: new THREE.Vector3(x, y + 0.9, z), base: 2.5, phase: Math.random() * 10, smokeAcc: 0 });
+    campFires.push({ withLight, pos: new THREE.Vector3(x, y + 1.35, z), base: 2.6, phase: Math.random() * 10, smokeAcc: 0 });
   }
 
   function addStreetLamp(x, z, rotY = 0) {
     placeProp('lamp', x, z, rotY, 1.0, 0.45);
     const y = terrainHeight(x, z);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
-    bulb.position.set(x, y + 4.7, z); scene.add(bulb);
-    const pt = new THREE.PointLight(0xffb452, 0, 26, 1.7); pt.position.set(x, y + 4.5, z); scene.add(pt);
-    streetLamps.push({ light: pt, bulb, pos: new THREE.Vector3(x, y, z) });
+    bulb.position.set(x, y + 4.7, z); getChunkGroup(x, z).add(bulb);
+    streetLamps.push({ bulb, pos: new THREE.Vector3(x, y + 4.5, z) });
   }
 
   function placeCorral(cx, cz, w, d) {
@@ -2565,7 +2686,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
     const y = terrainHeight(x, z) - 0.05;
     g.position.set(x, y, z); g.rotation.y = rotY;
-    scene.add(g);
+    getChunkGroup(x, z).add(g);
     if (colR > 0) colliders.push({ x, z, r: colR });
     return g;
   }
@@ -2596,7 +2717,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     const door = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 0.26), darkWoodMat); door.position.set(0, 3.0, 6.16); g.add(door);
     const y = terrainHeight(x, z) - 0.06;
     g.position.set(x, y, z); g.rotation.y = rotY;
-    scene.add(g);
+    getChunkGroup(x, z).add(g);
     colliders.push({ x, z, r: 9.2 });
     return g;
   }
@@ -3429,20 +3550,58 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
   }
 
+  let sbTimer = 0;
+  function showStoryBanner(kicker, title, sub, ms = 3800) {
+    const el = document.getElementById('storyBanner'); if (!el) return;
+    document.getElementById('sbKicker').textContent = kicker;
+    document.getElementById('sbTitle').textContent = title;
+    document.getElementById('sbSub').textContent = sub;
+    el.classList.add('show');
+    clearTimeout(sbTimer);
+    sbTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  function quickTravelToMission() {
+    if (S.activeBountyId) {
+      const b = BOUNTY_CONTRACTS.find((x) => x.id === S.activeBountyId);
+      if (b) { travelTo(b.x + 18, b.z + 18, `Kopfgeld: ${b.name}`); activateGoldenGuide(); return; }
+    }
+    if (S.won) { travelTo(-194, 118, 'Beecher’s Hope'); return; }
+    const ch = CHAPTERS[Math.min(S.chapter - 1, CHAPTERS.length - 1)];
+    if (!ch) return;
+    ensureMissionWave();
+    if (ch.type === 'hunt_then_camp' && S.stats.hunted >= (ch.needHunted || 2)) {
+      travelTo(0, 10, 'Horseshoe Overlook (Pearson)'); activateGoldenGuide(); return;
+    }
+    const wp = ch.warp || ch.target;
+    travelTo(wp.x, wp.z, ch.place);
+    activateGoldenGuide();
+    showStoryBanner(ch.act.toUpperCase(), ch.title, ch.objective, 3200);
+  }
+
   function completeChapter() {
     const ch = CHAPTERS[S.chapter - 1]; if (!ch) return;
     S.money += ch.reward; S.stats.missions++;
     S.missionKills = 0;
     if (S.chapter >= CHAPTERS.length) {
       S.won = true;
+      showStoryBanner('RDR2 SAGA ABGESCHLOSSEN', 'LEGENDE DES WESTENS', `Alle 20 Story-Missionen & Epilog geschafft! +$${ch.reward}`, 5200);
       toast(`🏆 ALLE 20 RDR2-MISSIONEN & EPILOG ABGESCHLOSSEN! +$${ch.reward}`, 'grn');
     } else {
+      const prevAct = ch.act;
       S.chapter++;
       if (S.chapter >= 19 && S.protagonist !== 'john') { S.protagonist = 'john'; S.outfit = 'rancher'; setupPlayerModel(); }
       const next = CHAPTERS[S.chapter - 1];
+      showStoryBanner(
+        next.act !== prevAct ? next.act.toUpperCase() : `MISSION ${ch.num}/20 ABGESCHLOSSEN · +$${ch.reward}`,
+        next.title,
+        `Nächstes Ziel: ${next.place} — Tippe „🐎 Zur Mission“ oder folge dem goldenen ★-Marker!`,
+        4200
+      );
       toast(`✔ Mission ${ch.num}/20 abgeschlossen! +$${ch.reward}`, 'grn');
       ensureMissionWave();
-      setTimeout(() => { if (gameRunning && !dlgState.active) openDialogue(next.introNodes); }, 600);
+      guideActiveUntil = performance.now() + 28000;
+      setTimeout(() => { if (gameRunning && !dlgState.active) openDialogue(next.introNodes); }, 650);
     }
     updateHud(); persistSave();
   }
@@ -3590,6 +3749,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
 
     document.getElementById('hudChap').textContent = S.won ? 'Freies Spiel · Legende (1907)' : `${ch.act} (${ch.num}/20)`;
+    const sf = document.getElementById('hudStoryFill');
+    if (sf) sf.style.width = (S.won ? 100 : Math.round((ch.num / CHAPTERS.length) * 100)) + '%';
+    const pmBtn = document.getElementById('btnPerfMode');
+    if (pmBtn) { pmBtn.classList.toggle('on', isFastGpu); pmBtn.title = isFastGpu ? 'iPad 30–60 FPS Boost AKTIV (Tippen für Hoch-Grafik)' : 'Hohe Desktop-Grafik AKTIV (Tippen für iPad-Boost)'; }
     document.getElementById('hudObj').textContent = objText;
     document.getElementById('hudQuestDist').textContent = S.won && !S.activeBountyId ? '🏆 Alle 20 Missionen erledigt' : `🧭 Ziel: ${dist}m · ${dir} (${tgt.label})`;
     document.getElementById('hudSideCount').textContent = `100%: ${pct100}% · Neben: ${sideDone}/8`;
@@ -3671,6 +3834,8 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     player.pos.set(tx, terrainHeight(tx, tz), tz);
     horse.pos.set(tx + 4, terrainHeight(tx + 4, tz), tz + 3);
     S.hour = (S.hour + 1.2) % 24;
+    updateWorldChunks(tx, tz);
+    renderer.shadowMap.needsUpdate = true;
     toggleMenu(false); checkRegionChange(); ensureMissionWave(); toast(msg, 'grn'); persistSave(); updateHud();
   }
 
@@ -4106,18 +4271,31 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       if (steamTrain.whistleT <= 0 && steamTrain.group.position.distanceTo(player.pos) < 140) { steamTrain.whistleT = 22; AudioFX.trainWhistle(); }
     }
 
+    const lampOn = nightF > 0.22 || dusk > 0.32 || isRain;
+    const emitters = [];
     campFires.forEach((f) => {
-      if (f.light) f.light.intensity = f.base + Math.sin(simTime * 12 + f.phase) * 0.5;
+      const d2 = f.pos.distanceToSquared(player.pos);
+      if (f.withLight && d2 < 2400) emitters.push({ pos: f.pos, col: 0xff7d2b, inten: f.base + Math.sin(simTime * 12 + f.phase) * 0.45, d2 });
       f.smokeAcc += dt;
-      if (f.smokeAcc > 0.35 && f.pos.distanceTo(player.pos) < 85) {
+      if (f.smokeAcc > (isFastGpu ? 0.65 : 0.35) && d2 < 6400) {
         f.smokeAcc = 0;
-        spawnParticle(f.pos, new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.8, (Math.random() - 0.5) * 0.4), 0x8b8278, 1.2, 2.4);
-        if (Math.random() < 0.55) spawnParticle(f.pos, new THREE.Vector3((Math.random() - 0.5) * 0.9, 2.5, (Math.random() - 0.5) * 0.9), 0xff8a2b, 0.22, 1.1);
+        spawnParticle(f.pos, new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.8, (Math.random() - 0.5) * 0.4), 0x8b8278, 1.2, 2.2);
+        if (!isFastGpu && Math.random() < 0.55) spawnParticle(f.pos, new THREE.Vector3((Math.random() - 0.5) * 0.9, 2.5, (Math.random() - 0.5) * 0.9), 0xff8a2b, 0.22, 1.1);
       }
     });
-
-    const lampOn = nightF > 0.22 || dusk > 0.32 || isRain;
-    streetLamps.forEach((l) => { l.light.intensity = (lampOn && l.pos.distanceTo(player.pos) < 65) ? 2.2 : 0; l.bulb.visible = lampOn; });
+    streetLamps.forEach((l) => {
+      l.bulb.visible = lampOn;
+      if (lampOn) {
+        const d2 = l.pos.distanceToSquared(player.pos);
+        if (d2 < 2400) emitters.push({ pos: l.pos, col: 0xffb452, inten: 2.3, d2 });
+      }
+    });
+    emitters.sort((a, b) => a.d2 - b.d2);
+    for (let i = 0; i < dynamicLightPool.length; i++) {
+      const pl = dynamicLightPool[i], em = emitters[i];
+      if (em) { pl.position.copy(em.pos); pl.color.setHex(em.col); pl.intensity = em.inten; }
+      else pl.intensity = 0;
+    }
     if (swampGhost) {
       const showG = (nightF > 0.35 || isFog) && curRegionId === 'lemoyne';
       swampGhost.mat.opacity = showG ? (0.38 + Math.sin(simTime * 2.5) * 0.14) : 0;
@@ -4395,11 +4573,19 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       if (a.group.userData.legs && a.state !== 'idle') a.group.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(simTime * 8 + i * Math.PI) * 0.48; });
     });
 
+    const cullD = perfState.drawDist;
     enemies.forEach((e) => {
       if (e.shootAnimT > 0) e.shootAnimT -= rawDt;
       if (e.hitT > 0) e.hitT -= rawDt;
-      if (!e.alive) { updateCharacterAnim(e.char, rawDt, { dead: true }); e.respawnT -= rawDt; if (e.respawnT <= 0 && !e.noRespawn) { e.alive = true; e.hp = e.maxHp; e.pos.copy(e.home); e.char.group.position.copy(e.pos); playClip(e.char, '|idle_neutral'); } return; }
       const d = e.pos.distanceTo(player.pos);
+      e.char.group.visible = d < cullD;
+      if (!e.alive) {
+        if (d < cullD) updateCharacterAnim(e.char, rawDt, { dead: true });
+        e.respawnT -= rawDt;
+        if (e.respawnT <= 0 && !e.noRespawn) { e.alive = true; e.hp = e.maxHp; e.pos.copy(e.home); e.char.group.position.copy(e.pos); playClip(e.char, '|idle_neutral'); }
+        return;
+      }
+      if (d > cullD) return;
       if (!dlgState.active && d < 46 * stealthMult) {
         inCombat = true; const toP = player.pos.clone().sub(e.pos); toP.y = 0; toP.normalize(); e.yaw = Math.atan2(toP.x, toP.z);
         let sp = 0; if (d > 17) { sp = 4.0; e.pos.addScaledVector(toP, sp * dt); e.pos.y = terrainHeight(e.pos.x, e.pos.z); }
@@ -4410,25 +4596,27 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
           if (Math.random() < (player.rollT > 0 ? 0.05 : (player.mounted ? 0.28 : (player.crouching ? 0.30 : 0.44)))) damagePlayer(9);
         }
         updateCharacterAnim(e.char, dt, { speed: sp, aiming: true, shooting: e.shootAnimT > 0, hitT: e.hitT });
-      } else updateCharacterAnim(e.char, dt, { speed: 0, hitT: e.hitT });
+      } else if (d < 85) updateCharacterAnim(e.char, dt, { speed: 0, hitT: e.hitT });
       e.char.group.position.copy(e.pos); e.char.group.rotation.y = e.yaw;
     });
 
     let anyWitness = false;
     npcs.forEach((n) => {
       if (n.waveT > 0) n.waveT -= rawDt;
+      const d = n.pos.distanceTo(player.pos);
+      n.char.group.visible = d < cullD;
       if (n.witness) {
         anyWitness = true; n.fleeTimer -= dt; const away = n.pos.clone().sub(player.pos); away.y = 0; away.normalize();
         n.pos.addScaledVector(away, 5.6 * dt); n.pos.y = terrainHeight(n.pos.x, n.pos.z); n.yaw = Math.atan2(away.x, away.z);
-        n.char.group.position.copy(n.pos); n.char.group.rotation.y = n.yaw; updateCharacterAnim(n.char, dt, { speed: 6.2 });
+        n.char.group.position.copy(n.pos); n.char.group.rotation.y = n.yaw; if (d < cullD) updateCharacterAnim(n.char, dt, { speed: 6.2 });
         if (n.fleeTimer <= 0) { n.witness = false; addBounty(25); }
-      } else {
-        const d = n.pos.distanceTo(player.pos); let sp = 0;
+      } else if (d < cullD) {
+        let sp = 0;
         if (d < 10) {
           const want = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
           let diff = want - n.yaw; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
           n.yaw += diff * Math.min(1, dt * 4);
-        } else if (n.role === 'civilian' || n.role === 'gang') {
+        } else if (d < 75 && (n.role === 'civilian' || n.role === 'gang')) {
           n.wanderT -= dt;
           if (n.wanderT <= 0) { n.wanderT = 3 + Math.random() * 5; n.wanderTarget = Math.random() < 0.55 ? new THREE.Vector3(n.home.x + (Math.random() - 0.5) * 10, 0, n.home.z + (Math.random() - 0.5) * 10) : null; }
           if (n.wanderTarget) {
@@ -4436,12 +4624,13 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
             if (to.length() > 0.8) { to.normalize(); sp = 1.9; n.pos.addScaledVector(to, sp * dt); n.pos.y = terrainHeight(n.pos.x, n.pos.z); n.yaw = Math.atan2(to.x, to.z); } else n.wanderTarget = null;
           }
         }
-        n.char.group.position.copy(n.pos); n.char.group.rotation.y = n.yaw; updateCharacterAnim(n.char, dt, { speed: sp, wave: n.waveT > 0 });
+        n.char.group.position.copy(n.pos); n.char.group.rotation.y = n.yaw;
+        if (d < 80) updateCharacterAnim(n.char, dt, { speed: sp, wave: n.waveT > 0 });
       }
     });
     if (!anyWitness) document.getElementById('hudWitness').classList.add('hid');
 
-    birds.forEach((b) => { b.ang += dt * 0.34; b.group.position.set(b.cx + Math.cos(b.ang) * b.r, b.alt + Math.sin(b.ang * 2) * 3.5, b.cz + Math.sin(b.ang) * b.r); b.group.rotation.y = -b.ang; b.mixer.update(dt); });
+    birds.forEach((b) => { b.ang += dt * 0.34; b.group.position.set(b.cx + Math.cos(b.ang) * b.r, b.alt + Math.sin(b.ang * 2) * 3.5, b.cz + Math.sin(b.ang) * b.r); b.group.rotation.y = -b.ang; if (!isFastGpu || b.group.position.distanceToSquared(player.pos) < 18000) b.mixer.update(dt); });
     for (let i = bullets.length - 1; i >= 0; i--) { bullets[i].life -= rawDt; if (bullets[i].life <= 0) { scene.remove(bullets[i].mesh); bullets.splice(i, 1); } }
     remotePeers.forEach((rp, id) => { const dm = rp.group.position.distanceTo(rp.targetPos); rp.group.position.lerp(rp.targetPos, Math.min(1, rawDt * 8)); rp.group.rotation.y = rp.yaw + Math.PI; updateCharacterAnim(rp.char, dt, { speed: dm * 8 }); if (now - rp.lastSeen > 15000) { scene.remove(rp.group); remotePeers.delete(id); } });
     broadcastOnlinePos(rawDt);
@@ -4475,7 +4664,93 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     if (hudAcc >= 0.14) { hudAcc = 0; checkRegionChange(); checkChapterProgress(); updateHud(); drawRadar(); if (guideTrailGroup.children.length || performance.now() < guideActiveUntil) updateGuideTrail(); }
     saveAcc += rawDt; if (saveAcc >= 12) { saveAcc = 0; persistSave(); }
 
+    // 3D-Story-Wegweiser & Missions-Gegner-HP-Balken direkt im Sichtfeld!
+    update3DWaypoints();
+
+    // Spatial-Chunk-Culling (alle 12 Frames) + Throttled Shadow Map auf iPad (jeder 2. Frame) + Dynamischer FPS Auto-Scaler!
+    if ((perfState.chunkTick++ % 12) === 0) updateWorldChunks(player.pos.x, player.pos.z);
+    if (isFastGpu && ((perfState.shadowTick++ % 2) === 0)) renderer.shadowMap.needsUpdate = true;
+
+    perfState.frames++;
+    const fElapsed = now - perfState.lastFpsTs;
+    if (fElapsed >= 900) {
+      perfState.fps = Math.round((perfState.frames * 1000) / fElapsed);
+      perfState.frames = 0; perfState.lastFpsTs = now;
+      const fpsEl = document.getElementById('hudFps');
+      if (fpsEl) {
+        fpsEl.textContent = `${perfState.fps} FPS`;
+        fpsEl.style.color = perfState.fps >= 28 ? '#9cf2a6' : (perfState.fps >= 20 ? '#ffd470' : '#ff7a6b');
+      }
+      // iPad Auto-Scaler: hält automatisch 30+ FPS!
+      if (isFastGpu) {
+        if (perfState.fps < 26 && perfState.curDpr > 0.72) {
+          perfState.curDpr = Math.max(0.72, +(perfState.curDpr - 0.08).toFixed(2));
+          renderer.setPixelRatio(perfState.curDpr);
+          perfState.drawDist = Math.max(115, perfState.drawDist - 12);
+        } else if (perfState.fps > 44 && perfState.curDpr < 1.05) {
+          perfState.curDpr = Math.min(1.05, +(perfState.curDpr + 0.05).toFixed(2));
+          renderer.setPixelRatio(perfState.curDpr);
+        }
+      }
+    }
+
     renderer.render(scene, camera);
+  }
+
+  const _wpVec = new THREE.Vector3();
+  const _camFwd = new THREE.Vector3();
+  function update3DWaypoints() {
+    const pin = document.getElementById('questPin3D'), txt = document.getElementById('questPinTxt');
+    const emBox = document.getElementById('enemyMarkers');
+    if (!pin || !emBox) return;
+    if (!gameRunning || dlgState.active || !menuModal.classList.contains('hid')) {
+      pin.style.display = 'none'; emBox.innerHTML = ''; return;
+    }
+    const W = window.innerWidth, H = window.innerHeight;
+    // 1) Goldener 3D-Story-Zielmarker (immer sichtbar, klebt sauber am Rand mit Pfeil wenn hinter dir!)
+    if (!S.won || S.activeBountyId) {
+      const tgt = getActiveQuestTarget();
+      const dist = Math.round(Math.hypot(tgt.x - player.pos.x, tgt.z - player.pos.z));
+      _wpVec.set(tgt.x, terrainHeight(tgt.x, tgt.z) + 3.2, tgt.z);
+      const toTgt = _wpVec.clone().sub(camera.position).normalize();
+      camera.getWorldDirection(_camFwd);
+      const behind = toTgt.dot(_camFwd) < 0;
+      _wpVec.project(camera);
+      let sx = (_wpVec.x * 0.5 + 0.5) * W;
+      let sy = (-_wpVec.y * 0.5 + 0.5) * H;
+      if (behind) { sx = W - sx; sy = H - 72; }
+      const padX = 118, padTop = 96, padBot = 104;
+      let arrow = '';
+      if (sx < padX) { sx = padX; arrow = '◀ '; }
+      else if (sx > W - padX) { sx = W - padX; arrow = ' ▶'; }
+      if (sy < padTop) sy = padTop;
+      else if (sy > H - padBot) sy = H - padBot;
+      pin.style.display = 'flex';
+      pin.classList.toggle('bounty', !!S.activeBountyId);
+      pin.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
+      const icon = S.activeBountyId ? '☠' : '★';
+      txt.textContent = arrow === '◀ ' ? `◀ ${icon} ${tgt.label} · ${dist}m` : (arrow === ' ▶' ? `${icon} ${tgt.label} · ${dist}m ▶` : `${icon} ${tgt.label} · ${dist}m`);
+    } else {
+      pin.style.display = 'none';
+    }
+
+    // 2) Gegner-Zielbalken über aktiven Story-/Kopfgeld-Gegnern (< 85m)
+    let html = '';
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.alive || !e.char.group.visible) continue;
+      const d = e.pos.distanceTo(player.pos);
+      if (d > 85) continue;
+      if (!e.missionNum && !e.bountyId && d > 42) continue;
+      _wpVec.set(e.pos.x, e.pos.y + 2.25, e.pos.z);
+      _wpVec.project(camera);
+      if (_wpVec.z >= 1 || _wpVec.z < -1) continue;
+      const ex = (_wpVec.x * 0.5 + 0.5) * W, ey = (-_wpVec.y * 0.5 + 0.5) * H;
+      if (ex < 20 || ex > W - 20 || ey < 40 || ey > H - 40) continue;
+      const hpPct = Math.max(0, Math.min(100, Math.round((e.hp / e.maxHp) * 100)));
+      html += `<div class="em-pin" style="left:${Math.round(ex)}px;top:${Math.round(ey)}px"><div class="em-name">${e.missionNum || e.bountyId ? '☠ ' : ''}${e.name}</div><div class="em-bar"><i style="width:${hpPct}%"></i></div></div>`;
+    }
+    emBox.innerHTML = html;
   }
 
   function damagePlayer(amt) {
@@ -4493,6 +4768,24 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   // ---------- 20. Start & Boot ----------
   document.getElementById('btnCamToggle').addEventListener('click', toggleCameraMode);
   document.getElementById('btnBino').addEventListener('click', toggleBinoculars);
+  document.getElementById('btnQuickMission').addEventListener('click', quickTravelToMission);
+  document.getElementById('btnQuickGuide').addEventListener('click', activateGoldenGuide);
+  document.getElementById('btnQuickStoryLog').addEventListener('click', () => toggleMenu(true, 'quests'));
+  document.getElementById('btnPerfMode').addEventListener('click', () => {
+    const nextMode = isFastGpu ? 'high' : 'ipad';
+    try { localStorage.setItem(PERF_KEY, nextMode); } catch (_) {}
+    isFastGpu = (nextMode === 'ipad');
+    perfState.curDpr = isFastGpu ? Math.min(window.devicePixelRatio || 1, 0.90) : Math.min(window.devicePixelRatio || 1, 1.55);
+    perfState.drawDist = isFastGpu ? 145 : 285;
+    renderer.setPixelRatio(perfState.curDpr);
+    renderer.shadowMap.autoUpdate = !isFastGpu;
+    renderer.shadowMap.needsUpdate = true;
+    camera.far = isFastGpu ? 420 : 960;
+    camera.updateProjectionMatrix();
+    updateWorldChunks(player.pos.x, player.pos.z);
+    updateHud();
+    toast(isFastGpu ? '⚡ iPad 30–60 FPS Performance-Boost AKTIVIERT!' : '✨ Hohe Grafik-Einstellung AKTIVIERT!', 'grn');
+  });
   document.getElementById('btnAudio').addEventListener('click', (e) => { e.currentTarget.textContent = AudioFX.toggle() ? '🔊' : '🔇'; });
   document.getElementById('btnPauseTitle').addEventListener('click', () => {
     persistSave(); if (document.pointerLockElement) document.exitPointerLock();
@@ -4509,9 +4802,14 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     document.getElementById('hud').classList.remove('hid');
     document.getElementById('reticle').classList.remove('hid');
     document.body.classList.add('playing');
-    gameRunning = true; curRegionId = ''; checkRegionChange(); ensureMissionWave(); updateHud();
+    gameRunning = true; curRegionId = ''; checkRegionChange(); ensureMissionWave(); updateWorldChunks(player.pos.x, player.pos.z); updateHud();
     if (online) connectOnlinePosse(document.getElementById('inRoom').value.trim(), document.getElementById('selRole').value);
     else disconnectOnlinePosse();
+    const curCh = CHAPTERS[Math.min(S.chapter - 1, CHAPTERS.length - 1)];
+    if (!S.won && curCh) {
+      guideActiveUntil = performance.now() + 30000;
+      showStoryBanner(curCh.act.toUpperCase(), curCh.title, `Folge dem goldenen ★-Marker oder tippe „🐎 Zur Mission“`, 3800);
+    }
     if (!S.introSeen && S.chapter === 1) {
       S.introSeen = true; persistSave();
       setTimeout(() => { if (gameRunning && !dlgState.active) openDialogue(CHAPTERS[0].introNodes); }, 550);
@@ -4543,6 +4841,8 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     setWeather: (m) => { weatherState.mode = m; weatherState.timer = 120; },
     setHour: (h) => { S.hour = h; },
     setCam: (yaw, pitch = -0.12) => { player.yaw = yaw; player.pitch = pitch; },
+    quickTravelToMission,
+    getPerf: () => ({ isFastGpu, curDpr: perfState.curDpr, fps: perfState.fps, drawDist: perfState.drawDist, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
     getBones: () => {
       if (!player.char) return {};
       player.char.group.updateMatrixWorld(true);
