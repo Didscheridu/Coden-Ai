@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v18'; // v18: Abendrot 1899 baked player/NPC animations, cinematic story dialogues & RDR2 map with steam train
+const SHELL_CACHE = 'coden-shell-v19'; // v19: Abendrot 1899 exact ground collision, RDR2 map expansion, aim-assist & quest help system
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [
