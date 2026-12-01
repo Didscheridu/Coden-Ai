@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v23'; // v23: Abendrot 1899 fixed boots, mount/talk/weapon anims, multi-stage story, tight hitboxes, deadly AI, multi-touch & emoji-free RDR2 UI
+const SHELL_CACHE = 'coden-shell-v24'; // v23: Abendrot 1899 fixed boots, mount/talk/weapon anims, multi-stage story, tight hitboxes, deadly AI, multi-touch & emoji-free RDR2 UI
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [

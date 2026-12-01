@@ -42,6 +42,23 @@ button{font:inherit;color:inherit;cursor:pointer}
 #cinTop{top:0}
 #cinBot{bottom:0}
 body.cinematic #cinTop,body.cinematic #cinBot{height:9vh}
+body.dead-cutscene #cinTop,body.dead-cutscene #cinBot{height:11.5vh}
+body.dead-cutscene #hud,body.dead-cutscene #touchUI,body.dead-cutscene #reticle,body.dead-cutscene #lockTag,body.dead-cutscene #questPin3D,body.dead-cutscene #enemyMarkers{opacity:0!important;pointer-events:none!important}
+body.dead-cutscene canvas#gl{filter:grayscale(.72) contrast(1.24) brightness(.80) sepia(.18);transition:filter 1.05s ease}
+#deathCutscene{position:fixed;inset:0;z-index:38;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .45s ease,visibility .45s ease;display:flex;align-items:center;justify-content:center;padding:20px}
+#deathCutscene.show{opacity:1;visibility:visible}
+#deathCutscene .dc-wash{position:absolute;inset:0;background:radial-gradient(circle at 50% 48%,rgba(24,8,6,.12) 18%,rgba(92,14,10,.56) 72%,rgba(8,4,3,.88) 100%);pointer-events:none}
+#deathCutscene .dc-center{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;opacity:0;transform:scale(1.16);transition:opacity .75s ease,transform .85s cubic-bezier(.16,1,.3,1);pointer-events:none;max-width:min(520px,90vw)}
+#deathCutscene.show-text .dc-center{opacity:1;transform:scale(1);pointer-events:auto}
+#deathCutscene .dc-rule{width:min(320px,68vw);height:1px;background:linear-gradient(90deg,transparent,rgba(201,59,43,.92),rgba(232,193,122,.7),rgba(201,59,43,.92),transparent)}
+#deathCutscene .dc-title{font-family:var(--serif);font-size:clamp(54px,11vw,108px);font-weight:900;letter-spacing:.26em;padding-left:.26em;line-height:.95;color:#d63122;text-transform:uppercase;text-shadow:0 6px 28px rgba(0,0,0,.95),0 0 42px rgba(190,28,18,.62)}
+#deathCutscene .dc-cause{font-family:var(--serif);font-size:clamp(14px,2.2vw,19px);color:#f5e6ce;letter-spacing:.08em;text-transform:uppercase;text-shadow:0 2px 10px #000}
+#deathCutscene .dc-meta{font-size:13px;color:rgba(226,204,176,.85);background:rgba(14,8,6,.74);border:1px solid rgba(218,176,120,.28);border-radius:6px;padding:6px 14px;text-shadow:0 1px 4px #000}
+#btnDeathRespawn{margin-top:8px;padding:10px 24px;border-radius:7px;border:1.5px solid rgba(232,193,122,.72);background:linear-gradient(180deg,rgba(168,36,24,.94),rgba(98,18,12,.96));color:#fff5e6;font-family:var(--serif);font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.78);transition:transform .12s,filter .15s}
+#btnDeathRespawn:hover{filter:brightness(1.14)}
+#btnDeathRespawn:active{transform:scale(.96)}
+#dcBlack{position:fixed;inset:0;z-index:44;background:#050302;opacity:0;pointer-events:none;transition:opacity .52s ease}
+#dcBlack.on{opacity:1}
 
 /* Interactive Story Dialogue UI */
 #dlgOverlay{position:fixed;inset:0;z-index:28;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 16px max(11vh,22px)}
@@ -401,6 +418,20 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   <div class="sb-sub" id="sbSub">Die Van-der-Linde-Bande flieht durch die verschneiten Grizzlies</div>
   <div class="sb-line"></div>
 </div>
+
+<!-- Cinematic RDR2-Style Death Cutscene Overlay -->
+<div id="deathCutscene" aria-live="assertive">
+  <div class="dc-wash"></div>
+  <div class="dc-center">
+    <div class="dc-rule"></div>
+    <div class="dc-title">TOT</div>
+    <div class="dc-rule"></div>
+    <div class="dc-cause" id="dcCause">Im Kampf gefallen</div>
+    <div class="dc-meta" id="dcMeta">-$15 Arztkosten · Du erwachst im Lager</div>
+    <button id="btnDeathRespawn" type="button">Wiederaufstehen</button>
+  </div>
+</div>
+<div id="dcBlack"></div>
 
 <!-- Interactive Cinematic Dialogue UI -->
 <div id="dlgOverlay" class="hid">
@@ -827,6 +858,13 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       trainWhistle() { tone(392, 0.55, 'sawtooth', 0.04, 385); tone(494, 0.55, 'triangle', 0.035, 488); },
       voice(pitch = 165) { tone(pitch + Math.random() * 24, 0.055, 'triangle', 0.035, pitch * 0.94); },
       deadEyeOn() { tone(92, 0.55, 'sine', 0.24, 46); tone(184, 0.35, 'triangle', 0.08, 110); },
+      death() {
+        // Tiefer Western-Totenglocken-Schlag + dramatischer Herzschlag-Bass
+        noise(0.55, 0.26, 220);
+        tone(78, 1.35, 'sine', 0.30, 34);
+        tone(146.8, 1.85, 'triangle', 0.14, 110);
+        setTimeout(() => { tone(110, 1.5, 'sine', 0.16, 65); tone(220, 1.1, 'triangle', 0.07, 164.8); }, 340);
+      },
       mark() { tone(680, 0.08, 'triangle', 0.12, 920); },
       hoof() { noise(0.05, 0.065, 340); },
       jump() { tone(130, 0.16, 'sine', 0.09, 210); },
@@ -2164,6 +2202,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     shootCd: 0, shootAnimT: 0, recoil: 0, reloadAnim: 0,
     gunReadyT: 0, drawT: 0, weaponPose: 0,
     mountAnim: { active: false, mounting: true, t: 0, dur: 0.56, startPos: new THREE.Vector3(), startYaw: 0 },
+    death: { active: false, t: 0, fading: false, cause: '', camYaw: 0, fromHorse: false, wasFirstPerson: false, fallVel: new THREE.Vector3(), hitGround: false },
     meleeT: 0, meleeSide: 0, rollT: 0, rollDir: new THREE.Vector3(0, 0, -1), interactT: 0, hitT: 0,
     char: null, fpWeapon: null, wepMeshes: [], fpWepMeshes: []
   };
@@ -3734,6 +3773,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     if (!gameRunning) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     const k = e.code;
+    if (player.death.active) { if (k === 'Space' || k === 'Enter' || k === 'KeyE') { e.preventDefault(); requestDeathRespawn(); } return; }
     if (dlgState.active) { if (k === 'Space' || k === 'Enter' || k === 'KeyE') { e.preventDefault(); advanceDialogue(); } return; }
     keys[k] = true;
     if (k === 'Tab' || k === 'KeyI') { e.preventDefault(); toggleMenu(); return; }
@@ -4031,7 +4071,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   }
 
   function fireWeapon(forcedTarget = null) {
-    if (player.mountAnim.active) return;
+    if (player.mountAnim.active || player.death.active) return;
     const w = WEAPONS[S.wepIdx];
     if (player.shootCd > 0 && !forcedTarget) return;
     if (S.mag[S.wepIdx] <= 0) return reloadWeapon();
@@ -5140,10 +5180,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       renderer.render(scene, camera); return;
     }
 
-    const dt = player.deadEye ? rawDt * 0.22 : rawDt;
+    const dt = player.death.active ? rawDt * (player.death.t < 1.6 ? 0.34 : 0.18) : (player.deadEye ? rawDt * 0.22 : rawDt);
     simTime += dt; S.stats.playSec += rawDt;
     updateDayNightAndAtmosphere(rawDt);
-    if (!dlgState.active) updateNeeds(rawDt);
+    if (!dlgState.active && !player.death.active) updateNeeds(rawDt);
 
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i]; p.life -= rawDt;
@@ -5170,7 +5210,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       activeMissionObj.ring.material.opacity = 0.55 + Math.sin(simTime * 4.5) * 0.25;
     }
 
-    // 1) Bewegung + EXAKTE Boden-Kollision + Animiertes Pferd-Auf-/Absteigen + Rolle/Schleichen!
+    // 1) Bewegung + EXAKTE Boden-Kollision + Animiertes Pferd-Auf-/Absteigen + Death-Cutscene-Physik!
     const moveZ = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - touchMove.y;
     const moveX = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touchMove.x;
     const sprinting = !!(keys.ShiftLeft || keys.ShiftRight || touchMove.sprint || player.sprintLock);
@@ -5178,7 +5218,25 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
 
     let moveSpeed = 0, turnDiff = 0, curMountP = -1;
-    if (player.mountAnim.active) {
+    if (player.death.active) {
+      const ds = player.death;
+      ds.t += rawDt;
+      // Falls vom Pferd gefallen: physischer Sturz auf den Boden + Staubwolke
+      if (ds.fromHorse && !ds.hitGround) {
+        ds.fallVel.y -= 13.5 * rawDt;
+        player.pos.addScaledVector(ds.fallVel, rawDt);
+        const gy = Math.max(WATER_Y - 0.1, terrainHeight(player.pos.x, player.pos.z));
+        if (player.pos.y <= gy) {
+          player.pos.y = gy; ds.hitGround = true;
+          for (let i = 0; i < 8; i++) spawnParticle(new THREE.Vector3(player.pos.x, gy + 0.15, player.pos.z), new THREE.Vector3((Math.random() - 0.5) * 2.2, 0.7 + Math.random() * 0.8, (Math.random() - 0.5) * 2.2), 0xbaa080, 0.7, 0.95);
+        }
+      }
+      if (ds.t >= 0.52) {
+        const dcEl = document.getElementById('deathCutscene');
+        if (dcEl && !dcEl.classList.contains('show-text')) dcEl.classList.add('show-text');
+      }
+      if (ds.t >= 4.4 && !ds.fading) requestDeathRespawn(true);
+    } else if (player.mountAnim.active) {
       const ma = player.mountAnim;
       ma.t += rawDt;
       const frac = Math.min(1, ma.t / ma.dur);
@@ -5243,8 +5301,11 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       }
     }
 
-    if (!player.mounted && !player.mountAnim.active) player.pos.y = Math.max(WATER_Y - 0.1, terrainHeight(player.pos.x, player.pos.z));
-    else horse.pos.y = Math.max(WATER_Y - 0.08, terrainHeight(horse.pos.x, horse.pos.z));
+    if (!player.mounted && !player.mountAnim.active && !(player.death.active && player.death.fromHorse && !player.death.hitGround)) {
+      player.pos.y = Math.max(WATER_Y - 0.1, terrainHeight(player.pos.x, player.pos.z));
+    } else if (player.mounted) {
+      horse.pos.y = Math.max(WATER_Y - 0.08, terrainHeight(horse.pos.x, horse.pos.z));
+    }
 
     if (horse.jumpY > 0 || horse.jumpVel > 0) { horse.jumpY += horse.jumpVel * dt; horse.jumpVel -= 22 * dt; if (horse.jumpY <= 0) { horse.jumpY = 0; horse.jumpVel = 0; } }
     const hFY = terrainHeight(horse.pos.x + Math.sin(horse.yaw) * 1.6, horse.pos.z + Math.cos(horse.yaw) * 1.6);
@@ -5254,11 +5315,11 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 
     if (!player.mounted) {
       const distH = horse.pos.distanceTo(player.pos);
-      if (horse.called && !player.mountAnim.active && distH > 3.8) {
+      if (horse.called && !player.mountAnim.active && !player.death.active && distH > 3.8) {
         const dirH = player.pos.clone().sub(horse.pos); dirH.y = 0; dirH.normalize();
         horse.yaw = Math.atan2(dirH.x, dirH.z); horse.pos.addScaledVector(dirH, 13.0 * dt);
         horse.pos.y = Math.max(WATER_Y - 0.08, terrainHeight(horse.pos.x, horse.pos.z)); playClip(horse, '|gallop', true, 0.16, 1.2);
-      } else { horse.called = false; playClip(horse, Math.sin(simTime * 0.18) > 0.65 && !player.mountAnim.active ? '|eating' : '|idle', true, 0.35, 1.0); }
+      } else { horse.called = false; playClip(horse, Math.sin(simTime * 0.18) > 0.65 && !player.mountAnim.active && !player.death.active ? '|eating' : '|idle', true, 0.35, 1.0); }
     } else if (horse.jumpY <= 0.05) {
       if (moveSpeed > 10.5) playClip(horse, '|gallop', true, 0.16, Math.max(0.95, moveSpeed / 13.5));
       else if (moveSpeed > 0.5) playClip(horse, '|walk', true, 0.18, Math.max(0.8, moveSpeed / 6.2));
@@ -5273,35 +5334,58 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     }
 
     if (player.char) {
-      const shouldHolster = (player.mounted || player.mountAnim.active) && !player.aiming && !player.deadEye && player.shootAnimT <= 0;
+      const shouldHolster = player.death.active || ((player.mounted || player.mountAnim.active) && !player.aiming && !player.deadEye && player.shootAnimT <= 0);
       syncPlayerWeaponHolster(shouldHolster);
-      if (player.mountAnim.active) {
-        const arcLift = Math.sin(curMountP * Math.PI) * 0.42;
-        player.char.group.position.set(player.pos.x, player.pos.y + arcLift, player.pos.z);
-        player.char.group.rotation.y = horse.yaw;
-      } else if (player.mounted) {
-        const rideBob = moveSpeed > 10.5 ? Math.sin(simTime * 11.5) * 0.042 : (moveSpeed > 0.5 ? Math.sin(simTime * 6.5) * 0.02 : 0);
-        player.char.group.position.set(horse.pos.x, horse.pos.y + horse.jumpY + 0.88 + rideBob, horse.pos.z);
-        player.char.group.rotation.y = horse.yaw;
+      if (player.death.active) {
+        player.char.group.visible = true;
+        player.char.group.position.set(player.pos.x, player.pos.y, player.pos.z);
+        updateCharacterAnim(player.char, rawDt * 0.62, { dead: true });
       } else {
-        player.char.group.position.set(player.pos.x, player.pos.y - (player.crouching ? 0.18 : 0), player.pos.z);
-        if (player.aiming || player.deadEye || player.shootAnimT > 0 || player.gunReadyT > 0 || player.meleeT > 0) player.char.group.rotation.y = player.yaw + Math.PI;
+        if (player.mountAnim.active) {
+          const arcLift = Math.sin(curMountP * Math.PI) * 0.42;
+          player.char.group.position.set(player.pos.x, player.pos.y + arcLift, player.pos.z);
+          player.char.group.rotation.y = horse.yaw;
+        } else if (player.mounted) {
+          const rideBob = moveSpeed > 10.5 ? Math.sin(simTime * 11.5) * 0.042 : (moveSpeed > 0.5 ? Math.sin(simTime * 6.5) * 0.02 : 0);
+          player.char.group.position.set(horse.pos.x, horse.pos.y + horse.jumpY + 0.88 + rideBob, horse.pos.z);
+          player.char.group.rotation.y = horse.yaw;
+        } else {
+          player.char.group.position.set(player.pos.x, player.pos.y - (player.crouching ? 0.18 : 0), player.pos.z);
+          if (player.aiming || player.deadEye || player.shootAnimT > 0 || player.gunReadyT > 0 || player.meleeT > 0) player.char.group.rotation.y = player.yaw + Math.PI;
+        }
+        const curWep = WEAPONS[S.wepIdx] ? WEAPONS[S.wepIdx].id : 'revolver';
+        updateCharacterAnim(player.char, dt, {
+          speed: moveSpeed, riding: player.mounted && !player.mountAnim.active, aiming: player.aiming || player.deadEye,
+          shooting: player.shootAnimT > 0, talking: dlgState.active && dlgState.speakerIsHero && !player.mounted,
+          crouching: !player.mounted && !player.mountAnim.active && player.crouching,
+          meleeT: player.mounted ? 0 : player.meleeT, meleeSide: player.meleeSide, rollT: player.mounted ? 0 : player.rollT,
+          interactT: player.mounted ? 0 : player.interactT, hitT: player.hitT, strafeX: moveX, moveF: moveZ,
+          mountP: curMountP, turnLean: -horse.bankRoll * 3.5, jumpLean: Math.min(1, horse.jumpY * 0.55),
+          wepType: shouldHolster ? '' : curWep, gunReady: player.weaponPose, drawT: player.drawT,
+          reloadT: player.reloadAnim, recoil: player.recoil
+        });
       }
-      const curWep = WEAPONS[S.wepIdx] ? WEAPONS[S.wepIdx].id : 'revolver';
-      updateCharacterAnim(player.char, dt, {
-        speed: moveSpeed, riding: player.mounted && !player.mountAnim.active, aiming: player.aiming || player.deadEye,
-        shooting: player.shootAnimT > 0, talking: dlgState.active && dlgState.speakerIsHero && !player.mounted,
-        crouching: !player.mounted && !player.mountAnim.active && player.crouching,
-        meleeT: player.mounted ? 0 : player.meleeT, meleeSide: player.meleeSide, rollT: player.mounted ? 0 : player.rollT,
-        interactT: player.mounted ? 0 : player.interactT, hitT: player.hitT, strafeX: moveX, moveF: moveZ,
-        mountP: curMountP, turnLean: -horse.bankRoll * 3.5, jumpLean: Math.min(1, horse.jumpY * 0.55),
-        wepType: shouldHolster ? '' : curWep, gunReady: player.weaponPose, drawT: player.drawT,
-        reloadT: player.reloadAnim, recoil: player.recoil
-      });
     }
 
-    // 2) Kamera (mit Anti-Boden-Clipping + Duck-Höhe!)
-    if (dlgState.active) {
+    // 2) Kamera (mit Death-Cutscene-Kamerafahrt, Anti-Boden-Clipping & Duck-Höhe!)
+    if (player.death.active) {
+      const ds = player.death;
+      const pFrac = Math.min(1, ds.t / 3.8);
+      const easeOut = 1 - Math.pow(1 - pFrac, 2.2);
+      const camAng = ds.camYaw + ds.t * 0.42;
+      const camDist = 3.5 + easeOut * 3.6;
+      const camElev = 1.65 + easeOut * 2.95;
+      const desired = new THREE.Vector3(
+        player.pos.x + Math.sin(camAng) * camDist,
+        player.pos.y + camElev,
+        player.pos.z + Math.cos(camAng) * camDist
+      );
+      desired.y = Math.max(desired.y, terrainHeight(desired.x, desired.z) + 1.1);
+      camera.fov += (54 - camera.fov) * Math.min(1, rawDt * 4.5);
+      camera.updateProjectionMatrix();
+      camera.position.lerp(desired, Math.min(1, rawDt * 4.2));
+      camera.lookAt(player.pos.x, player.pos.y + 0.55, player.pos.z);
+    } else if (dlgState.active) {
       const targetPos = dlgState.speakerNpc ? dlgState.speakerNpc.pos : player.pos;
       const mid = player.pos.clone().add(targetPos).multiplyScalar(0.5);
       const ang = simTime * 0.25 + player.yaw + 0.65;
@@ -5374,10 +5458,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       if (!a.alive) { a.respawnT -= rawDt; if (a.respawnT <= 0) { a.alive = true; a.skinned = false; a.hp = a.maxHp; a.pos.copy(a.home); a.group.position.copy(a.pos); a.group.rotation.z = 0; playClip(a, '|idle'); } return; }
       const d = a.pos.distanceTo(player.pos);
       if (a.hitT > 0 && a.mixer) playClip(a, 'hitreact', false, 0.08, 1.2);
-      else if (!dlgState.active && a.hostile && d < (a.kind === 'snake' ? 12 : 30) * stealthMult) {
+      else if (!dlgState.active && !player.death.active && a.hostile && d < (a.kind === 'snake' ? 12 : 30) * stealthMult) {
         inCombat = true; const toP = player.pos.clone().sub(a.pos); toP.y = 0; toP.normalize(); a.yaw = Math.atan2(toP.x, toP.z);
         if (d > (a.kind === 'snake' ? 1.8 : 2.5)) { a.pos.addScaledVector(toP, a.speed * dt); playClip(a, a.kind === 'snake' ? '|snake_walk' : '|gallop', true, 0.14, 1.15); }
-        else { playClip(a, 'attack', true, 0.1, 1.1); damagePlayer((a.kind === 'bear' ? 28 : (a.kind === 'snake' ? 14 : 18)) * dt); }
+        else { playClip(a, 'attack', true, 0.1, 1.1); damagePlayer((a.kind === 'bear' ? 28 : (a.kind === 'snake' ? 14 : 18)) * dt, a.kind === 'snake' ? `Gebissen von ${a.name}` : `Gerissen von ${a.name}`); }
       } else if (!a.hostile && a.kind !== 'cow' && (a.state === 'flee' || d < (sprinting ? 22 : 12) * stealthMult)) {
         a.timer -= dt; if (a.timer <= 0 && d > 28) a.state = 'idle';
         const away = a.pos.clone().sub(player.pos); away.y = 0; if (away.lengthSq() > 0.01) away.normalize();
@@ -5411,7 +5495,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         return;
       }
       if (d > cullD) return;
-      if (!dlgState.active && d < 52 * stealthMult) {
+      if (!dlgState.active && !player.death.active && d < 52 * stealthMult) {
         inCombat = true;
         const toP = player.pos.clone().sub(e.pos); toP.y = 0; toP.normalize();
         e.yaw = Math.atan2(toP.x, toP.z);
@@ -5438,7 +5522,7 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
           // Deutlich tödlichere Cowboys im offenen Feld – Ducken (C), Ausweichrolle & Galopp schützen effektiv!
           const distAcc = Math.max(0.55, 1.0 - d / 90);
           const hitProb = (player.rollT > 0 ? 0.05 : (player.mounted && moveSpeed > 10 ? 0.25 : (player.crouching ? 0.24 : (e.boss ? 0.72 : (e.elite ? 0.66 : 0.60))))) * distAcc;
-          if (Math.random() < hitProb) damagePlayer(e.boss ? 24 : (e.elite ? 19 : 15));
+          if (Math.random() < hitProb) damagePlayer(e.boss ? 24 : (e.elite ? 19 : 15), `Erschossen von ${e.name}`);
         }
         updateCharacterAnim(e.char, dt, { speed: sp, aiming: true, shooting: e.shootAnimT > 0, hitT: e.hitT, strafeX: stX, wepType: 'rifle', gunReady: 1 });
       } else if (d < 85) updateCharacterAnim(e.char, dt, { speed: 0, hitT: e.hitT, wepType: 'rifle', gunReady: 0.2 });
@@ -5634,20 +5718,103 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
     for (let i = used; i < emPool.length; i++) emPool[i].wrap.style.display = 'none';
   }
 
-  function damagePlayer(amt) {
+  let deathFadeTimer = null;
+  function startDeathCutscene(cause = 'Im Kampf gefallen') {
+    if (player.death.active) return;
+    if (deathFadeTimer) { clearTimeout(deathFadeTimer); deathFadeTimer = null; }
+    if (player.deadEye) endDeadEye();
+    if (player.bino) toggleBinoculars();
+    if (player.fishing) { player.fishing = false; player.fishState = null; document.getElementById('fishBox').classList.add('hid'); }
+    if (dlgState.active) closeDialogue();
+    if (!menuModal.classList.contains('hid')) toggleMenu(false);
+
+    const ds = player.death;
+    ds.active = true; ds.t = 0; ds.fading = false; ds.cause = cause || 'Im Kampf gefallen';
+    ds.wasFirstPerson = player.firstPerson;
+    ds.fromHorse = player.mounted || player.mountAnim.active;
+    ds.hitGround = !ds.fromHorse;
+    ds.camYaw = player.yaw;
+    player.aiming = false; player.crouching = false; player.mountAnim.active = false;
+    player.firstPerson = false;
+    if (player.fpWeapon) player.fpWeapon.visible = false;
+    if (player.char) {
+      player.char.group.visible = true;
+      player.char.curAnim = '';
+    }
+    if (ds.fromHorse) {
+      player.mounted = false;
+      const sideAng = horse.yaw + Math.PI * 0.5;
+      player.pos.set(horse.pos.x + Math.sin(sideAng) * 0.7, horse.pos.y + 1.05, horse.pos.z + Math.cos(sideAng) * 0.7);
+      ds.fallVel.set(Math.sin(sideAng) * 2.2, 1.35, Math.cos(sideAng) * 2.2);
+    }
+    for (let i = 0; i < 6; i++) {
+      spawnParticle(
+        new THREE.Vector3(player.pos.x, player.pos.y + 0.9, player.pos.z),
+        new THREE.Vector3((Math.random() - 0.5) * 2.0, 0.8 + Math.random() * 1.1, (Math.random() - 0.5) * 2.0),
+        0xaa281c, 0.42, 0.85, -4.5
+      );
+    }
+
+    const campLabel = S.protagonist === 'john' ? 'Beecher’s Hope' : 'Horseshoe Overlook';
+    document.getElementById('dcCause').textContent = ds.cause;
+    document.getElementById('dcMeta').textContent = `-$15 Arztkosten · Du erwachst im Lager (${campLabel})`;
+    const dcEl = document.getElementById('deathCutscene');
+    dcEl.classList.remove('show-text');
+    dcEl.classList.add('show');
+    document.getElementById('dcBlack').classList.remove('on');
+    document.body.classList.add('dead-cutscene');
+    AudioFX.death();
+  }
+
+  function requestDeathRespawn(force = false) {
+    const ds = player.death;
+    if (!ds.active || ds.fading) return;
+    if (!force && ds.t < 0.85) return;
+    ds.fading = true;
+    document.getElementById('dcBlack').classList.add('on');
+    deathFadeTimer = setTimeout(() => {
+      deathFadeTimer = null;
+      finishDeathRespawn();
+    }, 520);
+  }
+
+  function finishDeathRespawn() {
+    const ds = player.death;
+    const wasFP = ds.wasFirstPerson;
+    ds.active = false; ds.fading = false; ds.t = 0; ds.fromHorse = false; ds.hitGround = true;
+    S.cores.hpRing = 88; S.cores.hp = 75; S.cores.stRing = 90;
+    S.money = Math.max(0, S.money - 15);
+    const rx = S.protagonist === 'john' ? -194 : 0, rz = S.protagonist === 'john' ? 120 : 12;
+    player.mountAnim.active = false; player.mounted = false; player.aiming = false; player.crouching = false;
+    player.pos.set(rx, terrainHeight(rx, rz), rz);
+    horse.pos.set(rx + 6, terrainHeight(rx + 6, rz), rz);
+    player.firstPerson = wasFP;
+    if (player.char) {
+      player.char.group.visible = !player.firstPerson;
+      player.char.curAnim = '';
+      playClip(player.char, '|idle_neutral', true, 0.05, 1.0);
+    }
+    if (player.fpWeapon) player.fpWeapon.visible = player.firstPerson;
+    const dcEl = document.getElementById('deathCutscene');
+    dcEl.classList.remove('show', 'show-text');
+    document.body.classList.remove('dead-cutscene');
+    setTimeout(() => document.getElementById('dcBlack').classList.remove('on'), 90);
+    updateHud(); persistSave();
+    toast('Im Lager wieder zu Bewusstsein gekommen (-$15). Nutze Deckung (C) & Dead Eye (Q)!', 'red');
+  }
+
+  function damagePlayer(amt, cause = 'Im Kampf gefallen') {
+    if (player.death.active) return;
     S.cores.hpRing = Math.max(0, S.cores.hpRing - amt);
     player.hitT = 0.25;
     const fx = document.getElementById('fxHurt'); fx.style.opacity = '0.88'; setTimeout(() => { fx.style.opacity = '0'; }, 210);
     if (S.cores.hpRing <= 0) {
-      S.cores.hpRing = 85; S.cores.hp = 70; S.money = Math.max(0, S.money - 15);
-      const rx = S.protagonist === 'john' ? -194 : 0, rz = S.protagonist === 'john' ? 120 : 12;
-      player.mountAnim.active = false;
-      player.pos.set(rx, terrainHeight(rx, rz), rz); horse.pos.set(rx + 6, terrainHeight(rx + 6, rz), rz); player.mounted = false;
-      toast('GETÖTET – Schwer verwundet im Lager versorgt (-$15). Nutze Deckung (C) & Dead Eye (Q)!', 'red'); persistSave();
+      startDeathCutscene(cause);
     }
   }
 
   // ---------- 20. Start & Boot ----------
+  bindTouchBtn('btnDeathRespawn', () => requestDeathRespawn(false));
   document.getElementById('btnCamToggle').addEventListener('click', toggleCameraMode);
   document.getElementById('btnBino').addEventListener('click', toggleBinoculars);
   bindTouchBtn('btnQuickMission', quickTravelToMission);
@@ -5702,7 +5869,10 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
   document.getElementById('btnPlayOnline').addEventListener('click', () => startSession(true));
   document.getElementById('btnNewStory').addEventListener('click', () => {
     S = defaultSave(); spawnedMissionKey = ''; clearMissionObj();
-    player.mountAnim.active = false;
+    player.mountAnim.active = false; player.death.active = false; player.death.fading = false;
+    document.body.classList.remove('dead-cutscene');
+    document.getElementById('deathCutscene').classList.remove('show', 'show-text');
+    document.getElementById('dcBlack').classList.remove('on');
     player.pos.set(S.pos.x, terrainHeight(S.pos.x, S.pos.z), S.pos.z);
     horse.pos.set(S.pos.x + 6, terrainHeight(S.pos.x + 6, S.pos.z), S.pos.z);
     player.mounted = false; setupHorseModel(); setupPlayerModel(); persistSave(); startSession(false);
@@ -5719,8 +5889,8 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
 
   // Test-API für vollständige Verifikation (nur lokale Diagnose)
   window.__WEST_API__ = {
-    getState: () => ({ chapter: S.chapter, missionStage: S.missionStage || 0, totalMissions: CHAPTERS.length, protagonist: S.protagonist, money: S.money, honor: S.honor, hpRing: S.cores.hpRing, won: S.won, pos: { x: player.pos.x, y: player.pos.y, z: player.pos.z }, mounted: player.mounted, mountAnimActive: player.mountAnim.active, crouching: player.crouching, aiming: player.aiming, curAnim: player.char ? player.char.curAnim : '', horseAnim: horse.curAnim, weather: weatherState.mode, completion: calcCompletionPct(), enemiesAlive: enemies.filter((e) => e.alive).length, animalsCount: animals.length, npcsCount: npcs.length, touchOn: document.body.classList.contains('touch'), playing: gameRunning, ammoMag: S.mag[S.wepIdx], wepIdx: S.wepIdx, hasMissionObj: !!activeMissionObj }),
-    terrainHeight, exactMeshHeight, travelTo, setTouchMode, toggleMenu, completeChapter, advanceMissionStage, startBountyContract, bjStart, bjHit, bjFinish, performMeleeAttack, performCombatRoll, toggleCrouch, toggleAimMode, toggleMountHorse, whistleHorse, toggleDeadEye, activateGoldenGuide, advanceDialogue, closeDialogue, getCrosshairTarget, fireWeapon, selectWeapon, handleContextAction,
+    getState: () => ({ chapter: S.chapter, missionStage: S.missionStage || 0, totalMissions: CHAPTERS.length, protagonist: S.protagonist, money: S.money, honor: S.honor, hpRing: S.cores.hpRing, won: S.won, pos: { x: player.pos.x, y: player.pos.y, z: player.pos.z }, mounted: player.mounted, mountAnimActive: player.mountAnim.active, deathActive: player.death.active, deathT: +player.death.t.toFixed(2), crouching: player.crouching, aiming: player.aiming, curAnim: player.char ? player.char.curAnim : '', horseAnim: horse.curAnim, weather: weatherState.mode, completion: calcCompletionPct(), enemiesAlive: enemies.filter((e) => e.alive).length, animalsCount: animals.length, npcsCount: npcs.length, touchOn: document.body.classList.contains('touch'), playing: gameRunning, ammoMag: S.mag[S.wepIdx], wepIdx: S.wepIdx, hasMissionObj: !!activeMissionObj }),
+    terrainHeight, exactMeshHeight, travelTo, setTouchMode, toggleMenu, completeChapter, advanceMissionStage, startBountyContract, bjStart, bjHit, bjFinish, performMeleeAttack, performCombatRoll, toggleCrouch, toggleAimMode, toggleMountHorse, whistleHorse, toggleDeadEye, activateGoldenGuide, advanceDialogue, closeDialogue, getCrosshairTarget, fireWeapon, selectWeapon, handleContextAction, damagePlayer, requestDeathRespawn, finishDeathRespawn,
     getEnemies: () => enemies.filter((e) => e.alive).map((e) => ({ name: e.name, x: e.pos.x, y: e.pos.y, z: e.pos.z, hp: e.hp, missionNum: e.missionNum, missionStage: e.missionStage })),
     setWeather: (m) => { weatherState.mode = m; weatherState.timer = 120; },
     setHour: (h) => { S.hour = h; },
