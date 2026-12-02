@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v26'; // v26: Abendrot 1899 wall-LOS & combat balance + new 3D Flight Simulator Wolkenbrecher
+const SHELL_CACHE = 'coden-shell-v27'; // v27: Wolkenbrecher real 120Hz 6-DOF aero engine, animated Fresnel ocean shader, Mach-diamond afterburner & live 3D cockpit MFDs
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [
