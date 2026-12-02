@@ -41,11 +41,13 @@
     if (p.indexOf('fish') !== -1 || p.indexOf('leuchtfeuer') !== -1) return 'fish';
     if (p.indexOf('moon') !== -1 || p.indexOf('mondfeger') !== -1) return 'moon';
     if (p.indexOf('west') !== -1 || p.indexOf('abendrot') !== -1) return 'west';
+    if (p.indexOf('flight') !== -1 || p.indexOf('wolkenbrecher') !== -1) return 'flight';
     var t = (document.title || '').toLowerCase();
     if (t.indexOf('arena') !== -1) return 'arena';
     if (t.indexOf('leuchtfeuer') !== -1) return 'fish';
     if (t.indexOf('mondfeger') !== -1) return 'moon';
     if (t.indexOf('abendrot') !== -1) return 'west';
+    if (t.indexOf('wolkenbrecher') !== -1) return 'flight';
     return 'unknown';
   }
 
@@ -102,6 +104,7 @@
     try { localStorage.setItem('leuchtfeuer.name', name); } catch (_) {}
     try { localStorage.setItem('mondfeger.name', name); } catch (_) {}
     try { localStorage.setItem('abendrot1899.name', name); } catch (_) {}
+    try { localStorage.setItem('wolkenbrecher.name', name); } catch (_) {}
   }
 
   // ---------- 2. Vollbild + Computer & iPad Optimierung (CSS & Viewport) + Kein Login-Aufblitzen ----------
@@ -1035,6 +1038,20 @@
     };
   }
 
+  function collectFlightStats() {
+    var fl = safeGetJson(localStorage, 'wolkenbrecher.save');
+    if (!fl || typeof fl !== 'object') return null;
+    return {
+      missions: Array.isArray(fl.completed) ? fl.completed.length : 0,
+      kills: Math.round(Number(fl.kills) || 0),
+      landings: Math.round(Number(fl.landings) || 0),
+      flightSec: Math.round(Number(fl.flightSec) || 0),
+      bestScore: Math.round(Number(fl.bestScore) || 0),
+      totalScore: Math.round(Number(fl.totalScore) || 0),
+      aircraft: String(fl.aircraft || 'f22').slice(0, 24)
+    };
+  }
+
   var lastPayload = '';
   function syncStats(force) {
     if (window.parent === window) return;
@@ -1044,6 +1061,7 @@
     if (GAME_ID === 'fish' || GAME_ID === 'unknown') { var f = collectFishStats(); if (f) snapshot.fish = f; }
     if (GAME_ID === 'moon' || GAME_ID === 'unknown') { var m = collectMoonStats(); if (m) snapshot.moon = m; }
     if (GAME_ID === 'west' || GAME_ID === 'unknown') { var w = collectWestStats(); if (w) snapshot.west = w; }
+    if (GAME_ID === 'flight' || GAME_ID === 'unknown') { var fl = collectFlightStats(); if (fl) snapshot.flight = fl; }
     var ser = JSON.stringify(snapshot);
     if (ser === lastPayload) return;
     if (!force && !lastPayload) {

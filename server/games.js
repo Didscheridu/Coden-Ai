@@ -361,7 +361,7 @@ function gamesRouter({ requireAuth, requireOwner }) {
   });
 
   r.get('/leaderboard', needProfile, async (req, res) => {
-    const game = ['overall', 'arena', 'fish', 'moon', 'west'].includes(req.query.game) ? req.query.game : 'overall';
+    const game = ['overall', 'arena', 'fish', 'moon', 'west', 'flight'].includes(req.query.game) ? req.query.game : 'overall';
     const scope = req.query.scope === 'friends' ? 'friends' : 'global';
     const [all, frs] = await Promise.all([
       store.listAllProfiles(),

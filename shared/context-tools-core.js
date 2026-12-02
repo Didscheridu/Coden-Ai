@@ -31,7 +31,7 @@
     handschrift: 'handschrift', handwriting: 'handschrift',
     research: 'research', berichte: 'research',
     morgenbrief: 'morgenbrief', brief: 'morgenbrief', nachtteam: 'morgenbrief', 'nacht-team': 'morgenbrief',
-    codengames: 'codengames', games: 'codengames', spiele: 'codengames', spielstatus: 'codengames', spielstand: 'codengames', gaming: 'codengames', arena_zero: 'codengames', arenazero: 'codengames', leuchtfeuer: 'codengames', mondfeger: 'codengames', abendrot: 'codengames', abendrot_1899: 'codengames', abendrot1899: 'codengames', western: 'codengames', highscore: 'codengames', rangliste: 'codengames'
+    codengames: 'codengames', games: 'codengames', spiele: 'codengames', spielstatus: 'codengames', spielstand: 'codengames', gaming: 'codengames', arena_zero: 'codengames', arenazero: 'codengames', leuchtfeuer: 'codengames', mondfeger: 'codengames', abendrot: 'codengames', abendrot_1899: 'codengames', abendrot1899: 'codengames', western: 'codengames', wolkenbrecher: 'codengames', flugsimulator: 'codengames', flight: 'codengames', highscore: 'codengames', rangliste: 'codengames'
   };
   const topicOf = (raw) => {
     const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');

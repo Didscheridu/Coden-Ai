@@ -49,6 +49,17 @@
       accent: '#d95b38',
       tags: ['3D Open-World', 'Wild West', 'Online-Trupp'],
       icon: 'explore'
+    },
+    {
+      id: 'flight',
+      name: 'Wolkenbrecher',
+      tagline: '3D Flugsimulator · Kampfjets & Airliner',
+      desc: 'Fliege F-22 Raptor, F-16C Viper, Skyline 789 & Skyhawk 172 im Cockpit oder 3rd-Person: Luftkampf, Linienflüge & Flugzeugträger-Katapult.',
+      thumb: '/games/thumbs/flight.webp',
+      url: '/games/flight.html',
+      accent: '#38bdf8',
+      tags: ['3D Flugsim', 'Kampfjets', 'Cockpit-HUD'],
+      icon: 'flight'
     }
   ];
 
@@ -96,6 +107,10 @@
         money: 0, honor: 0, bounty: 0, chapter: 1, missions: 0,
         hunted: 0, perfectPelts: 0, bountiesCleared: 0, horseBond: 1,
         regions: 1, campLevel: 1, fishCaught: 0, playSec: 0, won: false
+      },
+      flight: {
+        missions: 0, kills: 0, landings: 0, flightSec: 0,
+        bestScore: 0, totalScore: 0, aircraft: 'f22'
       },
       lastGame: '',
       updatedAt: ''
@@ -151,6 +166,16 @@
       fishCaught: Math.round(num(w.fishCaught, 0, 1e6)),
       playSec: Math.round(num(w.playSec, 0, 1e9)),
       won: !!w.won
+    };
+    const fl = raw.flight && typeof raw.flight === 'object' ? raw.flight : {};
+    base.flight = {
+      missions: Math.round(num(fl.missions, 0, 500)),
+      kills: Math.round(num(fl.kills, 0, 1e6)),
+      landings: Math.round(num(fl.landings, 0, 1e6)),
+      flightSec: Math.round(num(fl.flightSec, 0, 1e9)),
+      bestScore: Math.round(num(fl.bestScore, 0, 1e9)),
+      totalScore: Math.round(num(fl.totalScore, 0, 1e10)),
+      aircraft: String(fl.aircraft || 'f22').slice(0, 24)
     };
     base.lastGame = GAME_MAP[raw.lastGame] ? raw.lastGame : '';
     base.updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt.slice(0, 40) : '';
@@ -211,6 +236,17 @@
       playSec: Math.max(p.west.playSec, n.west.playSec),
       won: p.west.won || n.west.won
     };
+    // Wolkenbrecher (Flugsimulator)
+    const hasFlight = nextRaw && nextRaw.flight && typeof nextRaw.flight === 'object';
+    out.flight = {
+      missions: Math.max(p.flight.missions, n.flight.missions),
+      kills: Math.max(p.flight.kills, n.flight.kills),
+      landings: Math.max(p.flight.landings, n.flight.landings),
+      flightSec: Math.max(p.flight.flightSec, n.flight.flightSec),
+      bestScore: Math.max(p.flight.bestScore, n.flight.bestScore),
+      totalScore: Math.max(p.flight.totalScore, n.flight.totalScore),
+      aircraft: hasFlight && n.flight.aircraft ? n.flight.aircraft : p.flight.aircraft
+    };
     out.lastGame = n.lastGame || p.lastGame;
     out.updatedAt = n.updatedAt || p.updatedAt || new Date().toISOString();
     return out;
@@ -232,6 +268,7 @@
       + s.fish.caught * 15 + s.fish.earned * 0.5 + s.fish.species * 40
       + s.moon.kg * 2 + s.moon.sectors * 80 + s.moon.launches * 150
       + s.west.missions * 120 + s.west.hunted * 20 + s.west.perfectPelts * 45 + s.west.bountiesCleared * 60 + Math.max(0, s.west.regions - 1) * 80
+      + s.flight.missions * 150 + s.flight.kills * 45 + s.flight.landings * 60 + Math.round(s.flight.bestScore * 0.25)
     );
   }
 
@@ -259,10 +296,14 @@
         primaryLabel = `Kap. ${s.west.chapter} · $${s.west.money}`;
         const honorLbl = s.west.honor >= 20 ? 'Ehrenhaft' : (s.west.honor <= -20 ? 'Gesetzlos' : 'Neutral');
         secondary = `${s.west.missions} Missionen · ${s.west.hunted} gejagt (${s.west.perfectPelts}★) · Ehre: ${honorLbl} (${s.west.honor})`;
+      } else if (game === 'flight') {
+        primaryValue = s.flight.missions * 200 + s.flight.kills * 60 + s.flight.landings * 80 + s.flight.bestScore;
+        primaryLabel = `${s.flight.missions}/8 Miss. · ${s.flight.bestScore} Pkt`;
+        secondary = `${s.flight.kills} Abschüsse · ${s.flight.landings} Landungen · ${Math.round(s.flight.flightSec / 60)} Min. Flugzeit`;
       } else {
         primaryValue = totalScoreOf(s);
         primaryLabel = `${primaryValue} Punkte`;
-        secondary = `Arena Lvl ${lvl.level} · ${s.fish.caught} Fische · ${s.moon.kg} kg · West Kap. ${s.west.chapter}`;
+        secondary = `Arena Lvl ${lvl.level} · ${s.fish.caught} Fische · ${s.moon.kg} kg · West Kap. ${s.west.chapter} · Flug ${s.flight.missions}/8`;
       }
       return {
         appName: p.appName,
@@ -280,7 +321,7 @@
   }
 
   // Erkennt, wenn der Nutzer im Coden-Chat nach CodenGames oder seinem Spielstatus fragt
-  const GAMES_INTENT_RE = /\b(codengames|coden\s*games|spielstatus|spielstand|spielstände|spielstatistik|gaming[\s-]?status|arena\s*zero|leuchtfeuer|mondfeger|abendrot|abendrot\s*1899|red\s*dead|highscore|bestenliste|meine\s+(?:spiele|kills|xp|fische|stats|punkte|welle)|wie\s+(?:gut|weit)\s+bin\s+ich\s+(?:in|bei)\s+(?:arena|leuchtfeuer|mondfeger|abendrot|codengames))\b/i;
+  const GAMES_INTENT_RE = /\b(codengames|coden\s*games|spielstatus|spielstand|spielstände|spielstatistik|gaming[\s-]?status|arena\s*zero|leuchtfeuer|mondfeger|abendrot|abendrot\s*1899|wolkenbrecher|flugsimulator|red\s*dead|highscore|bestenliste|meine\s+(?:spiele|kills|xp|fische|stats|punkte|welle)|wie\s+(?:gut|weit)\s+bin\s+ich\s+(?:in|bei)\s+(?:arena|leuchtfeuer|mondfeger|abendrot|wolkenbrecher|codengames))\b/i;
   function mentionsGames(text) {
     return GAMES_INTENT_RE.test(String(text || '').slice(0, 2000));
   }
@@ -288,7 +329,7 @@
   // Kompakte, präzise Zusammenfassung für Coden AI (<context_read topic="codengames"/>)
   function formatStatsForAI(profile, { friends = [], rank = null, totalPlayers = 0, servers = [], storageBackend = 'supabase' } = {}) {
     if (!profile) {
-      return 'Der Nutzer hat in CodenGames noch keinen App-Namen gewählt. Er kann CodenGames links in der Seitenleiste oder über das CodenGames-Pop-up auf der Startseite öffnen, sich einmalig einen App-Namen geben und sofort Arena Zero, Leuchtfeuer, Mondfeger und Abendrot 1899 spielen.';
+      return 'Der Nutzer hat in CodenGames noch keinen App-Namen gewählt. Er kann CodenGames links in der Seitenleiste oder über das CodenGames-Pop-up auf der Startseite öffnen, sich einmalig einen App-Namen geben und sofort Arena Zero, Leuchtfeuer, Mondfeger, Abendrot 1899 und Wolkenbrecher spielen.';
     }
     const s = normalizeStats(profile.stats);
     const lvl = computeLevel(s.arena.xp);
@@ -325,6 +366,10 @@
       `- Kapitel ${s.west.chapter}/6, Missionen abgeschlossen: ${s.west.missions}, Geld: $${s.west.money}, Kopfgeld: $${s.west.bounty}`,
       `- Ehre: ${s.west.honor} (-100 bis +100), Pferdebindung: Stufe ${s.west.horseBond}/4, Lager-Stufe: ${s.west.campLevel}, Entdeckte Staaten: ${s.west.regions}/5`,
       `- Jagd: ${s.west.hunted} Tiere (${s.west.perfectPelts} perfekte 3★-Felle), Geangelte Fische: ${s.west.fishCaught}, Banditen besiegt: ${s.west.bountiesCleared}, Hauptgeschichte abgeschlossen: ${s.west.won ? 'Ja' : 'Noch offen'}`,
+      '',
+      'Wolkenbrecher (Flugsimulator):',
+      `- Missionen abgeschlossen: ${s.flight.missions}/8, Abschüsse: ${s.flight.kills}, Sichere Landungen: ${s.flight.landings}, Bestleistung: ${s.flight.bestScore} Pkt`,
+      `- Aktuelles Flugzeug: ${s.flight.aircraft}, Flugzeit: ${Math.round(s.flight.flightSec / 60)} Min.`,
       '',
       `Community & Freunde: ${(friends || []).length} Freunde (${onlineFriends.length} gerade online${onlineFriends.length ? ': ' + onlineFriends.map(f => f.appName + (f.currentGame && GAME_MAP[f.currentGame] ? ' in ' + GAME_MAP[f.currentGame].name : '')).join(', ') : ''}), ${(servers || []).length} Gaming-Server.`
     ].filter((l) => l !== '');
@@ -370,6 +415,13 @@
       else if (v > 0) west[k] = v;
     }
     if (Object.keys(west).length) out.west = west;
+
+    const flight = {};
+    for (const [k, v] of Object.entries(s.flight)) {
+      if (k === 'aircraft') { if (v && v !== 'f22') flight.aircraft = v; }
+      else if (v > 0) flight[k] = v;
+    }
+    if (Object.keys(flight).length) out.flight = flight;
 
     if (s.lastGame) out.lastGame = s.lastGame;
     return out;

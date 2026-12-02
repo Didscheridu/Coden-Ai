@@ -165,6 +165,18 @@ export function readLocalGameStats(appName = '') {
             won: !!west.won
         };
     }
+    const flight = safeJsonLs('wolkenbrecher.save');
+    if (flight && typeof flight === 'object') {
+        out.flight = {
+            missions: Array.isArray(flight.completed) ? flight.completed.length : 0,
+            kills: Math.round(Number(flight.kills) || 0),
+            landings: Math.round(Number(flight.landings) || 0),
+            flightSec: Math.round(Number(flight.flightSec) || 0),
+            bestScore: Math.round(Number(flight.bestScore) || 0),
+            totalScore: Math.round(Number(flight.totalScore) || 0),
+            aircraft: String(flight.aircraft || 'f22').slice(0, 24)
+        };
+    }
     return out;
 }
 
@@ -191,6 +203,7 @@ function writeSingleAccountGameSession(appName, azToken) {
         localStorage.setItem('leuchtfeuer.name', appName);
         localStorage.setItem('mondfeger.name', appName);
         localStorage.setItem('abendrot1899.name', appName);
+        localStorage.setItem('wolkenbrecher.name', appName);
     } catch (_) {}
 }
 
@@ -210,14 +223,15 @@ export function mountGamesWelcomePopup() {
             h('img', { src: '/games/thumbs/arena.webp', alt: '' }),
             h('img', { src: '/games/thumbs/fish.webp', alt: '' }),
             h('img', { src: '/games/thumbs/moon.webp', alt: '' }),
-            h('img', { src: '/games/thumbs/west.webp', alt: '' })
+            h('img', { src: '/games/thumbs/west.webp', alt: '' }),
+            h('img', { src: '/games/thumbs/flight.webp', alt: '' })
         ),
         h('div', { class: 'cg-pop-copy' },
             h('div', { class: 'cg-pop-title' },
                 h('span', { text: 'CodenGames' }),
                 h('span', { class: 'cg-pop-badge', text: 'Neu' })
             ),
-            h('div', { class: 'cg-pop-sub', text: 'Arena Zero · Leuchtfeuer · Mondfeger · Abendrot 1899' })
+            h('div', { class: 'cg-pop-sub', text: 'Arena Zero · Leuchtfeuer · Mondfeger · Abendrot 1899 · Wolkenbrecher' })
         ),
         h('button', {
             type: 'button',
@@ -653,7 +667,8 @@ function renderOnboarding() {
             h('img', { src: '/games/thumbs/arena.webp', alt: 'Arena Zero' }),
             h('img', { src: '/games/thumbs/fish.webp', alt: 'Leuchtfeuer' }),
             h('img', { src: '/games/thumbs/moon.webp', alt: 'Mondfeger' }),
-            h('img', { src: '/games/thumbs/west.webp', alt: 'Abendrot 1899' })
+            h('img', { src: '/games/thumbs/west.webp', alt: 'Abendrot 1899' }),
+            h('img', { src: '/games/thumbs/flight.webp', alt: 'Wolkenbrecher' })
         ),
         h('h1', { text: 'Willkommen bei CodenGames' }),
         h('p', {
@@ -720,7 +735,7 @@ function renderGamesView() {
             Router.go('chat');
             setTimeout(() => {
                 document.dispatchEvent(new CustomEvent('coden:compose', {
-                    detail: { text: 'Wie ist mein aktueller Spielstatus in CodenGames (Arena Zero, Leuchtfeuer, Mondfeger & Abendrot 1899)?', send: true }
+                    detail: { text: 'Wie ist mein aktueller Spielstatus in CodenGames (Arena Zero, Leuchtfeuer, Mondfeger, Abendrot 1899 & Wolkenbrecher)?', send: true }
                 }));
             }, 80);
         }
@@ -776,6 +791,14 @@ function renderGamesView() {
                 h('span', { class: 'cg-pill', text: `Kap. ${w.chapter || 1}/6` }),
                 h('span', { class: 'cg-pill', text: `$${w.money || 0}` }),
                 h('span', { class: 'cg-pill', text: `Ehre ${w.honor >= 0 ? '+' : ''}${w.honor || 0}` })
+            ];
+        }
+        if (id === 'flight') {
+            const fl = s.flight || { missions: 0, kills: 0, landings: 0 };
+            return [
+                h('span', { class: 'cg-pill', text: `${fl.missions || 0}/8 Missionen` }),
+                h('span', { class: 'cg-pill', text: `${fl.kills || 0} Abschüsse` }),
+                h('span', { class: 'cg-pill', text: `${fl.landings || 0} Landungen` })
             ];
         }
         return [
@@ -1188,7 +1211,8 @@ function renderDiscordView() {
         h('option', { value: 'arena', text: 'Arena Zero' }),
         h('option', { value: 'fish', text: 'Leuchtfeuer' }),
         h('option', { value: 'moon', text: 'Mondfeger' }),
-        h('option', { value: 'west', text: 'Abendrot 1899' })
+        h('option', { value: 'west', text: 'Abendrot 1899' }),
+        h('option', { value: 'flight', text: 'Wolkenbrecher' })
     );
 
     const chatForm = h('form', {
@@ -1435,7 +1459,7 @@ async function loadLeaderboard() {
 }
 
 function renderLeaderboardView() {
-    const games = [['overall', 'Gesamt'], ['arena', 'Arena Zero'], ['fish', 'Leuchtfeuer'], ['moon', 'Mondfeger'], ['west', 'Abendrot 1899']];
+    const games = [['overall', 'Gesamt'], ['arena', 'Arena Zero'], ['fish', 'Leuchtfeuer'], ['moon', 'Mondfeger'], ['west', 'Abendrot 1899'], ['flight', 'Wolkenbrecher']];
     return h('div', { class: 'cg-scroll' },
         h('div', { class: 'cg-section-head' },
             h('h2', {}, ic('leaderboard'), 'Bestenliste'),
@@ -1561,6 +1585,10 @@ function renderProfileView() {
             h('div', { class: 'cg-card' },
                 h('h3', {}, ic('explore'), 'Abendrot 1899'),
                 h('p', { style: 'font-size:13.5px;color:var(--text-secondary);line-height:1.7', text: `Kapitel ${s.west?.chapter || 1}/6 · Missionen: ${s.west?.missions || 0} · Geld: $${s.west?.money || 0} · Ehre: ${(s.west?.honor || 0) >= 0 ? '+' : ''}${s.west?.honor || 0} · Jagd: ${s.west?.hunted || 0} (${s.west?.perfectPelts || 0}★) · Pferdebindung: ${s.west?.horseBond || 1}/4 · Staaten: ${s.west?.regions || 1}/5` })
+            ),
+            h('div', { class: 'cg-card' },
+                h('h3', {}, ic('flight'), 'Wolkenbrecher'),
+                h('p', { style: 'font-size:13.5px;color:var(--text-secondary);line-height:1.7', text: `Missionen: ${s.flight?.missions || 0}/8 · Abschüsse: ${s.flight?.kills || 0} · Landungen: ${s.flight?.landings || 0} · Bestleistung: ${s.flight?.bestScore || 0} Pkt · Flugzeit: ${Math.round((s.flight?.flightSec || 0) / 60)} Min.` })
             )
         )
     );

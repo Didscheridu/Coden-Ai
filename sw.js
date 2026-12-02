@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v25'; // v25: Abendrot 1899 post-mission cutscenes, 9 enterable 3D interiors, fixed weapon grip, 30+ interactive NPCs & hands-on action mini-games
+const SHELL_CACHE = 'coden-shell-v26'; // v26: Abendrot 1899 wall-LOS & combat balance + new 3D Flight Simulator Wolkenbrecher
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [

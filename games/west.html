@@ -6757,6 +6757,30 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
       if (a.group.userData.legs && a.state !== 'idle') a.group.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(simTime * 8 + i * Math.PI) * 0.48; });
     });
 
+    const hasLineOfSight = (a, b) => {
+      const ax = a.x, az = a.z, bx = b.x, bz = b.z;
+      const dx = bx - ax, dz = bz - az, lenSq = dx * dx + dz * dz;
+      if (lenSq < 0.25) return true;
+      // 1) Gebäude-, Wand-, Hütten- & Felsen-Kollider prüfen (kein Schießen durch Wände!)
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        if (c.r < 1.15) continue;
+        const t = Math.max(0, Math.min(1, ((c.x - ax) * dx + (c.z - az) * dz) / lenSq));
+        if (t <= 0.04 || t >= 0.96) continue;
+        const px = ax + dx * t - c.x, pz = az + dz * t - c.z;
+        const hitR = c.r * 0.92;
+        if (px * px + pz * pz < hitR * hitR) return false;
+      }
+      // 2) Hügel- & Gelände-Sichtlinie prüfen
+      const ay = a.y + 1.45, by = b.y + 1.25;
+      for (let s = 1; s <= 4; s++) {
+        const t = s / 5;
+        const sx = ax + dx * t, sz = az + dz * t, sy = ay + (by - ay) * t;
+        if (terrainHeight(sx, sz) > sy + 0.35) return false;
+      }
+      return true;
+    };
+
     const cullD = perfState.drawDist;
     enemies.forEach((e) => {
       if (e.shootAnimT > 0) e.shootAnimT -= rawDt;
@@ -6770,36 +6794,41 @@ body.cinematic #touchUI,body.menu-open #touchUI{display:none!important}
         return;
       }
       if (d > cullD) return;
-      if (!dlgState.active && !missionCutscene.active && !player.death.active && d < 52 * stealthMult) {
+      if (!dlgState.active && !missionCutscene.active && !player.death.active && d < 50 * stealthMult) {
         inCombat = true;
         const toP = player.pos.clone().sub(e.pos); toP.y = 0; toP.normalize();
         e.yaw = Math.atan2(toP.x, toP.z);
-        // Aktives Flankieren & Ausweichen der gegnerischen Cowboys (kein stumpfes Stillstehen!)
+        const clearLOS = hasLineOfSight(e.pos, player.pos);
+        // Aktives Flankieren – bei verdeckter Sichtlinie (Wand/Gebäude) umläuft der Cowboy das Hindernis!
         e.strafeT = (e.strafeT || 1.5) - dt;
         if (e.strafeT <= 0) { e.strafeT = 1.6 + Math.random() * 1.9; e.strafeDir = (e.strafeDir || 1) * -1; }
         const side = new THREE.Vector3(-toP.z, 0, toP.x);
         let sp = 0, stX = 0;
-        if (d > 22) {
-          sp = 4.4;
+        if (!clearLOS) {
+          sp = 3.8; stX = e.strafeDir;
+          e.pos.addScaledVector(side, e.strafeDir * sp * dt);
+          if (d > 10) e.pos.addScaledVector(toP, 1.5 * dt);
+        } else if (d > 22) {
+          sp = 4.0;
           e.pos.addScaledVector(toP, sp * dt);
-          e.pos.addScaledVector(side, e.strafeDir * 1.4 * dt);
+          e.pos.addScaledVector(side, e.strafeDir * 1.3 * dt);
         } else if (d > 9) {
-          sp = 2.6; stX = e.strafeDir;
+          sp = 2.4; stX = e.strafeDir;
           e.pos.addScaledVector(side, e.strafeDir * sp * dt);
         }
         if (sp > 0) { resolveCollisions(e.pos, 0.55); e.pos.y = terrainHeight(e.pos.x, e.pos.z); }
         e.shootCd -= dt;
-        if (e.shootCd <= 0) {
-          const baseCd = e.boss ? 0.92 : (e.elite ? 1.12 : 1.32);
-          e.shootCd = baseCd + Math.random() * 0.65;
+        if (clearLOS && e.shootCd <= 0) {
+          const baseCd = e.boss ? 1.25 : (e.elite ? 1.52 : 1.78);
+          e.shootCd = baseCd + Math.random() * 0.75;
           e.shootAnimT = 0.28; AudioFX.shot(e.elite || e.boss ? 'rifle' : 'revolver');
           spawnTracer(e.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xff6545);
-          // Deutlich tödlichere Cowboys im offenen Feld – Ducken (C), Ausweichrolle & Galopp schützen effektiv!
-          const distAcc = Math.max(0.55, 1.0 - d / 90);
-          const hitProb = (player.rollT > 0 ? 0.05 : (player.mounted && moveSpeed > 10 ? 0.25 : (player.crouching ? 0.24 : (e.boss ? 0.72 : (e.elite ? 0.66 : 0.60))))) * distAcc;
-          if (Math.random() < hitProb) damagePlayer(e.boss ? 24 : (e.elite ? 19 : 15), `Erschossen von ${e.name}`);
+          // Faires Balancing: spürbare Gefahr im offenen Feld, aber gut machbar mit Deckung (C), Rolle & Dead Eye (Q)!
+          const distAcc = Math.max(0.48, 1.0 - d / 88);
+          const hitProb = (player.rollT > 0 ? 0.03 : (player.mounted && moveSpeed > 10 ? 0.16 : (player.crouching ? 0.15 : (e.boss ? 0.54 : (e.elite ? 0.48 : 0.42))))) * distAcc;
+          if (Math.random() < hitProb) damagePlayer(e.boss ? 17 : (e.elite ? 13 : 10), `Erschossen von ${e.name}`);
         }
-        updateCharacterAnim(e.char, dt, { speed: sp, aiming: true, shooting: e.shootAnimT > 0, hitT: e.hitT, strafeX: stX, wepType: 'rifle', gunReady: 1 });
+        updateCharacterAnim(e.char, dt, { speed: sp, aiming: clearLOS, shooting: e.shootAnimT > 0, hitT: e.hitT, strafeX: stX, wepType: 'rifle', gunReady: 1 });
       } else if (d < 85) updateCharacterAnim(e.char, dt, { speed: 0, hitT: e.hitT, wepType: 'rifle', gunReady: 0.2 });
       e.char.group.position.copy(e.pos); e.char.group.rotation.y = e.yaw;
     });
