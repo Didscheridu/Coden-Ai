@@ -63,6 +63,7 @@
     <link rel="stylesheet" href="css/hubs.css">
     <link rel="stylesheet" href="css/widgets-pro.css">
     <link rel="stylesheet" href="css/codengames.css">
+    <link rel="stylesheet" href="css/redesign.css">
 
     <style>
         .sidebar.collapsed { display: none; }
@@ -203,33 +204,30 @@
         
         <aside class="sidebar" id="main-sidebar">
             <div class="sidebar-header">
-                <button class="icon-btn" id="close-sidebar-btn" title="Menü einklappen (Strg+B)" aria-label="Menü einklappen"><span class="material-symbols-outlined">left_panel_close</span></button>
                 <div class="sb-brand">
                     <svg class="brand-mark-svg" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.5 11.5L8.5 16l4 4.5M19.5 11.5l4 4.5-4 4.5M17.2 10l-2.4 12"/></svg>
                     <span>Coden</span>
                 </div>
+                <div class="sb-head-actions">
+                    <button type="button" class="icon-btn sb-head-btn" id="toggle-search-btn" title="Chats durchsuchen (Strg+K)" aria-label="Chats durchsuchen"><span class="material-symbols-outlined">search</span></button>
+                    <button class="icon-btn sb-head-btn" id="close-sidebar-btn" title="Menü einklappen (Strg+B)" aria-label="Menü einklappen"><span class="material-symbols-outlined">left_panel_close</span></button>
+                </div>
             </div>
-            <nav class="sb-nav">
-                <a href="#/chat" class="sb-item new-chat-btn" id="sb-new" title="Neuer Chat (Strg+N)"><span class="material-symbols-outlined">add</span><span class="sb-label">Neuer Chat</span></a>
-                <a href="#" class="sb-item" id="toggle-search-btn" title="Chats durchsuchen (Strg+K)"><span class="material-symbols-outlined">search</span><span class="sb-label">Suchen</span></a>
-                <div id="search-container" class="sb-search"><input type="text" id="chat-search-input" placeholder="Chats durchsuchen…" autocomplete="off"></div>
-                <!-- 5 Bereiche (ähnliche zusammengefasst, Unterbereiche als Tabs oben in der Ansicht), Rest unter „Mehr“ -->
-                <a href="#/apps" class="sb-item" id="open-apps-btn" data-route="apps" data-routes="apps design artefakte" data-hub="erstellen" title="Apps, Design und Artefakte"><span class="material-symbols-outlined">apps</span><span class="sb-label">Erstellen</span></a>
-                <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen" data-routes="lernen morgenbrief" data-hub="lernen" title="Lern-Studio und Morgenbrief"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
-                <a href="#/projekte" class="sb-item" id="open-projects-btn" data-route="projekte" data-routes="projekte research" data-hub="wissen" title="Projekte und Research"><span class="material-symbols-outlined">folder_open</span><span class="sb-label">Projekte</span></a>
-                <a href="#/verbindungen" class="sb-item" id="open-mcp-btn" data-route="verbindungen"><span class="material-symbols-outlined">hub</span><span class="sb-label">Konnektoren</span></a>
-                <a href="#/browser" class="sb-item" id="open-browser-btn" data-route="browser" title="Coden Browser (Tabs, Visual-Proxy &amp; Live-Suche)"><span class="material-symbols-outlined">public</span><span class="sb-label">Browser</span></a>
-                <a href="#/buddy" class="sb-item" id="open-buddy-btn" data-route="buddy"><span class="material-symbols-outlined">diversity_3</span><span class="sb-label">Code Buddy</span><span class="bd-nav-badge" style="display:none"></span></a>
-                <a href="#/games" class="sb-item" id="open-games-btn" data-route="games" title="CodenGames – Arena Zero, Leuchtfeuer, Mondfeger &amp; Gaming-Community"><span class="material-symbols-outlined">sports_esports</span><span class="sb-label">CodenGames</span><span class="bd-nav-badge" id="games-nav-badge" style="display:none"></span></a>
-                <a href="#/owner" class="sb-item sb-owner-only" id="open-owner-btn" data-route="owner" title="Owner-Bereich – Alle Coden-Nutzer anzeigen &amp; bannen"><span class="material-symbols-outlined">shield_person</span><span class="sb-label">Owner</span></a>
-                <button type="button" class="sb-item sb-more-toggle" id="sb-more-toggle" aria-expanded="false" aria-controls="sb-more-group" onclick="const g=document.getElementById('sb-more-group');const open=g.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!open));this.querySelector('.sb-label').textContent=open?'Mehr':'Weniger';"><span class="material-symbols-outlined">more_horiz</span><span class="sb-label">Mehr</span></button>
+            <div id="search-container" class="sb-search"><input type="text" id="chat-search-input" placeholder="Chats durchsuchen…" autocomplete="off"></div>
+            <nav class="sb-nav" aria-label="Hauptnavigation">
+                <a href="#/chat" class="sb-item new-chat-btn" id="sb-new" title="Neuer Chat (Strg+N)"><span class="material-symbols-outlined">edit_square</span><span class="sb-label">Neuer Chat</span></a>
+                <div class="sb-nav-group">
+                    <a href="#/apps" class="sb-item" id="open-apps-btn" data-route="apps" data-routes="apps design artefakte humanizer" data-hub="erstellen" title="Apps, Design, Artefakte und Humanizer"><span class="material-symbols-outlined">grid_view</span><span class="sb-label">Studio</span></a>
+                    <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen" data-routes="lernen morgenbrief" data-hub="lernen" title="Lern-Studio und Morgenbrief"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
+                    <a href="#/projekte" class="sb-item" id="open-projects-btn" data-route="projekte" data-routes="projekte research browser" data-hub="wissen" title="Projekte, Research und Browser"><span class="material-symbols-outlined">folder_open</span><span class="sb-label">Wissen</span></a>
+                    <a href="#/games" class="sb-item" id="open-games-btn" data-route="games" title="CodenGames – Arena Zero, Leuchtfeuer, Mondfeger &amp; Gaming-Community"><span class="material-symbols-outlined">sports_esports</span><span class="sb-label">CodenGames</span><span class="bd-nav-badge" id="games-nav-badge" style="display:none"></span></a>
+                </div>
+                <button type="button" class="sb-item sb-more-toggle" id="sb-more-toggle" aria-expanded="false" aria-controls="sb-more-group" onclick="const g=document.getElementById('sb-more-group');const closed=g.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!closed));"><span class="material-symbols-outlined">tune</span><span class="sb-label">Werkzeuge</span><span class="material-symbols-outlined sb-more-chev" aria-hidden="true">expand_more</span></button>
                 <div id="sb-more-group" class="sb-more-group collapsed">
-                    <a href="#/morgenbrief" class="sb-item" id="open-brief-btn" data-route="morgenbrief"><span class="material-symbols-outlined">wb_twilight</span><span class="sb-label">Morgenbrief</span></a>
-                    <a href="#/design" class="sb-item" id="open-design-btn" data-route="design"><span class="material-symbols-outlined">palette</span><span class="sb-label">Design</span></a>
-                    <a href="#/artefakte" class="sb-item" id="open-artifacts-btn" data-route="artefakte"><span class="material-symbols-outlined">deployed_code</span><span class="sb-label">Artefakte</span></a>
-                    <a href="#/research" class="sb-item" id="open-research-btn" data-route="research"><span class="material-symbols-outlined">travel_explore</span><span class="sb-label">Research</span></a>
-                    <a href="#/humanizer" class="sb-item" id="open-humanizer-btn" data-route="humanizer"><span class="material-symbols-outlined">auto_fix_high</span><span class="sb-label">Humanizer</span></a>
+                    <a href="#/verbindungen" class="sb-item" id="open-mcp-btn" data-route="verbindungen"><span class="material-symbols-outlined">hub</span><span class="sb-label">Konnektoren</span></a>
+                    <a href="#/buddy" class="sb-item" id="open-buddy-btn" data-route="buddy"><span class="material-symbols-outlined">diversity_3</span><span class="sb-label">Code Buddy</span><span class="bd-nav-badge" style="display:none"></span></a>
                     <a href="#" class="sb-item" id="open-tasks-btn"><span class="material-symbols-outlined">schedule</span><span class="sb-label">Geplante Aufgaben</span><span class="bd-nav-badge" id="tasks-nav-badge" style="display:none"></span></a>
+                    <a href="#/owner" class="sb-item sb-owner-only" id="open-owner-btn" data-route="owner" title="Owner-Bereich – Alle Coden-Nutzer anzeigen &amp; bannen"><span class="material-symbols-outlined">shield_person</span><span class="sb-label">Owner</span></a>
                 </div>
             </nav>
             <div class="sidebar-scroll-area"></div>
@@ -264,9 +262,6 @@
                     </div>
                 </div>
                 <div class="tb-right">
-                    <button type="button" class="icon-btn" id="open-widgets-btn" title="Element-Katalog (129 interaktive Live-Widgets)" aria-label="Element-Katalog öffnen">
-                        <span class="material-symbols-outlined">widgets</span>
-                    </button>
                     <button type="button" class="icon-btn" id="toggle-workspace-btn" title="Geteilter Arbeitsbereich (Browser &amp; Lernheft)" aria-label="Geteilter Arbeitsbereich">
                         <span class="material-symbols-outlined">splitscreen</span>
                     </button>
@@ -278,6 +273,8 @@
                             <span class="material-symbols-outlined">more_horiz</span>
                         </button>
                         <div class="tb-more-menu cm-panel hidden" id="tb-more-menu" role="menu" aria-label="Chat-Optionen">
+                            <button type="button" class="cm-item" id="open-widgets-btn" role="menuitem" title="Element-Katalog (129 interaktive Live-Widgets)"><span class="material-symbols-outlined cm-ic">widgets</span><span class="cm-label">Element-Katalog</span></button>
+                            <div class="cm-sep" role="separator"></div>
                             <button type="button" class="cm-item" id="temp-chat-btn" role="menuitemcheckbox" aria-checked="false" data-keep="1" title="Temporärer Chat (wird nicht gespeichert)"><span class="material-symbols-outlined cm-ic">history_toggle_off</span><span class="cm-label">Temporärer Chat</span><span class="material-symbols-outlined cm-check off">check</span></button>
                             <button type="button" class="cm-item" id="tb-pin-btn" role="menuitem"><span class="material-symbols-outlined cm-ic">keep</span><span class="cm-label">Anheften</span></button>
                             <button type="button" class="cm-item" id="export-chat-btn" role="menuitem"><span class="material-symbols-outlined cm-ic">download</span><span class="cm-label">Chat exportieren</span></button>
@@ -300,31 +297,34 @@
                     <div id="command-popup" class="command-popup hidden"></div>
                     
                     <div id="composer-tools-menu" class="composer-tools-menu cm-panel hidden" role="menu" aria-label="Hinzufügen">
+                        <div class="cm-section-label">Anhänge &amp; Kontext</div>
                         <button type="button" class="cm-item" id="attachment-btn" role="menuitem" title="Dateien hochladen (Strg+U)"><span class="material-symbols-outlined cm-ic">attach_file</span><span class="cm-label">Dateien hochladen</span><span class="cm-kbd" data-kbd="Strg+U">Strg+U</span></button>
-                        <button type="button" class="cm-item" id="ct-skill-new" role="menuitem"><span class="material-symbols-outlined cm-ic">add_circle</span><span class="cm-label">Einen Skill erstellen</span></button>
-                        <div class="cm-sep" role="separator"></div>
+                        <button type="button" class="cm-item" id="ct-attach-research" role="menuitem"><span class="material-symbols-outlined cm-ic">article</span><span class="cm-label">Research-Bericht anhängen</span></button>
                         <button type="button" class="cm-item" id="ct-skills" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">category</span><span class="cm-label">Skills</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
                         <button type="button" class="cm-item" id="assistant-btn" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">smart_toy</span><span class="cm-label">Assistent</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
                         <button type="button" class="cm-item" id="ct-apps" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">apps</span><span class="cm-label">Eigene Apps</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
                         <button type="button" class="cm-item" id="ct-mcp" role="menuitem" aria-haspopup="menu"><span class="material-symbols-outlined cm-ic">hub</span><span class="cm-label">Konnektoren</span><span class="material-symbols-outlined cm-chev">chevron_right</span></button>
                         <div class="cm-sep" role="separator"></div>
+                        <div class="cm-section-label">Modus &amp; Suche</div>
+                        <button type="button" class="cm-item" id="ct-web" role="menuitemcheckbox" aria-checked="true" data-keep="1"><span class="material-symbols-outlined cm-ic">language</span><span class="cm-label">Websuche</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item" id="ct-research" role="menuitemcheckbox" aria-checked="false"><span class="material-symbols-outlined cm-ic">travel_explore</span><span class="cm-label">Recherche</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item" id="ct-humanize" role="menuitemcheckbox" aria-checked="true" data-keep="1" title="Coden antwortet automatisch natürlich und schülerfreundlich"><span class="material-symbols-outlined cm-ic">auto_fix_high</span><span class="cm-label">Natürlich &amp; schülerfreundlich</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item" id="ct-hw-mode" role="menuitemcheckbox" aria-checked="false" data-keep="1" title="Coden antwortet auf Karopapier in deiner Handschrift"><span class="material-symbols-outlined cm-ic">edit_note</span><span class="cm-label">In meiner Handschrift</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item" id="ct-temp" role="menuitemcheckbox" aria-checked="false" data-keep="1"><span class="material-symbols-outlined cm-ic">history_toggle_off</span><span class="cm-label">Temporärer Chat</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <div class="cm-sep" role="separator"></div>
+                        <div class="cm-section-label">Schnell erstellen</div>
                         <button type="button" class="cm-item" id="ct-art-3d" role="menuitem" data-ct-prompt="Erstelle mir eine interaktive 3D-Szene als three-Artefakt: "><span class="material-symbols-outlined cm-ic">view_in_ar</span><span class="cm-label">3D-Szene erstellen</span></button>
                         <button type="button" class="cm-item" id="ct-art-canvas" role="menuitem" data-ct-prompt="Erstelle mir eine interaktive 2D-Canvas-Animation als canvas-Artefakt: "><span class="material-symbols-outlined cm-ic">brush</span><span class="cm-label">2D-Canvas / Spiel</span></button>
                         <button type="button" class="cm-item" id="ct-art-chart" role="menuitem" data-ct-prompt="Erstelle mir ein Diagramm oder eine sortierbare Tabelle zu: "><span class="material-symbols-outlined cm-ic">bar_chart</span><span class="cm-label">Diagramm / Tabelle</span></button>
                         <button type="button" class="cm-item" id="ct-art-slides" role="menuitem" data-ct-prompt="Erstelle mir eine Präsentation als slides-Artefakt über: "><span class="material-symbols-outlined cm-ic">slideshow</span><span class="cm-label">Präsentation erstellen</span></button>
                         <div class="cm-sep" role="separator"></div>
+                        <div class="cm-section-label">Weitere Werkzeuge</div>
                         <button type="button" class="cm-item" id="ct-widgets" role="menuitem"><span class="material-symbols-outlined cm-ic">widgets</span><span class="cm-label">Element-Katalog (129 Widgets)</span></button>
-                        <button type="button" class="cm-item" id="ct-web" role="menuitemcheckbox" aria-checked="true" data-keep="1"><span class="material-symbols-outlined cm-ic">language</span><span class="cm-label">Websuche</span><span class="material-symbols-outlined cm-check off">check</span></button>
-                        <button type="button" class="cm-item" id="ct-spotify" role="menuitem" hidden><span class="material-symbols-outlined cm-ic">music_note</span><span class="cm-label">Spotify verbinden</span></button>
-                        <button type="button" class="cm-item" id="ct-research" role="menuitemcheckbox" aria-checked="false"><span class="material-symbols-outlined cm-ic">travel_explore</span><span class="cm-label">Recherche</span><span class="material-symbols-outlined cm-check off">check</span></button>
-                        <button type="button" class="cm-item" id="ct-attach-research" role="menuitem"><span class="material-symbols-outlined cm-ic">article</span><span class="cm-label">Research-Bericht anhängen</span></button>
-                        <button type="button" class="cm-item" id="ct-temp" role="menuitemcheckbox" aria-checked="false" data-keep="1"><span class="material-symbols-outlined cm-ic">history_toggle_off</span><span class="cm-label">Temporärer Chat</span><span class="material-symbols-outlined cm-check off">check</span></button>
-                        <div class="cm-sep" role="separator"></div>
-                        <button type="button" class="cm-item" id="ct-export-chat" role="menuitem"><span class="material-symbols-outlined cm-ic">download</span><span class="cm-label">Chat exportieren</span></button>
-                        <button type="button" class="cm-item" id="ct-humanize" role="menuitemcheckbox" aria-checked="true" data-keep="1" title="Coden antwortet automatisch natürlich und schülerfreundlich"><span class="material-symbols-outlined cm-ic">auto_fix_high</span><span class="cm-label">Natürlich &amp; schülerfreundlich</span><span class="material-symbols-outlined cm-check off">check</span></button>
-                        <button type="button" class="cm-item" id="ct-hw-mode" role="menuitemcheckbox" aria-checked="false" data-keep="1" title="Coden antwortet auf Karopapier in deiner Handschrift"><span class="material-symbols-outlined cm-ic">edit_note</span><span class="cm-label">In meiner Handschrift antworten</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item" id="ct-skill-new" role="menuitem"><span class="material-symbols-outlined cm-ic">add_circle</span><span class="cm-label">Skill erstellen</span></button>
                         <button type="button" class="cm-item" id="ct-handwriting" role="menuitem"><span class="material-symbols-outlined cm-ic">stylus_note</span><span class="cm-label">Handschrift trainieren</span></button>
+                        <button type="button" class="cm-item" id="ct-spotify" role="menuitem" hidden><span class="material-symbols-outlined cm-ic">music_note</span><span class="cm-label">Spotify verbinden</span></button>
                         <button type="button" class="cm-item" id="ct-chess" role="menuitem"><span class="material-symbols-outlined cm-ic">chess</span><span class="cm-label">Schach vs. Coden</span></button>
+                        <button type="button" class="cm-item" id="ct-export-chat" role="menuitem"><span class="material-symbols-outlined cm-ic">download</span><span class="cm-label">Chat exportieren</span></button>
                     </div>
                     <input type="file" id="file-upload-input" multiple style="display: none;">
                     <textarea id="main-input" rows="1" placeholder="Nachricht an Coden … ('/' für Befehle)" title="Eingabefeld fokussieren (Strg+/)"></textarea>
@@ -410,13 +410,16 @@
             </div>
             <div class="st-layout">
                 <nav class="st-nav" id="st-nav" aria-label="Einstellungen">
+                    <div class="st-nav-group">Profil &amp; KI</div>
                     <button type="button" data-st="general" class="active"><span class="material-symbols-outlined">person</span><span>Allgemein</span></button>
                     <button type="button" data-st="personal"><span class="material-symbols-outlined">psychology</span><span>Persönlich</span></button>
                     <button type="button" data-st="assistants"><span class="material-symbols-outlined">smart_toy</span><span>Assistenten</span></button>
                     <button type="button" data-st="skills"><span class="material-symbols-outlined">extension</span><span>Skills</span></button>
+                    <div class="st-nav-group">Werkzeuge</div>
                     <button type="button" data-st="research"><span class="material-symbols-outlined">travel_explore</span><span>Websuche &amp; Recherche</span></button>
                     <button type="button" data-st="tasks"><span class="material-symbols-outlined">schedule</span><span>Geplante Aufgaben</span><span class="tk-tab-badge" id="tasks-tab-badge" style="display:none"></span></button>
                     <button type="button" data-st="models"><span class="material-symbols-outlined">key</span><span>Modelle &amp; Keys</span></button>
+                    <div class="st-nav-group">System</div>
                     <button type="button" data-st="notify"><span class="material-symbols-outlined">notifications</span><span>Benachrichtigungen</span></button>
                     <button type="button" data-st="mail"><span class="material-symbols-outlined">mail</span><span>E-Mail</span></button>
                     <button type="button" data-st="legal"><span class="material-symbols-outlined">gavel</span><span>Rechtliches</span></button>

@@ -2100,6 +2100,7 @@ function liveFor(sid, { startedAt } = {}) {
     const p = {
         view,
         think(k) { if (!k) return; st.started = true; st.think = k; (k.steps || []).forEach(x => { if (!st.steps.includes(x)) st.steps.push(x); }); if (k.h && !st.steps.includes(k.h) && !QUIET_STEP.test(k.h)) st.steps.push(k.h); view()?.think(k); },
+        step(s) { if (!s) return; st.started = true; const k = { h: s.title || s.h || '', detail: s.detail || '', icon: s.icon || '', v: s.v || '', live: s.live !== false }; st.think = k; if (k.h && !st.steps.includes(k.h) && !QUIET_STEP.test(k.h)) st.steps.push(k.h); view()?.step(s); },
         model(m) { st.started = true; st.model = m; view()?.model(m); },
         update(t) { st.started = true; st.text = t; view()?.update(t); },
         finish(t) { liveViews.delete(sid); if (activeSessionId === sid) UI.showLoading(false); const v = view(); const info = v ? v.finish(t) : null; return info || fallback(); },
@@ -2397,7 +2398,7 @@ async function handleSend() {
     const sessionAtSend = currentSession; // falls der Nutzer währenddessen den Chat wechselt
     const ac = new AbortController(); streams.set(sessionAtSend.id, ac); setStreaming(true); markBusy();
     const initialLive = liveFor(sessionAtSend.id);
-    UI.showLoading(true, 'Coden startet …');
+    initialLive.step({ title: researchOn ? 'Startet Tiefenrecherche …' : 'Analysiert deine Anfrage …', detail: researchOn ? text.slice(0, 90) : '', icon: researchOn ? 'travel_explore' : 'psychology' });
 
     let aiResponse = '', lastThink = null, lastRaw = '', failedFlag = false;
     try {
@@ -2451,7 +2452,7 @@ async function handleSend() {
           ? (currentSelectedModel === 'auto' ? 'flash' : currentSelectedModel)
           : routed.tier;
       if (routed.auto) {
-          initialLive.think({ h: `Auto-Router: ${TIER_DISPLAY[effectiveTier] || effectiveTier}`, v: routed.reason || '' });
+          initialLive.step({ title: `Wählt ${TIER_DISPLAY[effectiveTier] || effectiveTier}`, detail: routed.reason || '', icon: 'auto_awesome' });
       }
       if (auth.currentUser && !MCP.isLoaded()) {
           await Promise.race([
@@ -2509,6 +2510,7 @@ async function handleSend() {
                 const pre = hideImageTags(aiResponse).trim();
                 context.push({ role: 'assistant', content: aiResponse.trim() });
                 shownPrefix = withPrefix(cite(pre));
+                live.step({ title: 'Sucht im Web', detail: `„${webQ}“`, icon: 'language' });
                 live.update(withPrefix(toolStep({ tool: 'Websuche', src: `„${webQ}“`, running: true })));
                 let searchRes = null, found = [], why = '';
                 try {
@@ -2537,6 +2539,7 @@ async function handleSend() {
                 context.push({ role: 'assistant', content: aiResponse.trim() });
                 shownPrefix = withPrefix(cite(pre));
                 const src = `„${appsQ.question.slice(0, 120)}“`;
+                live.step({ title: 'Schaut in deinen Apps nach', detail: src, icon: 'apps' });
                 live.update(withPrefix(toolStep({ tool: 'Apps nachgesehen', src, running: true, icon: 'apps' })));
                 let answer = '', why = '';
                 try {
@@ -2566,6 +2569,7 @@ async function handleSend() {
                 context.push({ role: 'assistant', content: spFromUser ? SPC.commandsText(spCmds) : aiResponse.trim() });
                 shownPrefix = withPrefix(cite(pre));
                 const label = SPC.busyLabel(spCmds);
+                live.step({ title: 'Steuert Spotify', detail: label, icon: 'music_note' });
                 live.update(withPrefix(SPC.cardBlock({ k: 'busy', text: label + ' …' }, label).trim()));
                 const res = await Spotify.run(spCmds);
                 const status = res.filter(r => !(r.ok && r.card));
@@ -2602,6 +2606,7 @@ async function handleSend() {
                 const label = ctxReqs.length === 1 ? CT.TOPICS[ctxReqs[0].topic].label : 'Kontext nachgesehen';
                 const icon = ctxReqs.length === 1 ? CT.TOPICS[ctxReqs[0].topic].icon : 'manage_search';
                 const src = ctxReqs.map(r => r.q ? `${r.topic} „${r.q}“` : r.topic).join(', ');
+                live.step({ title: label, detail: src, icon });
                 live.update(withPrefix(toolStep({ tool: label, src, icon, running: true })));
                 const got = await Promise.all(ctxReqs.map(r => loadContextTopic(r, ctxEnv).then(t => ({ ...r, text: t }), e => ({ ...r, error: e.message || 'Fehler' }))));
                 const empty = got.every(g => g.error || !String(g.text || '').trim());
@@ -2616,6 +2621,7 @@ async function handleSend() {
             if (rsReqs.length) {
                 context.push({ role: 'assistant', content: aiResponse.trim() });
                 shownPrefix = withPrefix(cite(hideResearchTags(preText)));
+                live.step({ title: 'Liest Research-Bericht', detail: rsReqs.map(id => '#' + id).join(', '), icon: 'travel_explore' });
                 live.update(withPrefix(toolStep({ tool: 'Research-Bericht lesen', src: rsReqs.map(id => '#' + id).join(', '), icon: 'travel_explore', running: true })));
                 const got = await Promise.all(rsReqs.map(id => ResearchLib.get(id).catch(() => null)));
                 const names = got.map((r, i) => (r ? r.title : `#${rsReqs[i]} (nicht gefunden)`));
@@ -2630,6 +2636,7 @@ async function handleSend() {
             if (nbReqs.length) {
                 context.push({ role: 'assistant', content: aiResponse.trim() });
                 shownPrefix = withPrefix(cite(preText));
+                live.step({ title: 'Schaut ins Lernheft', detail: nbReqs.map(r => r.ref).join(', '), icon: 'auto_stories' });
                 live.update(withPrefix(toolStep({ tool: 'Notizbuch ansehen', src: nbReqs.map(r => r.ref).join(', '), icon: 'auto_stories', running: true })));
                 const nbRes = await readNotebookRequests(nbReqs, { loadPage, pageImage });
                 shownPrefix = withPrefix(toolStep({ tool: 'Notizbuch ansehen', src: nbRes.srcLabel, note: nbRes.noteLabel, result: nbRes.detailsText, err: nbRes.err, icon: 'auto_stories' }));
@@ -2658,6 +2665,7 @@ async function handleSend() {
                 shownPrefix = withPrefix(cite(preText));
                 const srcLabel = domainFromUrl(browserCmd.url) || browserCmd.site || browserCmd.query || 'Research-Browser';
                 if (browserCmd.kind === 'open') {
+                    live.step({ title: 'Öffnet Webseite im Browser', detail: srcLabel, icon: 'public' });
                     live.update(withPrefix(toolStep({ tool: 'Research-Browser', src: srcLabel, icon: 'public', running: true })));
                     try {
                         const page = await openInBrowser({ url: browserCmd.url, site: browserCmd.site, query: browserCmd.query });
@@ -2734,6 +2742,7 @@ async function handleSend() {
                     aiResponse = '';
                     continue;
                 }
+                live.step({ title: `Prüft Werkzeuge von ${insServer.name}`, detail: inspectReq.query || '', icon: 'hub' });
                 live.update(withPrefix(toolStep({ tool: 'Werkzeuge prüfen', label: `Werkzeuge von ${insServer.name}`, src: insServer.name, logoDomain: insDomain, inspect: true, running: true, icon: 'manage_search' })));
                 const inspected = await MCP.inspectTools(insServer, inspectReq.query);
                 shownPrefix = withPrefix(toolStep({
@@ -2866,7 +2875,7 @@ async function handleSend() {
                 const verifyInput = (!verifiedOnce && round < 5 && done.text.trim() && needsAutoSelfCheck(text, done.text, aiPrefs)) ? extractMathAndCodeForVerify(done.text) : null;
                 if (verifyInput && (verifyInput.equations.length || verifyInput.codeBlocks.length)) {
                     verifiedOnce = true;
-                    live.think({ h: 'Prüfe Rechnung & Code …', v: 'Rechne Zahlen & Code in der Sandbox nach' });
+                    live.step({ title: 'Prüft Rechnung & Code …', detail: 'Sandbox-Selbstprüfung läuft', icon: 'verified', live: true });
                     try {
                         const sandboxReport = await Promise.race([
                             apiJson('/sandbox/verify', { method: 'POST', body: JSON.stringify(verifyInput) }).catch(() => null),
@@ -2998,6 +3007,7 @@ async function handleSend() {
                         let allowed = true;
                         const ghPreview = CC ? CC.buildGithubWritePreview({ server: liveServer, catalogItem: catItem, tool: resolvedTool, args: execArgs }) : null;
                         if (MCP.shouldAskFor(liveServer, effectiveTool) && !(isGhRepoListBridge && !MCP.shouldAskFor(liveServer, 'search_repositories'))) {
+                            live.step({ title: `Wartet auf Freigabe für ${src}`, detail: humanLabel, icon: 'shield' });
                             live.update(withPrefix(toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, waiting: true })));
                             if (ghPreview) {
                                 const ghRes = await requestGithubPushPermission({
@@ -3036,6 +3046,7 @@ async function handleSend() {
                             forModel = 'Der Nutzer hat den Aufruf nicht erlaubt.';
                             step = toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, args: execArgs, err: true, note: 'abgelehnt' });
                         } else {
+                            live.step({ title: `${src}: ${humanLabel}`, detail: 'Werkzeug wird ausgeführt …', icon: 'hub' });
                             live.update(withPrefix(toolStep({ tool: effectiveTool, label: humanLabel, src, logoDomain, running: true })));
                             try {
                                 let r;

@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v27'; // v27: Wolkenbrecher real 120Hz 6-DOF aero engine, animated Fresnel ocean shader, Mach-diamond afterburner & live 3D cockpit MFDs
+const SHELL_CACHE = 'coden-shell-v28'; // v28: Calm Studio layout redesign, consolidated hubs/tabs, and live Coden working activity stage
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [

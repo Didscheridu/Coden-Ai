@@ -1,49 +1,168 @@
-// Denk-Anzeige wie bei Claude/ChatGPT/Perplexity:
-// - Überschrift des aktuellen Schritts + Timer ("Denkt nach · 12 s"), danach kompakt "Hat 34 s nachgedacht"
-// - Aufgeklappt: Liste der bisherigen Schritte (✓) und ein kurzer Ausschnitt des aktuellen Schritts
-// - Dauert es länger: Hinweis, dass Coden im Hintergrund weiterarbeitet, plus "Benachrichtigen, wenn fertig"
+// js/think-panel.js – Lebendige, transparente Live-Aktivitätsanzeige für Coden.
+// Während Coden arbeitet:
+// - Animierte Aktivitäts-Balken + dynamisches Phasen-Icon + gut lesbare Live-Überschrift + Echtzeit-Timer + Modell-Tag
+// - Sichtbare Live-Schrittliste (erledigte Schritte mit grünem Haken + Dauer, aktiver Schritt hervorgehoben)
+// - Live-Vorschau der aktuellen Gedanken / Suchbegriffe / Werkzeug-Details
+// - Nach Abschluss: klappt automatisch zu einer ruhigen, kompakten Einzeiler-Zusammenfassung ein.
 import { canAskNotify, askNotify } from './runs.js';
-import { loader } from './rich-elements.js';
 
 const fmt = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`);
 const QUIET = /^(Anfrage läuft|Modell antwortet langsam|Anderes Modell|Neuer Versuch|Anbieter überlastet)/;
 
-export function createThinkPanel({ label = 'Coden denkt nach …', startedAt = Date.now(), hint = true } = {}) {
-    const el = document.createElement('details'); el.className = 'think-panel live';
+function inferIcon(text = '', explicit = '') {
+    if (explicit) return explicit;
+    const t = String(text || '').toLowerCase();
+    if (/websuche|sucht im web|suche nach|quelle|internet/.test(t)) return 'language';
+    if (/browser|webseite|seite öffnen/.test(t)) return 'public';
+    if (/sandbox|rechn|prüf|korrigier|verifiz/.test(t)) return 'verified';
+    if (/konnektor|github|mcp|werkzeug/.test(t)) return 'hub';
+    if (/notizbuch|lernheft/.test(t)) return 'auto_stories';
+    if (/research|bericht/.test(t)) return 'travel_explore';
+    if (/dokument|pdf|seite/.test(t)) return 'description';
+    if (/spotify|musik|song/.test(t)) return 'music_note';
+    if (/bild|grafik|zeichn/.test(t)) return 'palette';
+    if (/app|code|skript/.test(t)) return 'code';
+    if (/skill|auto-router|modell|wählt/.test(t)) return 'auto_awesome';
+    if (/kontext|projekt|gedächtnis/.test(t)) return 'manage_search';
+    if (/schreib|formulier|antwort/.test(t)) return 'edit_note';
+    return 'psychology';
+}
+
+function createEqualizer() {
+    const eq = document.createElement('span');
+    eq.className = 'cw-eq';
+    eq.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 3; i++) {
+        const bar = document.createElement('i');
+        eq.append(bar);
+    }
+    return eq;
+}
+
+export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …', startedAt = Date.now(), hint = true } = {}) {
+    const el = document.createElement('details');
+    el.className = 'think-panel live cw-stage';
+
     const sum = document.createElement('summary');
-    const dots = loader({ size: 20 }); dots.classList.add('think-loader'); // gleiche Lade-Animation wie überall in Coden
-    const head = document.createElement('span'); head.className = 'think-head'; head.textContent = label;
-    const time = document.createElement('span'); time.className = 'think-time';
-    const model = document.createElement('span'); model.className = 'think-model'; model.hidden = true;
-    const chev = document.createElement('span'); chev.className = 'material-symbols-outlined think-chev'; chev.textContent = 'expand_more';
-    sum.append(dots, head, time, model, chev);
-    const steps = document.createElement('ol'); steps.className = 'think-steps';
-    const body = document.createElement('div'); body.className = 'think-body';
-    const note = document.createElement('div'); note.className = 'think-note'; note.hidden = true;
-    // Live-Zeile: zeigt schon während des Denkens, woran Coden gerade arbeitet (ohne Aufklappen)
-    const live = document.createElement('div'); live.className = 'think-live'; live.hidden = true;
-    el.append(sum, live, steps, body, note);
+    sum.className = 'cw-stage-head';
+
+    const statusBadge = document.createElement('span');
+    statusBadge.className = 'cw-status-badge';
+    const eq = createEqualizer();
+    const doneIc = document.createElement('span');
+    doneIc.className = 'material-symbols-outlined cw-done-ic';
+    doneIc.setAttribute('aria-hidden', 'true');
+    doneIc.textContent = 'check_circle';
+    statusBadge.append(eq, doneIc);
+
+    const phaseIc = document.createElement('span');
+    phaseIc.className = 'material-symbols-outlined cw-phase-ic';
+    phaseIc.setAttribute('aria-hidden', 'true');
+    phaseIc.textContent = inferIcon(label);
+
+    const head = document.createElement('span');
+    head.className = 'think-head';
+    head.textContent = label;
+
+    const meta = document.createElement('span');
+    meta.className = 'cw-stage-meta';
+
+    const model = document.createElement('span');
+    model.className = 'think-model';
+    model.hidden = true;
+
+    const time = document.createElement('span');
+    time.className = 'think-time';
+
+    const chev = document.createElement('span');
+    chev.className = 'material-symbols-outlined think-chev';
+    chev.setAttribute('aria-hidden', 'true');
+    chev.textContent = 'expand_more';
+
+    meta.append(model, time, chev);
+    sum.append(statusBadge, phaseIc, head, meta);
+
+    // Live-Fortschritts-Shimmer-Leiste (nur sichtbar solange live)
+    const shimmer = document.createElement('div');
+    shimmer.className = 'cw-shimmer';
+    shimmer.setAttribute('aria-hidden', 'true');
+
+    // Live-Bereich: während Coden arbeitet sofort sichtbar (ohne Aufklappen)
+    const liveFeed = document.createElement('div');
+    liveFeed.className = 'cw-live-feed';
+
+    const liveSteps = document.createElement('ol');
+    liveSteps.className = 'cw-live-steps';
+
+    const liveThought = document.createElement('div');
+    liveThought.className = 'think-live cw-live-thought';
+    liveThought.hidden = true;
+
+    liveFeed.append(liveSteps, liveThought);
+
+    // Vollständige Historie (sichtbar wenn Nutzer nach Abschluss aufklappt)
+    const steps = document.createElement('ol');
+    steps.className = 'think-steps';
+    const body = document.createElement('div');
+    body.className = 'think-body';
+    const note = document.createElement('div');
+    note.className = 'think-note';
+    note.hidden = true;
+
+    el.append(sum, shimmer, liveFeed, steps, body, note);
 
     const parsedStart = typeof startedAt === 'number' ? startedAt : Date.parse(startedAt);
     const t0 = Number.isFinite(parsedStart) ? parsedStart : Date.now();
-    const seen = []; const notes = new Map(); let cur = ''; let lastText = ''; let ended = false; let finalSecs = null;
+
+    // Schritt-Verlauf als strukturierte Objekte: { label, icon, detail, startedAt, durationSec }
+    const seen = [];
+    const seenMeta = new Map();
+    const notes = new Map();
+    let cur = '';
+    let curIcon = inferIcon(label);
+    let curDetail = '';
+    let curStartedAt = t0;
+    let lastText = '';
+    let ended = false;
+    let finalSecs = null;
+    let timer = null;
+
     const secs = () => (finalSecs !== null ? finalSecs : Math.max(0, Math.round((Date.now() - t0) / 1000)));
-    const tick = () => {
-        if (ended) return; const s = secs(); time.textContent = s >= 1 ? '· ' + fmt(s) : '';
-        if (hint && s >= 8 && note.hidden) showNote();
-    };
-    const timer = setInterval(tick, 1000); tick();
+
+    function startTimer() {
+        if (timer) return;
+        const tick = () => {
+            if (ended) return;
+            const s = secs();
+            time.textContent = s >= 1 ? fmt(s) : 'jetzt';
+            if (hint && s >= 8 && note.hidden) showNote();
+        };
+        tick();
+        timer = setInterval(tick, 1000);
+    }
+    startTimer();
+
     function showNote() {
-        note.hidden = false; note.replaceChildren();
-        const t = document.createElement('span'); t.textContent = 'Coden arbeitet auf dem Server weiter – du kannst die Seite schließen oder den Chat wechseln.';
+        note.hidden = false;
+        note.replaceChildren();
+        const t = document.createElement('span');
+        t.textContent = 'Coden arbeitet auf dem Server weiter – du kannst den Chat wechseln oder die Seite schließen.';
         note.append(Object.assign(document.createElement('span'), { className: 'material-symbols-outlined', textContent: 'cloud_sync' }), t);
         if (canAskNotify()) {
-            const b = document.createElement('button'); b.type = 'button'; b.className = 'think-notify';
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'think-notify';
             b.innerHTML = '<span class="material-symbols-outlined">notifications</span>Benachrichtigen';
-            b.addEventListener('click', async (e) => { e.preventDefault(); e.stopPropagation(); const ok = await askNotify(); b.replaceWith(Object.assign(document.createElement('small'), { textContent: ok ? '🔔 Du bekommst eine Nachricht.' : 'Benachrichtigungen sind blockiert.' })); });
+            b.addEventListener('click', async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const ok = await askNotify();
+                b.replaceWith(Object.assign(document.createElement('small'), { textContent: ok ? 'Benachrichtigung aktiv.' : 'Benachrichtigungen sind blockiert.' }));
+            });
             note.append(b);
         }
     }
+
     function buildSummaryText() {
         const entries = [...notes.entries()].filter(([, v]) => v && v.trim());
         if (entries.length > 1) {
@@ -52,49 +171,200 @@ export function createThinkPanel({ label = 'Coden denkt nach …', startedAt = D
         if (entries.length === 1) return entries[0][1].slice(-3000);
         return lastText.slice(-3000);
     }
-    function drawSteps() {
-        steps.replaceChildren(...seen.map(s => { const li = document.createElement('li'); li.className = 'done'; li.textContent = s; return li; }));
-        if (cur && !ended) { const li = document.createElement('li'); li.className = 'now'; li.textContent = cur; steps.append(li); }
-        el.classList.toggle('has-steps', steps.children.length > 0);
+
+    function pushDone(stepTitle, opts = {}) {
+        if (!stepTitle || QUIET.test(stepTitle)) return;
+        const dur = Math.max(0, Math.round((Date.now() - (opts.startedAt || curStartedAt)) / 1000));
+        if (!seen.includes(stepTitle)) {
+            seen.push(stepTitle);
+        }
+        seenMeta.set(stepTitle, {
+            icon: opts.icon || seenMeta.get(stepTitle)?.icon || inferIcon(stepTitle),
+            detail: opts.detail ?? seenMeta.get(stepTitle)?.detail ?? '',
+            duration: opts.duration ?? (dur >= 1 ? fmt(dur) : '')
+        });
     }
+
+    function makeStepRow(text, { active = false, icon = '', detail = '', duration = '' } = {}) {
+        const li = document.createElement('li');
+        li.className = active ? 'cw-step now' : 'cw-step done';
+
+        const marker = document.createElement('span');
+        marker.className = 'cw-step-marker';
+        marker.setAttribute('aria-hidden', 'true');
+        if (active) {
+            const dot = document.createElement('span');
+            dot.className = 'cw-live-dot';
+            marker.append(dot);
+        } else {
+            const ic = document.createElement('span');
+            ic.className = 'material-symbols-outlined';
+            ic.textContent = 'check';
+            marker.append(ic);
+        }
+
+        const icSpan = document.createElement('span');
+        icSpan.className = 'material-symbols-outlined cw-step-ic';
+        icSpan.setAttribute('aria-hidden', 'true');
+        icSpan.textContent = icon || inferIcon(text);
+
+        const copy = document.createElement('span');
+        copy.className = 'cw-step-copy';
+        const titleEl = document.createElement('span');
+        titleEl.className = 'cw-step-title';
+        titleEl.textContent = text;
+        copy.append(titleEl);
+        if (detail) {
+            const detEl = document.createElement('span');
+            detEl.className = 'cw-step-detail';
+            detEl.textContent = detail;
+            copy.append(detEl);
+        }
+
+        li.append(marker, icSpan, copy);
+        if (duration && !active) {
+            const durEl = document.createElement('span');
+            durEl.className = 'cw-step-dur';
+            durEl.textContent = duration;
+            li.append(durEl);
+        }
+        return li;
+    }
+
+    function drawSteps() {
+        // 1) Vollständige Schrittliste für aufgeklappte Ansicht
+        const fullRows = seen.map(s => {
+            const m = seenMeta.get(s) || {};
+            return makeStepRow(s, { active: false, icon: m.icon, detail: m.detail, duration: m.duration });
+        });
+        if (cur && !ended) {
+            fullRows.push(makeStepRow(cur, { active: true, icon: curIcon, detail: curDetail }));
+        }
+        steps.replaceChildren(...fullRows);
+        el.classList.toggle('has-steps', fullRows.length > 0);
+
+        // 2) Live-Feed (nur während live): zeigt die letzten 3 erledigten + den aktiven Schritt direkt sichtbar
+        if (!ended) {
+            const visibleDone = seen.slice(-3).map(s => {
+                const m = seenMeta.get(s) || {};
+                return makeStepRow(s, { active: false, icon: m.icon, detail: m.detail, duration: m.duration });
+            });
+            const activeLabel = cur || head.textContent || label;
+            visibleDone.push(makeStepRow(activeLabel, { active: true, icon: curIcon, detail: curDetail }));
+            liveSteps.replaceChildren(...visibleDone);
+        }
+    }
+
+    drawSteps();
+
+    function applyThink(k) {
+        if (!k) return;
+        // Falls Coden nach einem kurzen Textblock ein Werkzeug nutzt, Live-Anzeige nahtlos wieder aktivieren
+        if (ended && k.live) {
+            ended = false;
+            finalSecs = null;
+            el.classList.add('live');
+            liveFeed.hidden = false;
+            startTimer();
+        }
+        if (ended) return;
+
+        if (Array.isArray(k.steps)) {
+            k.steps.forEach(s => pushDone(s, { duration: '' }));
+        }
+        if (k.h) {
+            if (k.h !== cur && cur && !QUIET.test(cur)) {
+                pushDone(cur, { icon: curIcon, detail: k.prevDetail ?? curDetail, startedAt: curStartedAt });
+            }
+            if (k.h !== cur) {
+                cur = k.h;
+                curStartedAt = Date.now();
+            }
+            curIcon = inferIcon(k.h, k.icon);
+            curDetail = typeof k.detail === 'string' ? k.detail.trim() : '';
+            head.textContent = k.h;
+            phaseIc.textContent = curIcon;
+        } else if (typeof k.detail === 'string') {
+            curDetail = k.detail.trim();
+        }
+
+        const val = typeof k.v === 'string' ? k.v.trim() : '';
+        if (val) {
+            lastText = val;
+            if (!QUIET.test(cur)) notes.set(cur || 'Überlege', val);
+        }
+        body.textContent = val;
+        el.classList.toggle('has-body', !!val);
+
+        const snip = val.replace(/\s+/g, ' ').trim();
+        if (snip) {
+            liveThought.hidden = false;
+            liveThought.textContent = snip.length > 220 ? '… ' + snip.slice(-220) : snip;
+        } else {
+            liveThought.hidden = true;
+        }
+        drawSteps();
+    }
+
     return {
         el,
-        think(k) {
-            if (!k || ended) return;
-            if (Array.isArray(k.steps)) { k.steps.forEach(s => { if (!seen.includes(s)) seen.push(s); }); }
-            if (k.h) { if (k.h !== cur && cur && !QUIET.test(cur) && !seen.includes(cur)) seen.push(cur); cur = k.h; head.textContent = k.h; }
-            const val = typeof k.v === 'string' ? k.v.trim() : '';
-            if (val) {
-                lastText = val;
-                if (!QUIET.test(cur)) notes.set(cur || 'Überlege', val);
-            }
-            body.textContent = val;
-            el.classList.toggle('has-body', !!val);
-            const snip = val.replace(/\s+/g, ' ').trim();
-            const doneN = seen.filter(x => !QUIET.test(x)).length;
-            live.hidden = !(snip || doneN);
-            live.textContent = (doneN ? `✓ ${doneN} Schritt${doneN === 1 ? '' : 'e'} erledigt${snip ? ' · ' : ''}` : '') + (snip.length > 160 ? '… ' + snip.slice(-160) : snip);
-            drawSteps();
+        think: applyThink,
+        step(info) {
+            if (!info) return;
+            applyThink({
+                h: info.title || info.h || '',
+                detail: info.detail || '',
+                icon: info.icon || '',
+                v: info.v || '',
+                live: info.live !== false
+            });
         },
-        model(name) { if (!name) return; model.textContent = name; model.hidden = false; },
-        // Antwort fertig: kompakt "Hat 12 s nachgedacht" (aufklappbar mit Schritten & Gedanken). Liefert {secs, steps, text?}
+        model(name) {
+            if (!name) return;
+            model.textContent = name;
+            model.hidden = false;
+        },
+        // Antwort fertig: ruhige, kompakte Einzeiler-Zusammenfassung (aufklappbar mit Schritten & Gedanken)
         done() {
-            if (ended) { const txt = buildSummaryText(); return { secs: finalSecs ?? 0, steps: seen.slice(), ...(txt ? { text: txt } : {}) }; }
+            if (ended) {
+                const txt = buildSummaryText();
+                return { secs: finalSecs ?? 0, steps: seen.slice(), ...(txt ? { text: txt } : {}) };
+            }
             finalSecs = Math.max(0, Math.round((Date.now() - t0) / 1000));
-            ended = true; clearInterval(timer);
-            if (cur && !QUIET.test(cur) && !seen.includes(cur)) seen.push(cur);
+            ended = true;
+            if (timer) { clearInterval(timer); timer = null; }
+            if (cur && !QUIET.test(cur)) {
+                pushDone(cur, { icon: curIcon, detail: curDetail, startedAt: curStartedAt });
+            }
             const s = finalSecs;
             const txt = buildSummaryText();
             el.classList.remove('live');
-            note.hidden = true; live.hidden = true;
+            note.hidden = true;
+            liveFeed.hidden = true;
             body.textContent = txt;
             el.classList.toggle('has-body', !!txt);
-            head.textContent = s >= 2 ? `Hat ${fmt(s)} nachgedacht` : (s >= 1 ? 'Hat 1 s nachgedacht' : 'Kurz nachgedacht');
+
+            const stepCount = seen.length;
+            const timeStr = s >= 1 ? fmt(s) : '';
+            if (stepCount >= 2) {
+                head.textContent = `Fertig · ${stepCount} Schritte${timeStr ? ' · ' + timeStr : ''}`;
+            } else if (s >= 2) {
+                head.textContent = `Hat ${fmt(s)} nachgedacht`;
+            } else if (s >= 1) {
+                head.textContent = 'Hat 1 s nachgedacht';
+            } else if (stepCount === 1) {
+                head.textContent = seen[0];
+            } else {
+                head.textContent = 'Kurz nachgedacht';
+            }
             time.textContent = '';
             drawSteps();
             return { secs: s, steps: seen.slice(), ...(txt ? { text: txt } : {}) };
         },
-        remove() { clearInterval(timer); el.remove(); }
+        remove() {
+            if (timer) { clearInterval(timer); timer = null; }
+            el.remove();
+        }
     };
 }
 
@@ -102,5 +372,7 @@ export function createThinkPanel({ label = 'Coden denkt nach …', startedAt = D
 export function thinkSummary(info) {
     if (!info || !(info.secs >= 1 || info.steps?.length || info.text)) return null;
     const p = createThinkPanel({ hint: false, startedAt: Date.now() - (info.secs || 0) * 1000 });
-    p.think({ steps: info.steps || [], v: info.text || '' }); p.done(); return p.el;
+    p.think({ steps: info.steps || [], v: info.text || '' });
+    p.done();
+    return p.el;
 }

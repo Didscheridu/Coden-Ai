@@ -86,6 +86,16 @@ export const Router = {
             const inHub = (a.dataset.routes || '').split(/\s+/).includes(activeRoute);
             a.classList.toggle('active', a.dataset.route === activeRoute || inHub);
         });
+        const moreGroup = document.getElementById('sb-more-group');
+        const moreToggle = document.getElementById('sb-more-toggle');
+        if (moreGroup && moreToggle) {
+            const hasMoreActive = !!moreGroup.querySelector('.sb-item.active');
+            moreToggle.classList.toggle('has-active', hasMoreActive);
+            if (hasMoreActive && moreGroup.classList.contains('collapsed')) {
+                moreGroup.classList.remove('collapsed');
+                moreToggle.setAttribute('aria-expanded', 'true');
+            }
+        }
 
         if (window.innerWidth <= 768) {
             document.getElementById('main-sidebar')?.classList.add('collapsed');

@@ -1,6 +1,5 @@
-// js/startpage-overview.js – Kompakte Startseiten-Karten (Anstehend & Zuletzt bearbeitet).
-// Zeigt fällige Aufgaben/Klassenarbeiten/Lernplan-Einheiten und 1-Klick-Fortsetzen der letzten Chats.
-// Bewusst KEIN Fokus- oder Pomodoro-Timer.
+// js/startpage-overview.js – Ruhige, aufgeräumte Startseiten-Übersicht.
+// Zeigt Karten nur dann, wenn es wirklich anstehende Einträge oder letzte Chats gibt – kein visueller Ballast.
 
 import { StudyStore } from './study-store.js';
 import { isoDate, daysBetween } from './study-core.js';
@@ -27,7 +26,6 @@ function collectUpcomingItems() {
 
     const subjName = (id) => (st.subjects || []).find(s => s.id === id)?.name || '';
 
-    // Offene Aufgaben / Hausaufgaben
     for (const t of (st.tasks || [])) {
         if (t.done) continue;
         const due = t.due || today;
@@ -48,7 +46,6 @@ function collectUpcomingItems() {
         });
     }
 
-    // Nächste Klassenarbeiten / Klausuren
     for (const ex of (st.exams || [])) {
         if (!ex.date || ex.date < today) continue;
         const diff = daysBetween(today, ex.date);
@@ -64,7 +61,6 @@ function collectUpcomingItems() {
         });
     }
 
-    // Lernplan-Einheiten für heute/morgen
     for (const p of (st.plan || [])) {
         if (p.done || p.skipped || !p.date || p.date < today) continue;
         const diff = daysBetween(today, p.date);
@@ -95,7 +91,7 @@ function formatRelTime(iso) {
     return new Date(d).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
 }
 
-export function mountStartpageOverview({ getSessions, getActiveId } = {}) {
+export function mountStartpageOverview({ getSessions } = {}) {
     const extra = document.getElementById('welcome-extra');
     if (!extra) return;
 
@@ -113,14 +109,15 @@ export function mountStartpageOverview({ getSessions, getActiveId } = {}) {
             .filter(s => s && !s.temp && Array.isArray(s.messages) && s.messages.length > 0)
             .slice(0, 3);
 
-        // Karte 1: Anstehend
-        const dueCard = h('section', { class: 'sp-card' },
-            h('div', { class: 'sp-card-head' },
-                h('div', { class: 'sp-card-title' }, ic('school'), h('span', { text: 'Anstehend' })),
-                h('a', { href: '#/lernen', class: 'we-link', text: 'Zum Plan' })
-            ),
-            upcoming.length
-                ? h('div', { class: 'sp-list' }, ...upcoming.map(it =>
+        const cards = [];
+
+        if (upcoming.length) {
+            cards.push(h('section', { class: 'sp-card' },
+                h('div', { class: 'sp-card-head' },
+                    h('div', { class: 'sp-card-title' }, ic('school'), h('span', { text: 'Anstehend' })),
+                    h('a', { href: '#/lernen', class: 'we-link', text: 'Zum Plan' })
+                ),
+                h('div', { class: 'sp-list' }, ...upcoming.map(it =>
                     h('button', {
                         type: 'button',
                         class: 'sp-row' + (it.urgent ? ' urgent' : ''),
@@ -130,22 +127,18 @@ export function mountStartpageOverview({ getSessions, getActiveId } = {}) {
                     h('span', { class: 'sp-row-txt' }, h('strong', { text: it.title }), h('small', { text: it.sub })),
                     ic('arrow_forward'))
                 ))
-                : h('div', { class: 'sp-empty' },
-                    h('span', { text: 'Keine offenen Aufgaben oder Arbeiten eingetragen.' }),
-                    h('a', { href: '#/lernen', class: 'sp-mini-link', text: 'Im Lern-Studio planen →' })
-                )
-        );
+            ));
+        }
 
-        // Karte 2: Zuletzt bearbeitet
-        const recentCard = h('section', { class: 'sp-card' },
-            h('div', { class: 'sp-card-head' },
-                h('div', { class: 'sp-card-title' }, ic('history'), h('span', { text: 'Zuletzt bearbeitet' })),
-                sessions.length ? h('span', { class: 'sp-count', text: `${sessions.length}` }) : null
-            ),
-            sessions.length
-                ? h('div', { class: 'sp-list' }, ...sessions.map(s => {
+        if (sessions.length) {
+            cards.push(h('section', { class: 'sp-card' },
+                h('div', { class: 'sp-card-head' },
+                    h('div', { class: 'sp-card-title' }, ic('history'), h('span', { text: 'Zuletzt bearbeitet' })),
+                    h('span', { class: 'sp-count', text: `${sessions.length}` })
+                ),
+                h('div', { class: 'sp-list' }, ...sessions.map(s => {
                     const lastMsg = [...s.messages].reverse().find(m => m?.text);
-                    const preview = String(lastMsg?.text || '').replace(/<(browser|quiz|flashcards|steps|stats|proscons|bars|tabs|plot|pie|lernplan|handwriting|artifact|suggestions|choices)\b[\s\S]*?<\/\1>/gi, '').replace(/\[Angehängt vom Nutzer\][\s\S]*$/, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 56);
+                    const preview = String(lastMsg?.text || '').replace(/<(browser|quiz|flashcards|steps|stats|proscons|bars|tabs|plot|pie|lernplan|handwriting|artifact|suggestions|choices)\b[\s\S]*?<\/\1>/gi, '').replace(/\[Angehängt vom Nutzer\][\s\S]*$/, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 52);
                     return h('button', {
                         type: 'button',
                         class: 'sp-row',
@@ -156,14 +149,14 @@ export function mountStartpageOverview({ getSessions, getActiveId } = {}) {
                         h('strong', { text: s.title || 'Chat' }),
                         h('small', { text: `${formatRelTime(s.updatedAt || s.createdAt)}${preview ? ' · ' + preview : ''}` })
                     ),
-                    ic('play_arrow'));
+                    ic('arrow_forward'));
                 }))
-                : h('div', { class: 'sp-empty' },
-                    h('span', { text: 'Deine letzten Chats erscheinen hier zum direkten Fortsetzen.' })
-                )
-        );
+            ));
+        }
 
-        box.replaceChildren(dueCard, recentCard);
+        box.classList.toggle('hidden', cards.length === 0);
+        box.classList.toggle('single', cards.length === 1);
+        box.replaceChildren(...cards);
     };
 
     document.addEventListener('sessionsRendered', (e) => render(e.detail));

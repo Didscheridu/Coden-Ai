@@ -1,33 +1,114 @@
-/* Zusammengefasste Bereiche: Tabs oben (Erstellen = Apps/Design/Artefakte, Lernen = Lern-Studio/Morgenbrief, Projekte = Projekte/Research) */
+/* Zusammengefasste Bereiche: Ruhige Studio-Kopfleiste mit klarer Tab-Navigation */
 .view-host.has-hub { display: flex; flex-direction: column; overflow: hidden !important; padding: 0 !important; }
 .view-host.has-hub > .hub-tabs, .view-host.has-hub > .hub-body { max-width: none; width: 100%; margin: 0; }
-.view-host.has-hub > .hub-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; position: relative; padding: 12px var(--gutter, 24px) var(--space-section, 24px); }
-/* Wie bisher im view-host: Inhalt mittig mit Maximalbreite */
+.view-host.has-hub > .hub-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  padding: 20px var(--gutter, 28px) var(--space-section, 36px);
+}
 .view-host.has-hub > .hub-body > * { max-width: var(--container-max); margin-left: auto; margin-right: auto; }
+
 .hub-tabs {
-  flex: 0 0 auto; display: flex; gap: 6px; align-items: center;
-  justify-content: center; padding: 12px clamp(14px, 4vw, 42px) 10px; overflow-x: auto; scrollbar-width: none;
-  border-bottom: 1px solid var(--border-color, rgba(127,127,127,.18));
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: 54px;
+  padding: 0 clamp(16px, 3.5vw, 36px);
+  border-bottom: 1px solid var(--border-color);
   background: var(--bg-main);
+  z-index: 4;
 }
-.hub-tabs::-webkit-scrollbar { display: none; }
-.sidebar.collapsed ~ .view-host .hub-tabs { padding-left: 62px; }
+.hub-tabs-inner {
+  width: 100%;
+  max-width: var(--container-max);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.hub-tabs-inner::-webkit-scrollbar { display: none; }
+.sidebar.collapsed ~ .view-host .hub-tabs { padding-left: 64px; }
+
+.hub-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  padding-right: 14px;
+  border-right: 1px solid var(--border-color);
+}
+.hub-tab-track {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 54px;
+}
 .hub-tab {
-  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
-  padding: 7px 14px; border-radius: 999px; font-size: 14px; font-weight: 500;
-  color: var(--text-secondary, #9a9a9a); text-decoration: none;
-  border: 1px solid transparent; transition: background .15s, color .15s, border-color .15s;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.16s var(--ease-ui), color 0.16s var(--ease-ui);
 }
-.hub-tab .material-symbols-outlined { font-size: 18px; }
-.hub-tab:hover { color: var(--text-primary, inherit); background: var(--bg-surface, rgba(127,127,127,.1)); }
-.hub-tab.on { color: var(--text-primary, inherit); background: var(--bg-surface, rgba(127,127,127,.12)); border-color: var(--border-strong, rgba(127,127,127,.3)); }
-/* Inhalte unter den Tabs: der Abstand für den Seitenleisten-Knopf liegt jetzt bei den Tabs */
-.sidebar.collapsed ~ .view-host.has-hub .ap-page { padding-top: 24px; }
-.sidebar.collapsed ~ .view-host.has-hub .dz-header { padding-left: clamp(14px, 4vw, 42px); }
-.view-host.has-hub > .hub-body:has(.dz-page) { overflow: hidden; padding: 0; }
-.view-host.has-hub > .hub-body > .dz-page { max-width: none; width: 100%; height: 100%; margin: 0; }
+.hub-tab .material-symbols-outlined { font-size: 17px; opacity: 0.78; transition: opacity 0.16s; }
+.hub-tab:hover { color: var(--text-primary); background: var(--bg-surface-hover); }
+.hub-tab:hover .material-symbols-outlined { opacity: 1; }
+.hub-tab.on {
+  color: var(--text-primary);
+  font-weight: 600;
+  background: var(--accent-blue-soft);
+}
+.hub-tab.on .material-symbols-outlined { color: var(--accent-brand); opacity: 1; }
+.hub-tab.on::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -9px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent-brand);
+}
+
+/* Vollflächige Studio-Ansichten (Design, Browser) ohne zusätzlichen Außenabstand */
+.sidebar.collapsed ~ .view-host.has-hub .ap-page { padding-top: 12px; }
+.sidebar.collapsed ~ .view-host.has-hub .dz-header { padding-left: clamp(16px, 3.5vw, 36px); }
+.view-host.has-hub > .hub-body:has(.dz-page),
+.view-host.has-hub > .hub-body:has(.br-root),
+.view-host.has-hub > .hub-body:has(.br-page),
+.view-host.has-hub > .hub-body:has(.cb-shell) {
+  overflow: hidden;
+  padding: 0;
+}
+.view-host.has-hub > .hub-body > .dz-page,
+.view-host.has-hub > .hub-body > .br-root,
+.view-host.has-hub > .hub-body > .br-page,
+.view-host.has-hub > .hub-body > .cb-shell {
+  max-width: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
 @media (max-width: 768px) {
-  .hub-tabs { padding-left: 62px; justify-content: flex-start; }
-  .view-host.has-hub .ap-page { padding-top: 20px; }
-  .hub-tab { padding: 6px 12px; font-size: 13.5px; }
+  .hub-tabs { padding-left: 60px; padding-right: 14px; min-height: 50px; }
+  .hub-title { display: none; }
+  .hub-tab-track { height: 50px; gap: 2px; }
+  .hub-tab { height: 34px; padding: 0 10px; font-size: 13px; }
+  .hub-tab.on::after { bottom: -8px; }
+  .view-host.has-hub > .hub-body { padding: 14px 14px 28px; }
 }

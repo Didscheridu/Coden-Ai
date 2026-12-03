@@ -1,18 +1,20 @@
-// js/hubs.js – Ähnliche Bereiche sind zu einem Bereich zusammengefasst. In der Seitenleiste stehen nur noch 5 Einträge;
-// innerhalb eines Bereichs wechselt man oben über Tabs (die alten Adressen wie #/design oder #/morgenbrief bleiben gültig).
+// js/hubs.js – Zusammengefasste Hauptbereiche mit klarer Tab-Leiste oben.
+// Alle bisherigen Routen (#/design, #/morgenbrief, #/humanizer, #/browser …) bleiben direkt erreichbar.
 export const HUBS = {
-    erstellen: { label: 'Erstellen', tabs: [
+    erstellen: { label: 'Studio', tabs: [
         { route: 'apps', label: 'Apps', icon: 'apps' },
         { route: 'design', label: 'Design', icon: 'palette' },
-        { route: 'artefakte', label: 'Artefakte', icon: 'deployed_code' }
+        { route: 'artefakte', label: 'Artefakte', icon: 'deployed_code' },
+        { route: 'humanizer', label: 'Humanizer', icon: 'auto_fix_high' }
     ] },
     lernen: { label: 'Lernen', tabs: [
         { route: 'lernen', label: 'Lern-Studio', icon: 'school' },
         { route: 'morgenbrief', label: 'Morgenbrief', icon: 'wb_twilight' }
     ] },
-    wissen: { label: 'Projekte', tabs: [
+    wissen: { label: 'Wissen', tabs: [
         { route: 'projekte', label: 'Projekte', icon: 'folder_open' },
-        { route: 'research', label: 'Research', icon: 'travel_explore' }
+        { route: 'research', label: 'Research', icon: 'travel_explore' },
+        { route: 'browser', label: 'Browser', icon: 'public' }
     ] }
 };
 const LAST_KEY = 'coden_hub_last';
@@ -31,22 +33,39 @@ export function lastTab(hubId) {
     try { const r = JSON.parse(localStorage.getItem(LAST_KEY) || '{}')[hubId]; if (hub.tabs.some(t => t.route === r)) return r; } catch (_) {}
     return hub.tabs[0].route;
 }
-// Tab-Leiste über der Ansicht. Nur auf der Hauptseite eines Bereichs (nicht z. B. im geöffneten App-Builder #/apps/123).
+// Ruhige, klar gegliederte Tab-Leiste über der Ansicht. Nur auf der Hauptseite eines Bereichs.
 export function tabBar(route, go) {
     const hub = hubOf(route); if (!hub) return null;
     const bar = document.createElement('nav');
     bar.className = 'hub-tabs';
     bar.setAttribute('aria-label', hub.label);
+
+    const inner = document.createElement('div');
+    inner.className = 'hub-tabs-inner';
+
+    const title = document.createElement('span');
+    title.className = 'hub-title';
+    title.textContent = hub.label;
+
+    const track = document.createElement('div');
+    track.className = 'hub-tab-track';
+    track.setAttribute('role', 'tablist');
+
     for (const t of hub.tabs) {
         const a = document.createElement('a');
         a.href = '#/' + t.route;
         a.className = 'hub-tab' + (t.route === route ? ' on' : '');
+        a.setAttribute('role', 'tab');
+        a.setAttribute('aria-selected', t.route === route ? 'true' : 'false');
         if (t.route === route) a.setAttribute('aria-current', 'page');
         const ic = document.createElement('span'); ic.className = 'material-symbols-outlined'; ic.setAttribute('aria-hidden', 'true'); ic.textContent = t.icon;
         const lb = document.createElement('span'); lb.textContent = t.label;
         a.append(ic, lb);
         a.addEventListener('click', (e) => { e.preventDefault(); go(t.route); });
-        bar.append(a);
+        track.append(a);
     }
+
+    inner.append(title, track);
+    bar.append(inner);
     return bar;
 }

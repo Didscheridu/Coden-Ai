@@ -207,7 +207,7 @@ function groupToolSteps(root, groupPrefix = '') {
 
         const details = document.createElement('details');
         details.className = 'tool-group' + (anyRunning ? ' is-running' : '') + (errCount && errCount === steps.length ? ' is-err' : '');
-        if (groupKey && openToolGroups.has(groupKey)) details.open = true;
+        if (anyRunning || (groupKey && openToolGroups.has(groupKey))) details.open = true;
         if (groupKey) {
             details.addEventListener('toggle', () => {
                 if (details.open) openToolGroups.add(groupKey);
@@ -622,14 +622,30 @@ export const UI = {
                 lastFrame = 0;
             }
         };
+        const hasProse = (t) => {
+            const stripped = String(t || '')
+                .replace(/<details\s+class="tool-step[\s\S]*?<\/details>/gi, '')
+                .replace(/<div\s+class="tool-step[\s\S]*?<\/div>/gi, '')
+                .replace(/<spotifycard\b[\s\S]*?<\/spotifycard>/gi, '')
+                .replace(/<ccard\b[\s\S]*?<\/ccard>/gi, '')
+                .trim();
+            return stripped.length > 0;
+        };
         const end = (minSecs = 2) => { if (!info) { info = panel.done(); if (!(info.secs >= minSecs || info.steps.length || info.text)) panel.remove(); } return info; };
         return {
             row, permSlot, attached: () => row.isConnected,
-            think: (k) => panel.think(k), model: (n) => panel.model(n),
+            think: (k) => { if (k?.live) info = null; panel.think(k); },
+            step: (s) => { if (s?.live !== false) info = null; panel.step(s); },
+            model: (n) => panel.model(n),
             update(text) {
                 target = text;
                 if (text.length < shownLen) shownLen = text.length;
-                if (!started && text.trim()) { started = true; end(); }
+                if (!started && text.trim()) {
+                    started = true;
+                    if (hasProse(text)) end();
+                } else if (started && !info && hasProse(text)) {
+                    end();
+                }
                 if (started && !raf) { lastFrame = 0; raf = requestAnimationFrame(paint); }
             },
             finish(text) {
@@ -667,8 +683,8 @@ export const UI = {
         };
     },
 
-    // Lade-Anzeige, bevor die Antwort startet: gleiche Animation wie überall + was gerade passiert + Zeit
-    showLoading: (show, modelNameDisplay = 'Coden denkt nach …') => {
+    // Lade-Anzeige, bevor der Stream startet: nahtlos im selben Stil wie die Live-Aktivitätskarte
+    showLoading: (show, modelNameDisplay = 'Coden bereitet deine Antwort vor …') => {
         const chatContainer = document.getElementById('chat-container');
         if (!chatContainer) return;
         const existing = document.getElementById('coden-loading-row');
@@ -680,16 +696,55 @@ export const UI = {
             if (Follow.on) UI.scrollToBottom();
             return;
         }
-        const row = document.createElement('div'); row.id = 'coden-loading-row'; row.className = 'loading-row';
-        const tx = document.createElement('div'); tx.className = 'loading-info';
-        const label = document.createElement('span'); label.className = 'loading-text'; label.textContent = modelNameDisplay;
-        const sub = document.createElement('small'); sub.className = 'loading-sub';
-        tx.append(label, sub); row.append(loader({ size: 30 }), tx);
-        const PHASES = ['Liest deine Nachricht', 'Wählt das passende Modell', 'Verbindet mit dem Server', 'Plant die Antwort', 'Sucht die wichtigsten Infos heraus', 'Formuliert die Antwort'];
+        const row = document.createElement('div');
+        row.id = 'coden-loading-row';
+        row.className = 'loading-row cw-boot-card';
+
+        const head = document.createElement('div');
+        head.className = 'cw-boot-head';
+
+        const eq = document.createElement('span');
+        eq.className = 'cw-eq';
+        eq.setAttribute('aria-hidden', 'true');
+        eq.innerHTML = '<i></i><i></i><i></i>';
+
+        const tx = document.createElement('div');
+        tx.className = 'loading-info';
+        const label = document.createElement('span');
+        label.className = 'loading-text';
+        label.textContent = modelNameDisplay;
+        const sub = document.createElement('small');
+        sub.className = 'loading-sub';
+        tx.append(label, sub);
+
+        const timerEl = document.createElement('span');
+        timerEl.className = 'think-time';
+
+        head.append(eq, tx, timerEl);
+
+        const shimmer = document.createElement('div');
+        shimmer.className = 'cw-shimmer';
+        shimmer.setAttribute('aria-hidden', 'true');
+
+        row.append(head, shimmer);
+
+        const PHASES = [
+            'Liest deine Nachricht',
+            'Prüft Projekt & Kontext',
+            'Wählt das passende Modell',
+            'Startet die Antwortgenerierung',
+            'Plant Struktur & Details'
+        ];
         const t0 = Date.now();
-        const tick = () => { const s = Math.round((Date.now() - t0) / 1000); sub.textContent = PHASES[Math.min(PHASES.length - 1, Math.floor(s / 3))] + ' …' + (s >= 1 ? ' · ' + s + ' s' : ''); };
-        tick(); row._timer = setInterval(() => { if (!row.isConnected) return clearInterval(row._timer); tick(); }, 1000);
-        chatContainer.appendChild(row); UI.scrollToBottom(true);
+        const tick = () => {
+            const s = Math.round((Date.now() - t0) / 1000);
+            sub.textContent = PHASES[Math.min(PHASES.length - 1, Math.floor(s / 2))] + ' …';
+            timerEl.textContent = s >= 1 ? `${s} s` : 'jetzt';
+        };
+        tick();
+        row._timer = setInterval(() => { if (!row.isConnected) return clearInterval(row._timer); tick(); }, 1000);
+        chatContainer.appendChild(row);
+        UI.scrollToBottom(true);
     },
 
     scrollToBottom: (instant) => {
