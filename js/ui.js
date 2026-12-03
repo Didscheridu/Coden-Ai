@@ -528,10 +528,23 @@ export const UI = {
         return items;
     },
 
+    _setChatMode: (active) => {
+        const main = document.querySelector('.main-content');
+        const ws = document.getElementById('welcome-screen');
+        const extra = document.getElementById('welcome-extra');
+        main?.classList.toggle('has-chat', !!active);
+        if (active) {
+            if (ws) { ws.classList.add('hidden'); ws.style.display = 'none'; }
+            if (extra) extra.classList.add('hidden');
+        } else {
+            if (ws) { ws.style.display = ''; ws.classList.remove('hidden'); }
+            if (extra) extra.classList.remove('hidden');
+        }
+    },
+
     _newRow: (isUser) => {
         const chatContainer = document.getElementById('chat-container');
-        const welcomeScreen = document.getElementById('welcome-screen'); if (welcomeScreen) welcomeScreen.classList.add('hidden');
-        document.getElementById('welcome-extra')?.classList.add('hidden');
+        UI._setChatMode(true);
         const loadingIndicator = document.getElementById('coden-loading-row'); if (loadingIndicator) { clearInterval(loadingIndicator._timer); loadingIndicator.remove(); }
         const row = document.createElement('div'); row.className = `message-row ${isUser ? 'user-message' : 'ai-message'}`;
         const avatar = document.createElement('div'); avatar.className = 'avatar';
@@ -683,13 +696,13 @@ export const UI = {
         };
     },
 
-    // Lade-Anzeige, bevor der Stream startet: nahtlos im selben Stil wie die Live-Aktivitätskarte
+    // Lade-Anzeige, bevor der Stream startet: lebendiger Orbital-Spark-Loader + Aurora-Welle
     showLoading: (show, modelNameDisplay = 'Coden bereitet deine Antwort vor …') => {
         const chatContainer = document.getElementById('chat-container');
         if (!chatContainer) return;
         const existing = document.getElementById('coden-loading-row');
         if (!show) { if (existing) { clearInterval(existing._timer); existing.remove(); } return; }
-        if (UI.welcomeScreen) UI.welcomeScreen.style.display = 'none';
+        UI._setChatMode(true);
         if (existing) {
             const label = existing.querySelector('.loading-text');
             if (label && label.textContent !== modelNameDisplay) label.textContent = modelNameDisplay;
@@ -700,13 +713,17 @@ export const UI = {
         row.id = 'coden-loading-row';
         row.className = 'loading-row cw-boot-card';
 
+        const shimmer = document.createElement('div');
+        shimmer.className = 'cw-shimmer';
+        shimmer.setAttribute('aria-hidden', 'true');
+
         const head = document.createElement('div');
         head.className = 'cw-boot-head';
 
-        const eq = document.createElement('span');
-        eq.className = 'cw-eq';
-        eq.setAttribute('aria-hidden', 'true');
-        eq.innerHTML = '<i></i><i></i><i></i>';
+        const orb = document.createElement('span');
+        orb.className = 'cw-orb';
+        orb.setAttribute('aria-hidden', 'true');
+        orb.innerHTML = '<span class="cw-orb-ring"></span><span class="cw-orb-arc"></span><svg class="cw-orb-star" viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z"/></svg>';
 
         const tx = document.createElement('div');
         tx.className = 'loading-info';
@@ -720,20 +737,21 @@ export const UI = {
         const timerEl = document.createElement('span');
         timerEl.className = 'think-time';
 
-        head.append(eq, tx, timerEl);
+        head.append(orb, tx, timerEl);
 
-        const shimmer = document.createElement('div');
-        shimmer.className = 'cw-shimmer';
-        shimmer.setAttribute('aria-hidden', 'true');
+        const wave = document.createElement('div');
+        wave.className = 'cw-wave-lines';
+        wave.setAttribute('aria-hidden', 'true');
+        wave.innerHTML = '<span style="--w:90%"></span><span style="--w:72%"></span><span style="--w:46%"></span>';
 
-        row.append(head, shimmer);
+        row.append(shimmer, head, wave);
 
         const PHASES = [
             'Liest deine Nachricht',
             'Prüft Projekt & Kontext',
             'Wählt das passende Modell',
             'Startet die Antwortgenerierung',
-            'Plant Struktur & Details'
+            'Formuliert Struktur & Details'
         ];
         const t0 = Date.now();
         const tick = () => {
@@ -835,9 +853,8 @@ export const UI = {
         const messages = UI.chatContainer.querySelectorAll('.message-row');
         messages.forEach(msg => msg.remove());
         const loadingIndicator = document.getElementById('coden-loading-row');
-        if (loadingIndicator) loadingIndicator.remove();
-        if (UI.welcomeScreen) { UI.welcomeScreen.style.display = ''; UI.welcomeScreen.classList.remove('hidden'); }
-        document.getElementById('welcome-extra')?.classList.remove('hidden');
+        if (loadingIndicator) { clearInterval(loadingIndicator._timer); loadingIndicator.remove(); }
+        UI._setChatMode(false);
     }
 };
 

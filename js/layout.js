@@ -54,8 +54,11 @@ function refreshGallery() {
     const items = collectArtifacts(getSessions());
     const wrap = $('we-cards'); if (!wrap) return;
     wrap.replaceChildren(...items.slice(0, 3).map(i => card(i)));
-    $('we-gallery').classList.toggle('hidden', !items.length);
-    $('welcome-extra').classList.remove('hidden');
+    $('we-gallery')?.classList.toggle('hidden', !items.length);
+    const main = document.querySelector('.main-content');
+    const ws = $('welcome-screen');
+    const hasChat = !!(main?.classList.contains('has-chat') || document.querySelector('#chat-container .message-row') || ws?.classList.contains('hidden'));
+    $('welcome-extra')?.classList.toggle('hidden', hasChat);
 }
 
 // ---------- Tab "Artefakte" ----------

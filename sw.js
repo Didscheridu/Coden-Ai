@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v28'; // v28: Calm Studio layout redesign, consolidated hubs/tabs, and live Coden working activity stage
+const SHELL_CACHE = 'coden-shell-v29'; // v29: Gemini-style clean chat mode after first message & orbital/aurora loading animations
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [

@@ -299,7 +299,41 @@
     color: var(--text-primary) !important;
 }
 
-/* ---------- 3. Startseite & Willkommensbereich ---------- */
+/* ---------- 3. Startseite vs. aktives Chatfenster (wie Gemini) ---------- */
+.main-content.has-chat,
+.main-content:has(.message-row) {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    padding-bottom: 0 !important;
+}
+.main-content.has-chat .top-bar,
+.main-content:has(.message-row) .top-bar {
+    position: relative !important;
+    flex: 0 0 auto !important;
+}
+.main-content.has-chat .chat-scroll-area,
+.main-content:has(.message-row) .chat-scroll-area {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    padding: 24px var(--gutter) 32px !important;
+}
+.main-content.has-chat .input-section,
+.main-content:has(.message-row) .input-section {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 10px var(--gutter) 14px !important;
+}
+.main-content.has-chat #welcome-screen,
+.main-content.has-chat #welcome-extra,
+.main-content:has(.message-row) #welcome-screen,
+.main-content:has(.message-row) #welcome-extra {
+    display: none !important;
+}
+
 .welcome-screen {
     max-width: 720px !important;
     margin: clamp(28px, 8vh, 88px) auto 24px !important;
@@ -322,14 +356,18 @@
     line-height: 1.5 !important;
 }
 
+/* Vorschläge & Übersicht NUR auf der leeren Startseite anzeigen, niemals im laufenden Chat */
 .welcome-extra {
+    display: none !important;
     width: 100% !important;
     max-width: 760px !important;
     margin: 18px auto 32px !important;
     padding: 0 var(--gutter) !important;
-    display: flex !important;
     flex-direction: column !important;
     gap: 18px !important;
+}
+.main-content:not(.has-chat):not(:has(.message-row)):has(#welcome-screen:not(.hidden):not([style*="none"])) .welcome-extra:not(.hidden) {
+    display: flex !important;
 }
 
 .x-starter-grid {
@@ -544,12 +582,19 @@
     padding: 11px 16px !important;
 }
 .message-row.ai-message .avatar {
+    position: relative;
     width: 30px !important;
     height: 30px !important;
-    border-radius: 9px !important;
+    border-radius: 10px !important;
     overflow: hidden;
     border: 1px solid var(--border-color);
     margin-top: 2px;
+    transition: box-shadow 0.25s var(--ease-ui), border-color 0.25s var(--ease-ui);
+}
+.message-row.ai-message.streaming .avatar {
+    border-color: transparent;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.55), 0 0 16px rgba(56, 189, 248, 0.35);
+    animation: cwAvatarPulse 1.6s ease-in-out infinite;
 }
 
 /* Aktionsleiste unter Nachrichten: ruhig statt überladen */
@@ -563,23 +608,22 @@
     opacity: 1;
 }
 
-/* Verfeinerungs-Buttons (Kürzer / Einfacher / Mehr Beispiele): nur bei letzter KI-Nachricht oder Hover sichtbar */
+/* Verfeinerungs-Buttons (Kürzer / Einfacher / Mehr Beispiele): nur bei Hover sichtbar, damit der Chat wie bei Gemini super sauber bleibt */
 .ma-refine-row {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 8px;
+    margin-top: 6px;
     opacity: 0;
     max-height: 0;
     overflow: hidden;
     pointer-events: none;
     transition: opacity 0.18s var(--ease-ui), max-height 0.2s var(--ease-ui);
 }
-.message-row.ai-message:last-of-type .ma-refine-row,
 .message-row.ai-message:hover .ma-refine-row,
 .message-row.ai-message:focus-within .ma-refine-row {
     opacity: 1;
-    max-height: 48px;
+    max-height: 44px;
     pointer-events: auto;
 }
 .ma-refine-btn {
@@ -597,47 +641,110 @@
 }
 
 /* ==========================================================================
-   6. LEBENDIGE LIVE-AKTIVITÄTSANZEIGE ("Coden arbeitet")
+   6. LEBENDIGE LADE- & LIVE-AKTIVITÄTSANIMATION ("Coden arbeitet")
+   Orbital-Spark-Kern, leuchtender Aurora-Strahl & fließende Denk-Wellen
    ========================================================================== */
 
-@keyframes cwEqBar {
-    0%, 100% { transform: scaleY(0.32); opacity: 0.55; }
-    50% { transform: scaleY(1); opacity: 1; }
+@keyframes cwOrbitSpin {
+    to { transform: rotate(360deg); }
+}
+@keyframes cwOrbitReverse {
+    to { transform: rotate(-360deg); }
+}
+@keyframes cwStarBreath {
+    0%, 100% { transform: scale(0.84) rotate(0deg); opacity: 0.85; }
+    50% { transform: scale(1.16) rotate(45deg); opacity: 1; }
+}
+@keyframes cwAvatarPulse {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55), 0 0 12px rgba(99, 102, 241, 0.28); }
+    50% { box-shadow: 0 0 0 2.5px rgba(168, 85, 247, 0.7), 0 0 20px rgba(56, 189, 248, 0.5); }
 }
 @keyframes cwShimmerSweep {
-    0% { transform: translateX(-100%); }
+    0% { transform: translateX(-110%); }
     100% { transform: translateX(260%); }
 }
+@keyframes cwWaveGlide {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(220%); }
+}
 @keyframes cwPulseDot {
-    0%, 100% { transform: scale(0.85); opacity: 0.65; }
-    50% { transform: scale(1.18); opacity: 1; }
+    0%, 100% { transform: scale(0.82); opacity: 0.65; }
+    50% { transform: scale(1.22); opacity: 1; }
 }
 @keyframes cwStepIn {
-    from { opacity: 0; transform: translateY(4px); }
+    from { opacity: 0; transform: translateY(5px); }
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* Animierte 3-Balken-Aktivitätsanzeige (Compositor-only: transform + opacity) */
-.cw-eq {
+/* Leuchtender Orbital-Spark-Loader (ersetzt langweiligen grauen Spinner) */
+.cw-orb {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 2.5px;
-    width: 18px;
-    height: 16px;
+    width: 30px;
+    height: 30px;
     flex-shrink: 0;
 }
-.cw-eq i {
-    display: block;
-    width: 2.5px;
-    height: 14px;
-    border-radius: 2px;
-    background: var(--accent-brand);
-    transform-origin: center bottom;
-    animation: cwEqBar 0.92s var(--ease-ui) infinite;
+.cw-orb-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, #38BDF8, #6366F1, #C084FC, #38BDF8);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+    animation: cwOrbitSpin 1.45s linear infinite;
+    filter: drop-shadow(0 0 6px rgba(99, 102, 241, 0.55));
 }
-.cw-eq i:nth-child(2) { animation-delay: 0.16s; height: 16px; }
-.cw-eq i:nth-child(3) { animation-delay: 0.32s; height: 11px; }
+.cw-orb-arc {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 1.5px solid transparent;
+    border-top-color: rgba(56, 189, 248, 0.9);
+    border-right-color: rgba(192, 132, 252, 0.65);
+    animation: cwOrbitReverse 2.1s linear infinite;
+}
+.cw-orb-star {
+    position: relative;
+    z-index: 1;
+    color: #60A5FA;
+    filter: drop-shadow(0 0 7px rgba(96, 165, 250, 0.75));
+    animation: cwStarBreath 1.65s ease-in-out infinite;
+}
+html[data-theme="light"] .cw-orb-star {
+    color: #2563EB;
+    filter: drop-shadow(0 0 5px rgba(37, 99, 235, 0.45));
+}
+
+/* Fließende Denk-Wellen unter dem aktiven Schritt (bevor erster Text erscheint) */
+.cw-wave-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-top: 4px;
+    padding-top: 4px;
+}
+.cw-wave-lines span {
+    position: relative;
+    display: block;
+    height: 7px;
+    width: var(--w, 80%);
+    border-radius: 999px;
+    background: var(--accent-blue-soft);
+    overflow: hidden;
+}
+.cw-wave-lines span::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 55%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.45), rgba(129, 140, 248, 0.55), rgba(192, 132, 252, 0.4), transparent);
+    animation: cwWaveGlide 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.cw-wave-lines span:nth-child(2)::after { animation-delay: 0.18s; }
+.cw-wave-lines span:nth-child(3)::after { animation-delay: 0.36s; }
 
 /* Boot-Ladekarte (bevor der Stream eingehängt ist) */
 .cw-boot-card {
@@ -645,14 +752,14 @@
     overflow: hidden;
     max-width: 760px !important;
     margin: 0 auto 20px !important;
-    padding: 13px 16px !important;
-    border-radius: 14px !important;
-    background: var(--bg-surface) !important;
-    border: 1px solid var(--accent-brand-border) !important;
-    box-shadow: var(--shadow-subtle) !important;
+    padding: 15px 17px 14px !important;
+    border-radius: 16px !important;
+    background: linear-gradient(135deg, var(--bg-surface) 0%, rgba(99, 102, 241, 0.06) 55%, rgba(56, 189, 248, 0.06) 100%) !important;
+    border: 1px solid rgba(99, 102, 241, 0.35) !important;
+    box-shadow: 0 8px 28px rgba(56, 189, 248, 0.08), var(--shadow-subtle) !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 0 !important;
+    gap: 10px !important;
 }
 .cw-boot-head {
     display: flex;
@@ -677,14 +784,14 @@
     color: var(--text-muted) !important;
 }
 
-/* Shimmer-Lichtlinie unten an der aktiven Karte */
+/* Lebendiger Aurora-Lichtstrahl oben an der aktiven Karte */
 .cw-shimmer {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 0;
-    height: 2px;
-    background: var(--accent-brand-soft);
+    top: 0;
+    height: 2.5px;
+    background: rgba(99, 102, 241, 0.14);
     overflow: hidden;
     pointer-events: none;
 }
@@ -694,32 +801,43 @@
     top: 0;
     bottom: 0;
     left: 0;
-    width: 42%;
-    background: linear-gradient(90deg, transparent, var(--accent-brand), transparent);
-    animation: cwShimmerSweep 1.55s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    width: 46%;
+    background: linear-gradient(90deg, transparent, #38BDF8, #6366F1, #C084FC, transparent);
+    box-shadow: 0 0 12px rgba(99, 102, 241, 0.65);
+    animation: cwShimmerSweep 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Globaler Boot-Ring & Inline-Loader ebenfalls modern & leuchtend */
+.db-boot-ring,
+.coden-loader .cl-ring {
+    background: conic-gradient(from 0deg, #38BDF8, #6366F1, #C084FC, transparent 78%) !important;
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)) !important;
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)) !important;
+    border: 0 !important;
+    filter: drop-shadow(0 0 8px rgba(99, 102, 241, 0.45));
 }
 
 /* Haupt-Aktivitätskarte (think-panel.cw-stage) */
 .think-panel.cw-stage {
     position: relative !important;
     margin: 0 0 14px !important;
-    border-radius: 14px !important;
+    border-radius: 15px !important;
     border: 1px solid var(--border-color) !important;
     background: transparent !important;
     overflow: hidden !important;
-    transition: border-color 0.22s var(--ease-ui), background 0.22s var(--ease-ui), box-shadow 0.22s var(--ease-ui) !important;
+    transition: border-color 0.24s var(--ease-ui), background 0.24s var(--ease-ui), box-shadow 0.24s var(--ease-ui) !important;
 }
 
-/* LIVE-Zustand: deutlich sichtbar, lebendig, transparent */
+/* LIVE-Zustand: deutlich sichtbar, lebendig, energetisch */
 .think-panel.cw-stage.live {
-    background: var(--bg-surface) !important;
-    border-color: var(--accent-brand-border) !important;
-    box-shadow: var(--shadow-subtle) !important;
+    background: linear-gradient(135deg, var(--bg-surface) 0%, rgba(99, 102, 241, 0.065) 55%, rgba(56, 189, 248, 0.055) 100%) !important;
+    border-color: rgba(99, 102, 241, 0.36) !important;
+    box-shadow: 0 8px 28px rgba(56, 189, 248, 0.08), var(--shadow-subtle) !important;
 }
 
 .think-panel.cw-stage:not(.live) .cw-shimmer,
 .think-panel.cw-stage:not(.live) .cw-live-feed,
-.think-panel.cw-stage:not(.live) .cw-eq,
+.think-panel.cw-stage:not(.live) .cw-orb,
 .think-panel.cw-stage:not(.live) .cw-phase-ic {
     display: none !important;
 }
@@ -1175,7 +1293,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .cw-eq i,
+    .cw-orb-ring,
+    .cw-orb-arc,
+    .cw-orb-star,
+    .cw-wave-lines span::after,
+    .message-row.ai-message.streaming .avatar,
     .cw-shimmer::after,
     .cw-live-dot,
     .cw-step {

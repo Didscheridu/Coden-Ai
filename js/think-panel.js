@@ -28,15 +28,12 @@ function inferIcon(text = '', explicit = '') {
     return 'psychology';
 }
 
-function createEqualizer() {
-    const eq = document.createElement('span');
-    eq.className = 'cw-eq';
-    eq.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < 3; i++) {
-        const bar = document.createElement('i');
-        eq.append(bar);
-    }
-    return eq;
+function createOrbLoader() {
+    const orb = document.createElement('span');
+    orb.className = 'cw-orb';
+    orb.setAttribute('aria-hidden', 'true');
+    orb.innerHTML = '<span class="cw-orb-ring"></span><span class="cw-orb-arc"></span><svg class="cw-orb-star" viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z"/></svg>';
+    return orb;
 }
 
 export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …', startedAt = Date.now(), hint = true } = {}) {
@@ -48,12 +45,12 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
 
     const statusBadge = document.createElement('span');
     statusBadge.className = 'cw-status-badge';
-    const eq = createEqualizer();
+    const orb = createOrbLoader();
     const doneIc = document.createElement('span');
     doneIc.className = 'material-symbols-outlined cw-done-ic';
     doneIc.setAttribute('aria-hidden', 'true');
     doneIc.textContent = 'check_circle';
-    statusBadge.append(eq, doneIc);
+    statusBadge.append(orb, doneIc);
 
     const phaseIc = document.createElement('span');
     phaseIc.className = 'material-symbols-outlined cw-phase-ic';
@@ -82,7 +79,7 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
     meta.append(model, time, chev);
     sum.append(statusBadge, phaseIc, head, meta);
 
-    // Live-Fortschritts-Shimmer-Leiste (nur sichtbar solange live)
+    // Leuchtende Aurora-Energie-Linie (nur sichtbar solange live)
     const shimmer = document.createElement('div');
     shimmer.className = 'cw-shimmer';
     shimmer.setAttribute('aria-hidden', 'true');
@@ -98,7 +95,12 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
     liveThought.className = 'think-live cw-live-thought';
     liveThought.hidden = true;
 
-    liveFeed.append(liveSteps, liveThought);
+    const wave = document.createElement('div');
+    wave.className = 'cw-wave-lines';
+    wave.setAttribute('aria-hidden', 'true');
+    wave.innerHTML = '<span style="--w:88%"></span><span style="--w:68%"></span><span style="--w:42%"></span>';
+
+    liveFeed.append(liveSteps, liveThought, wave);
 
     // Vollständige Historie (sichtbar wenn Nutzer nach Abschluss aufklappt)
     const steps = document.createElement('ol');
@@ -109,7 +111,7 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
     note.className = 'think-note';
     note.hidden = true;
 
-    el.append(sum, shimmer, liveFeed, steps, body, note);
+    el.append(shimmer, sum, liveFeed, steps, body, note);
 
     const parsedStart = typeof startedAt === 'number' ? startedAt : Date.parse(startedAt);
     const t0 = Number.isFinite(parsedStart) ? parsedStart : Date.now();
