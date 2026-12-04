@@ -1,6 +1,6 @@
 // js/study-studio.js – Lern-Studio: Fächer (Aufträge, Arbeiten, Themen, Hefte, Noten), Stundenplan & Lernzeiten,
 // Lernplan, Statistik. Hefte öffnen den Handschrift-Editor (js/ink.js), Coden liest Aufträge und Stundenpläne von Fotos.
-import { modal, confirmBox } from './apps/dialogs.js';
+import { modal, confirmBox, promptBox } from './apps/dialogs.js';
 import { toast } from './toast.js';
 import { apiJson } from './backend.js';
 import { Router } from './router.js';
@@ -18,7 +18,7 @@ const h = (tag, attrs = {}, ...kids) => {
         if (v == null || v === false) continue;
         if (k === 'class') el.className = v; else if (k === 'text') el.textContent = v;
         else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
-        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
         else if (k === 'value') el.value = v; else if (k === 'checked') el.checked = !!v;
         else el.setAttribute(k, v === true ? '' : String(v));
     }
@@ -211,7 +211,7 @@ function renderSubject(st, su) {
         tIn)));
     // Hefte
     const docs = st.docs.filter(d => d.subjectId === su.id && !d.assignmentId);
-    wrap.append(section('Hefte', 'stylus_note', h('button', { type: 'button', class: 'cd-btn', onclick: async (e) => { const t = prompt('Name des Hefts:', su.name + ' – Mitschrift'); if (!t) return; await busyBtn(e.currentTarget, 'Lege an …', async () => { const d = await ensureDoc(st, { title: t.slice(0, 60), subjectId: su.id }); StudyStore.save(st); openDoc(st, d); }); } }, ic('add'), ' Neues Heft'),
+    wrap.append(section('Hefte', 'stylus_note', h('button', { type: 'button', class: 'cd-btn', onclick: async (e) => { const btn = e.currentTarget; const t = await promptBox('Neues Heft', { label: 'Name des Hefts', value: su.name + ' – Mitschrift', ok: 'Anlegen' }); if (!t) return; await busyBtn(btn, 'Lege an …', async () => { const d = await ensureDoc(st, { title: t.slice(0, 60), subjectId: su.id }); StudyStore.save(st); openDoc(st, d); }); } }, ic('add'), ' Neues Heft'),
         docs.length ? h('div', { class: 'sd-docs' }, ...docs.map(d => h('div', { class: 'sd-doc' }, h('button', { type: 'button', class: 'sd-doc-open', onclick: () => openDoc(st, d) }, h('div', { class: 'sd-doc-paper ' + (d.paper || 'liniert') }), h('b', { text: d.title }), h('small', { text: `${d.pages.length} Seite${d.pages.length === 1 ? '' : 'n'}` })),
             h('button', { type: 'button', class: 'sd-x', title: 'Heft löschen', onclick: async () => { if (!(await confirmBox(`Heft „${d.title}“ löschen?`, { ok: 'Löschen', danger: true }))) return; deleteDocPages(d.id); st.docs = st.docs.filter(y => y.id !== d.id); save(st); } }, ic('delete'))))) : h('p', { class: 'sd-muted', text: 'Hefte sind wie in GoodNotes: mit Apple Pencil, Finger oder Maus schreiben, Coden korrigiert auf Wunsch.' })));
     // Noten
@@ -282,7 +282,7 @@ function examCard(st, e) {
             sessions.length ? h('div', { class: 'sd-progress' }, h('i', { style: { width: Math.round(done / sessions.length * 100) + '%' } }), h('small', { text: `Lernplan ${done}/${sessions.length}` })) : null),
         h('div', { class: 'sd-row' },
             d >= 1 ? h('button', { type: 'button', class: sessions.length ? 'cd-btn' : 'cd-primary', onclick: (ev) => makePlan(st, e, ev.currentTarget) }, ic('auto_awesome'), sessions.length ? ' Neu planen' : ' Lernplan erstellen') : null,
-            d < 0 && !e.grade ? h('button', { type: 'button', class: 'cd-btn', onclick: () => { const v = prompt('Welche Note hast du bekommen? (z. B. 2- oder 11 P)'); const g = S.parseGrade(v); if (!g) return; e.grade = g.label; S.subjectOf(st, e.subjectId)?.grades.push({ id: S.uid('gr'), ...g, kind: 'Klassenarbeit', weight: 2, date: e.date }); save(st); } }, ic('grade'), ' Note') : e.grade ? h('span', { class: 'sd-chip', text: 'Note ' + e.grade }) : null,
+            d < 0 && !e.grade ? h('button', { type: 'button', class: 'cd-btn', onclick: async () => { const v = await promptBox('Note eintragen', { label: 'Welche Note hast du bekommen?', placeholder: 'z. B. 2- oder 11 P', ok: 'Speichern' }); const g = v ? S.parseGrade(v) : null; if (!g) { if (v) toast('Note als 1–6 (mit +/-) oder Punkte (z. B. 11 P) eingeben.', { type: 'warn' }); return; } e.grade = g.label; S.subjectOf(st, e.subjectId)?.grades.push({ id: S.uid('gr'), ...g, kind: 'Klassenarbeit', weight: 2, date: e.date }); save(st); } }, ic('grade'), ' Note') : e.grade ? h('span', { class: 'sd-chip', text: 'Note ' + e.grade }) : null,
             h('button', { type: 'button', class: 'cd-btn', title: 'Löschen', onclick: async () => { if (!(await confirmBox(`„${e.title || 'Arbeit'}“ löschen?`, { ok: 'Löschen', danger: true }))) return; st.exams = st.exams.filter(x => x.id !== e.id); st.plan = st.plan.filter(p => p.examId !== e.id || p.done); save(st); } }, ic('delete'))));
 }
 
@@ -314,7 +314,7 @@ function addSubjectDialog(st, su = null) {
 function subjectSelect(st, sel) {
     return h('select', { class: 'cd-input' }, ...st.subjects.map(s => h('option', { value: s.id, text: s.name, ...(s.id === sel ? { selected: true } : {}) })), h('option', { value: '__new', text: '+ Neues Fach …' }));
 }
-const pickSubject = (st, sel) => { if (sel.value !== '__new') return sel.value; const n = prompt('Name des neuen Fachs:'); return n ? S.addSubject(st, n).id : null; };
+const pickSubject = async (st, sel) => { if (sel.value !== '__new') return sel.value; const n = await promptBox('Neues Fach', { label: 'Name des neuen Fachs', placeholder: 'z. B. Mathe', ok: 'Erstellen' }); return n ? S.addSubject(st, n).id : null; };
 
 function addAssignmentDialog(st, subjectId = null) {
     if (!st.subjects.length) { addSubjectDialog(st); return; }
@@ -330,7 +330,7 @@ function addAssignmentDialog(st, subjectId = null) {
         field('Titel', title), field('Abgabe bis', due), field('Aufgabe', desc),
         h('div', { class: 'cd-row end' }, h('button', { class: 'cd-btn', text: 'Abbrechen', onclick: () => m.close() }), go)), { wide: true });
     go.addEventListener('click', () => busyBtn(go, 'Wird angelegt …', async () => {
-        const sid = pickSubject(st, sel); if (!sid) return;
+        const sid = await pickSubject(st, sel); if (!sid) return;
         let bgs = [];
         try { bgs = await filesToBackgrounds([...files.files]); } catch (e) { toast(e.message, { type: 'error' }); return; }
         const a = { id: S.uid('as'), subjectId: sid, title: title.value.trim().slice(0, 120), desc: desc.value.trim().slice(0, 6000), due: due.value || null, status: 'offen', createdAt: new Date().toISOString(), topicIds: [] };
@@ -359,7 +359,7 @@ function addExamDialog(st, subjectId = null) {
         h('label', { class: 'sd-check' }, planNow, h('span', { text: 'Coden erstellt gleich einen Lernplan in meinen freien Zeiten' })),
         h('div', { class: 'cd-row end' }, h('button', { class: 'cd-btn', text: 'Abbrechen', onclick: () => m.close() }), go)));
     go.addEventListener('click', () => busyBtn(go, 'Speichert …', async () => {
-        const sid = pickSubject(st, sel); if (!sid || !date.value) return;
+        const sid = await pickSubject(st, sel); if (!sid || !date.value) return;
         const list = topics.value.split(/[\n,;]/).map(t => t.trim()).filter(Boolean).slice(0, 20);
         const e = { id: S.uid('ex'), subjectId: sid, title: title.value.trim().slice(0, 80) || 'Arbeit', date: date.value, topics: list };
         st.exams.push(e);
@@ -410,7 +410,7 @@ function renderTimetable(st) {
         const sub = subjectSelect(st, null);
         col.append(h('details', { class: 'sd-add-lesson' }, h('summary', {}, ic('add'), ' Stunde'), s, e, sub,
             h('button', { type: 'button', class: 'cd-btn', title: 'Freiarbeit: Zeit, in der du an dem arbeitest, was du willst', onclick: () => { if (S.toMin(e.value) <= S.toMin(s.value)) return toast('Ende muss nach dem Beginn liegen.', { type: 'warn' }); st.timetable[d].push({ start: s.value, end: e.value, subjectId: null, name: 'Freiarbeit', room: '', free: true }); st.timetable[d].sort((a, b) => S.toMin(a.start) - S.toMin(b.start)); save(st); } }, 'Freiarbeit'),
-            h('button', { type: 'button', class: 'cd-btn', onclick: () => { const sid = pickSubject(st, sub); if (!sid) return; if (S.toMin(e.value) <= S.toMin(s.value)) return toast('Ende muss nach dem Beginn liegen.', { type: 'warn' }); st.timetable[d].push({ start: s.value, end: e.value, subjectId: sid, name: S.subjectOf(st, sid).name, room: '' }); st.timetable[d].sort((a, b) => S.toMin(a.start) - S.toMin(b.start)); save(st); } }, 'Hinzufügen')));
+            h('button', { type: 'button', class: 'cd-btn', onclick: async () => { const sid = await pickSubject(st, sub); if (!sid) return; if (S.toMin(e.value) <= S.toMin(s.value)) return toast('Ende muss nach dem Beginn liegen.', { type: 'warn' }); st.timetable[d].push({ start: s.value, end: e.value, subjectId: sid, name: S.subjectOf(st, sid).name, room: '' }); st.timetable[d].sort((a, b) => S.toMin(a.start) - S.toMin(b.start)); save(st); } }, 'Hinzufügen')));
         grid.append(col);
     }
     wrap.append(grid);

@@ -24,13 +24,14 @@ export function confirmBox(text, { ok = 'OK', danger = false, title = 'Bist du s
     });
 }
 
-export function promptBox(title, { label = '', value = '', placeholder = '', ok = 'OK' } = {}) {
+export function promptBox(title, { label = '', value = '', placeholder = '', ok = 'OK', allowEmpty = false } = {}) {
     return new Promise((resolve) => {
         let done = false; const fin = (v) => { if (done) return; done = true; m.close(); resolve(v); };
+        const readVal = () => { const s = inp.value.trim(); return allowEmpty ? s : (s || null); };
         const inp = h('input', { class: 'cd-input', value, placeholder });
-        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') fin(inp.value.trim() || null); });
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') fin(readVal()); });
         const m = modal(title, h('div', {}, label ? h('label', { class: 'cd-label', text: label }) : null, inp,
-            h('div', { class: 'cd-row end' }, h('button', { class: 'cd-btn', text: 'Abbrechen', onclick: () => fin(null) }), h('button', { class: 'cd-primary', text: ok, onclick: () => fin(inp.value.trim() || null) }))), { onClose: () => fin(null) });
+            h('div', { class: 'cd-row end' }, h('button', { class: 'cd-btn', text: 'Abbrechen', onclick: () => fin(null) }), h('button', { class: 'cd-primary', text: ok, onclick: () => fin(readVal()) }))), { onClose: () => fin(null) });
         setTimeout(() => { inp.focus(); inp.select(); }, 60);
     });
 }

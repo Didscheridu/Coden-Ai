@@ -167,6 +167,29 @@ const gem = (t) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{
   await ai.generateStream('flash', [{ role: 'user', content: 'komplexe frage' }], { isOwner: false, pin: 'openrouter:nvidia/nemotron-3.5-super-vl:free', onDelta: (v) => deltas.push(v), onThink: (k) => ksTrunc.push(k) });
   chk('Langes Denken bis Token-Limit: automatischer Abschluss liefert Antwort statt Abbruch', [deltas.join(''), calls.length, calls[1]?.reasoning?.effort, ksTrunc.some(k => k.h === 'Analyse')], ['Antwort nach langem Denken', 2, 'low', true]);
 
+  // --- Auto-Modus (Standard-Auswahl in Chat & Design) ---
+  const { Meter, WEIGHT } = require('../server/usage');
+  chk('Auto-Routing: kurze Frage → flash, Erklärung → normal, Code/Design/Bild → pro', [
+    ai.resolveAutoTier([{ role: 'user', content: 'Hallo!' }]),
+    ai.resolveAutoTier([{ role: 'user', content: 'Kannst du mir erklären, wie Gleichungen gelöst werden?' }]),
+    ai.resolveAutoTier([{ role: 'user', content: 'Erstelle ein modernes Layout und HTML-Design für unseren Shop' }]),
+    ai.resolveAutoTier([{ role: 'user', content: 'Sieh mal', images: ['data:image/png;base64,AAA'] }])
+  ], ['flash', 'normal', 'pro', 'pro']);
+  chk('Auto-Routing beachtet Sperren (locks) für normale Nutzer, nicht für Owner', [
+    ai.resolveAutoTier([{ role: 'user', content: 'Bau eine Webseite' }], { locks: { pro: true }, isOwner: false }),
+    ai.resolveAutoTier([{ role: 'user', content: 'Bau eine Webseite' }], { locks: { pro: true, thinking: true }, isOwner: false }),
+    ai.resolveAutoTier([{ role: 'user', content: 'Bau eine Webseite' }], { locks: { pro: true, thinking: true }, isOwner: true })
+  ], ['normal', 'flash', 'pro']);
+  mode = 'groqWorks';
+  const meterAuto = new Meter({ uid: 'u1', isOwner: false }, 'auto');
+  const autoRes = await ai.generate('auto', [{ role: 'user', content: 'Bau mir eine kleine App' }], { meter: meterAuto, noTeaser: true });
+  chk('generate("auto") funktioniert und aktualisiert Meter-Gewicht auf pro', [autoRes, meterAuto.w, WEIGHT.auto], ['Groq ok', WEIGHT.pro, 1]);
+  await meterAuto.close().catch(() => {});
+  mode = 'streamGoogle';
+  deltas = [];
+  await ai.generateStream('auto', [{ role: 'user', content: 'hi' }], { onDelta: (v) => deltas.push(v) });
+  chk('generateStream("auto") funktioniert ohne Unbekannter Modus', deltas.join(''), 'Gemini');
+
   // --- ThinkFilter einzeln ---
   const f = new ai.ThinkFilter(); let o = ''; for (const c of ['A<', 'b>', 'x <think>y</think>z']) o += f.push(c); o += f.flush();
   chk('ThinkFilter: "<b>" bleibt, kein Hängenbleiben', o, 'A<b>x z'.replace(' ', ' '));

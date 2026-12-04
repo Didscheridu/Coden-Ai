@@ -6,6 +6,7 @@
 import { generateAiResponse } from './api.js';
 import { Storage } from './storage.js';
 import { toast } from './toast.js';
+import { confirmBox, promptBox } from './apps/dialogs.js';
 import { merkzettelPrompt, cleanMerkzettel, titleOf, renderSheet, printSheet, defaultPaper } from './merkzettel.js';
 import { loader } from './rich-elements.js';
 import { renderStudioTab, resetStudio } from './study-studio.js';
@@ -22,7 +23,7 @@ const h = (tag, attrs = {}, ...kids) => {
         if (v == null || v === false) continue;
         if (k === 'class') el.className = v;
         else if (k === 'text') el.textContent = v;
-        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
         else el.setAttribute(k, v === true ? '' : String(v));
     }
     for (const c of kids.flat()) if (c != null && c !== false) el.append(typeof c === 'string' ? document.createTextNode(c) : c);
@@ -323,11 +324,12 @@ function renderOverview() {
     const wrap = h('div', { class: 'st-wrap' });
     const createBtn = h('button', {
         type: 'button', class: 'btn-save',
-        onclick: () => {
-            const title = prompt('Name des Lern-Notizbuchs (z. B. Biologie – Genetik):');
-            if (!title || !title.trim()) return;
-            const subject = prompt('Fach oder Kategorie (optional, z. B. Biologie, Mathe, Geschichte):') || 'Allgemein';
-            const nb = { id: uid(), title: title.trim().slice(0, 80), subject: subject.trim().slice(0, 32) || 'Allgemein', sources: [], tools: [], chat: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+        onclick: async () => {
+            const title = await promptBox('Neues Lern-Notizbuch', { label: 'Name des Lern-Notizbuchs', placeholder: 'z. B. Biologie – Genetik', ok: 'Weiter' });
+            if (!title) return;
+            const subject = await promptBox('Fach oder Kategorie (optional)', { label: 'Fach oder Kategorie', placeholder: 'z. B. Biologie, Mathe, Geschichte', ok: 'Erstellen', allowEmpty: true });
+            if (subject === null) return;
+            const nb = { id: uid(), title: title.slice(0, 80), subject: (subject || 'Allgemein').slice(0, 32), sources: [], tools: [], chat: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
             saveNotebooks([nb, ...loadNotebooks()]);
             state.activeId = nb.id; state.activeToolId = null; state.mobPane = 'sources';
             render();
@@ -378,9 +380,9 @@ function renderOverview() {
                 h('span', { class: 'st-nb-tag', text: nb.subject || 'Lernen' }),
                 h('button', {
                     type: 'button', class: 'st-nb-del', title: 'Notizbuch löschen',
-                    onclick: (e) => {
+                    onclick: async (e) => {
                         e.stopPropagation();
-                        if (!confirm(`Lern-Notizbuch „${nb.title}“ wirklich löschen?`)) return;
+                        if (!(await confirmBox(`Lern-Notizbuch „${nb.title}“ wirklich löschen?`, { ok: 'Löschen', danger: true }))) return;
                         saveNotebooks(loadNotebooks().filter(x => x.id !== nb.id));
                         render();
                     }

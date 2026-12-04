@@ -2,12 +2,13 @@
 import { apiJson } from './backend.js';
 import { auth } from './auth.js';
 import { md } from './apps/dom.js';
+import { confirmBox, promptBox } from './apps/dialogs.js';
 
 const h = (tag, props = {}, ...kids) => {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
         if (k === 'class') el.className = v; else if (k === 'text') el.textContent = v;
-        else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (v !== false && v != null) el.setAttribute(k, v);
+        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v); else if (v !== false && v != null) el.setAttribute(k, v);
     }
     for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
     return el;
@@ -137,7 +138,7 @@ function openChat(friend, main, list, silent) {
     const share = () => shareDialog(friend, async (attachment) => { await post({ attachment }); toast('Geteilt'); });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
     main.replaceChildren(h('div', { class: 'bd-chat-head' }, h('div', { class: 'bd-avatar', text: friend.displayName[0].toUpperCase() }), h('div', { class: 'grow' }, h('b', { text: friend.displayName }), h('small', { text: '@' + friend.handle })),
-        h('button', { class: 'bd-icon', title: 'Freund entfernen', onclick: guard(async () => { if (!confirm(`${friend.displayName} aus deinen Freunden entfernen?`)) return; await api('/friends/' + friend.handle, 'DELETE'); state.view = null; render(); }) }, icon('person_remove'))),
+        h('button', { class: 'bd-icon', title: 'Freund entfernen', onclick: guard(async () => { if (!(await confirmBox(`${friend.displayName} aus deinen Freunden entfernen?`, { ok: 'Entfernen', danger: true }))) return; await api('/friends/' + friend.handle, 'DELETE'); state.view = null; render(); }) }, icon('person_remove'))),
         log, h('div', { class: 'bd-compose' }, h('button', { class: 'bd-icon', title: 'App oder Projekt teilen', onclick: guard(share) }, icon('attach_file')), input, h('button', { class: 'bd-primary round', title: 'Senden', onclick: send }, icon('send'))));
     const poll = async () => { const r = await api(`/messages/${friend.handle}` + (lastId ? `?after=${lastId}` : '')); r.messages.forEach(add); if (r.messages.some(m => !m.mine && !m.ai)) updateBadge(); };
     poll().catch(e => toast(e.message)); every(3000, poll); input.focus();
@@ -183,9 +184,9 @@ async function openProject(id, main, list) {
     const fname = h('b', { class: 'bd-fname', text: '—' }); const status = h('small', { class: 'bd-status' });
     const log = h('div', { class: 'bd-log small' }); const chatIn = h('textarea', { rows: 1, placeholder: 'Projekt-Chat…', maxlength: 2000 });
 
-    const loadFile = guard(async (name) => { if (dirty && !confirm('Ungespeicherte Änderungen verwerfen?')) return; const f = await api(`/projects/${id}/file?name=${encodeURIComponent(name)}`); cur = { name, version: f.version }; editor.value = f.content; editor.disabled = false; dirty = false; fname.textContent = name; status.textContent = 'Version ' + f.version; drawFiles(); });
+    const loadFile = guard(async (name) => { if (dirty && !(await confirmBox('Ungespeicherte Änderungen verwerfen?', { ok: 'Verwerfen', danger: true }))) return; const f = await api(`/projects/${id}/file?name=${encodeURIComponent(name)}`); cur = { name, version: f.version }; editor.value = f.content; editor.disabled = false; dirty = false; fname.textContent = name; status.textContent = 'Version ' + f.version; drawFiles(); });
     const drawFiles = () => files.replaceChildren(...data.files.map(f => h('div', { class: 'bd-file' + (cur?.name === f.name ? ' active' : ''), onclick: () => loadFile(f.name) }, icon('description'), h('span', { class: 'grow', text: f.name }), h('small', { text: f.updatedBy ? '@' + f.updatedBy : '' }),
-        h('button', { class: 'bd-icon sm', title: 'Löschen', onclick: guard(async (e) => { e.stopPropagation(); if (!confirm(`${f.name} löschen?`)) return; await api(`/projects/${id}/file?name=${encodeURIComponent(f.name)}`, 'DELETE'); if (cur?.name === f.name) { cur = null; editor.value = ''; editor.disabled = true; fname.textContent = '—'; } await refresh(); }) }, icon('delete')))));
+        h('button', { class: 'bd-icon sm', title: 'Löschen', onclick: guard(async (e) => { e.stopPropagation(); if (!(await confirmBox(`${f.name} löschen?`, { ok: 'Löschen', danger: true }))) return; await api(`/projects/${id}/file?name=${encodeURIComponent(f.name)}`, 'DELETE'); if (cur?.name === f.name) { cur = null; editor.value = ''; editor.disabled = true; fname.textContent = '—'; } await refresh(); }) }, icon('delete')))));
     const drawMembers = () => members.replaceChildren(...data.members.map(m => h('span', { class: 'bd-chip' + (m.online ? ' online' : ''), title: m.role === 'owner' ? 'Besitzer' : 'Mitglied' }, '@' + m.handle, m.role === 'owner' ? ' 👑' : '',
         (data.project.role === 'owner' && m.role !== 'owner') ? h('button', { class: 'bd-x2', title: 'Entfernen', onclick: guard(async () => { await api(`/projects/${id}/members/${m.handle}`, 'DELETE'); await refresh(); }) }, '×') : null)));
     const refresh = async () => {
@@ -198,16 +199,16 @@ async function openProject(id, main, list) {
     const save = guard(async () => {
         if (!cur) return;
         try { const r = await api(`/projects/${id}/file`, 'PUT', { name: cur.name, content: editor.value, baseVersion: cur.version }); cur.version = r.version; dirty = false; status.textContent = 'Gespeichert · Version ' + r.version; await refresh(); }
-        catch (e) { if (/geändert|gelöscht/.test(e.message)) { status.textContent = '⚠ ' + e.message; if (confirm(e.message + '\n\nDeine Fassung trotzdem speichern und die andere überschreiben?')) { const f = (await api('/projects/' + id)).files.find(x => x.name === cur.name); if (f) { const r = await api(`/projects/${id}/file`, 'PUT', { name: cur.name, content: editor.value, baseVersion: f.version }); cur.version = r.version; dirty = false; status.textContent = 'Gespeichert · Version ' + r.version; await refresh(); } } } else throw e; }
+        catch (e) { if (/geändert|gelöscht/.test(e.message)) { status.textContent = '⚠ ' + e.message; if (await confirmBox(e.message + '\n\nDeine Fassung trotzdem speichern und die andere überschreiben?', { ok: 'Überschreiben', danger: true, title: 'Konflikt beim Speichern' })) { const f = (await api('/projects/' + id)).files.find(x => x.name === cur.name); if (f) { const r = await api(`/projects/${id}/file`, 'PUT', { name: cur.name, content: editor.value, baseVersion: f.version }); cur.version = r.version; dirty = false; status.textContent = 'Gespeichert · Version ' + r.version; await refresh(); } } } else throw e; }
     });
-    const newFile = guard(async () => { const name = prompt('Dateiname (z. B. main.py oder src/app.js):'); if (!name) return; await api(`/projects/${id}/file`, 'PUT', { name: name.trim(), content: '', baseVersion: 0 }); await refresh(); await loadFile(name.trim()); });
+    const newFile = guard(async () => { const name = await promptBox('Neue Datei', { label: 'Dateiname', placeholder: 'z. B. main.py oder src/app.js', ok: 'Anlegen' }); if (!name) return; await api(`/projects/${id}/file`, 'PUT', { name, content: '', baseVersion: 0 }); await refresh(); await loadFile(name); });
     const toCoden = () => { const inp = document.getElementById('main-input'); if (!inp) return; const code = editor.value.slice(0, 8000); inp.value = `Hilf mir bei meinem Projekt "${data.project.title}". Datei ${cur?.name || ''}:\n\n\`\`\`\n${code}\n\`\`\`\n\n`; inp.focus(); Buddy.close(); };
-    const invite = guard(async () => { const friends = (await api('/friends')).friends.filter(f => !data.members.some(m => m.handle === f.handle)); if (!friends.length) return toast('Alle deine Freunde sind schon dabei (oder du hast noch keine).'); const handle = prompt('Welchen Freund einladen?\n' + friends.map(f => '@' + f.handle).join(', ')); if (!handle) return; await api(`/projects/${id}/members`, 'POST', { handle: handle.replace(/^@/, '').trim() }); await refresh(); toast('Eingeladen'); });
+    const invite = guard(async () => { const friends = (await api('/friends')).friends.filter(f => !data.members.some(m => m.handle === f.handle)); if (!friends.length) return toast('Alle deine Freunde sind schon dabei (oder du hast noch keine).'); const handle = await promptBox('Freund einladen', { label: 'Welchen Freund einladen?', placeholder: friends.map(f => '@' + f.handle).join(', '), ok: 'Einladen' }); if (!handle) return; await api(`/projects/${id}/members`, 'POST', { handle: handle.replace(/^@/, '').trim() }); await refresh(); toast('Eingeladen'); });
     const addMsg = (m) => { if (seen.has(m.id)) return; seen.add(m.id); lastMsg = Math.max(lastMsg, m.id); const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80; log.append(h('div', { class: 'bd-msg' + (m.mine ? ' mine' : '') }, m.mine ? null : h('small', { text: '@' + (m.handle || '?') }), h('div', { class: 'bd-bubble', text: m.body }))); if (near || m.mine) log.scrollTop = log.scrollHeight; };
     const sendChat = guard(async () => { const body = chatIn.value.trim(); if (!body) return; chatIn.value = ''; addMsg((await api(`/projects/${id}/messages`, 'POST', { body })).message); });
     chatIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } });
-    const leave = guard(async () => { if (!confirm('Projekt verlassen?')) return; await api(`/projects/${id}/members/${state.profile.handle}`, 'DELETE'); state.view = null; render(); });
-    const del = guard(async () => { if (!confirm(`„${data.project.title}“ samt allen Dateien endgültig löschen?`)) return; await api('/projects/' + id, 'DELETE'); state.view = null; render(); });
+    const leave = guard(async () => { if (!(await confirmBox('Projekt verlassen?', { ok: 'Verlassen', danger: true }))) return; await api(`/projects/${id}/members/${state.profile.handle}`, 'DELETE'); state.view = null; render(); });
+    const del = guard(async () => { if (!(await confirmBox(`„${data.project.title}“ samt allen Dateien endgültig löschen?`, { ok: 'Löschen', danger: true }))) return; await api('/projects/' + id, 'DELETE'); state.view = null; render(); });
 
     main.replaceChildren(
         h('div', { class: 'bd-proj-head' }, h('div', { class: 'grow' }, h('b', { text: data.project.title }), h('small', { text: data.project.description })), members,
@@ -277,14 +278,14 @@ async function renderServer(main, list) {
         h('div', { class: 'bd-srv-head' }, h('b', { text: d.server.name }), h('small', { text: ROLE[me] })),
         isOwner ? h('div', { class: 'bd-invite' }, h('small', { text: 'Einladungscode' }), h('code', { text: d.server.inviteCode }),
             h('button', { class: 'bd-icon sm', title: 'Kopieren', onclick: guard(async () => { await navigator.clipboard.writeText(d.server.inviteCode); toast('Code kopiert'); }) }, icon('content_copy')),
-            h('button', { class: 'bd-icon sm', title: 'Neuen Code erzeugen', onclick: guard(async () => { if (!confirm('Der alte Code funktioniert danach nicht mehr. Fortfahren?')) return; await sApi('/invite/reset', 'POST'); refresh(); }) }, icon('autorenew'))) : null,
-        h('div', { class: 'bd-sec row' }, h('span', { text: 'Kanäle' }), canEdit ? h('button', { class: 'bd-icon sm', title: 'Kanal anlegen', onclick: guard(async () => { const n = prompt('Name des Kanals:'); if (!n) return; const r = await sApi('/channels', 'POST', { name: n }); state.channel = r.channel.id; refresh(); }) }, icon('add')) : null),
+            h('button', { class: 'bd-icon sm', title: 'Neuen Code erzeugen', onclick: guard(async () => { if (!(await confirmBox('Der alte Code funktioniert danach nicht mehr. Fortfahren?', { ok: 'Neuen Code erzeugen', danger: true }))) return; await sApi('/invite/reset', 'POST'); refresh(); }) }, icon('autorenew'))) : null,
+        h('div', { class: 'bd-sec row' }, h('span', { text: 'Kanäle' }), canEdit ? h('button', { class: 'bd-icon sm', title: 'Kanal anlegen', onclick: guard(async () => { const n = await promptBox('Neuer Kanal', { label: 'Name des Kanals', placeholder: 'z. B. allgemein', ok: 'Anlegen' }); if (!n) return; const r = await sApi('/channels', 'POST', { name: n }); state.channel = r.channel.id; refresh(); }) }, icon('add')) : null),
         ...d.channels.map(c => h('div', { class: 'bd-item clickable' + (state.channel === c.id ? ' active' : ''), onclick: () => { state.channel = c.id; refresh(); } }, icon('tag'), h('div', { class: 'grow' }, h('b', { text: c.name })),
-            isOwner && d.channels.length > 1 ? h('button', { class: 'bd-icon sm', title: 'Kanal löschen', onclick: guard(async (e) => { e.stopPropagation(); if (!confirm(`#${c.name} samt Nachrichten löschen?`)) return; await sApi('/channels/' + c.id, 'DELETE'); state.channel = null; refresh(); }) }, icon('delete')) : null)),
+            isOwner && d.channels.length > 1 ? h('button', { class: 'bd-icon sm', title: 'Kanal löschen', onclick: guard(async (e) => { e.stopPropagation(); if (!(await confirmBox(`#${c.name} samt Nachrichten löschen?`, { ok: 'Löschen', danger: true }))) return; await sApi('/channels/' + c.id, 'DELETE'); state.channel = null; refresh(); }) }, icon('delete')) : null)),
         h('div', { class: 'bd-sec row' }, h('span', { text: 'Geteilte Apps' }), canEdit ? h('button', { class: 'bd-icon sm', title: 'Eine deiner Apps teilen', onclick: guard(async () => {
             const mine = (await apiJson('/apps')).apps.filter(a => a.role === 'owner' && !d.apps.some(x => x.id === a.id));
             if (!mine.length) return toast('Du hast keine App, die du noch teilen kannst.');
-            const pickName = prompt('Welche App teilen?\n' + mine.map(a => a.name).join(', ')); if (!pickName) return;
+            const pickName = await promptBox('App teilen', { label: 'Welche App teilen?', placeholder: mine.map(a => a.name).join(', '), ok: 'Teilen' }); if (!pickName) return;
             const app = mine.find(a => a.name.toLowerCase() === pickName.trim().toLowerCase()); if (!app) return toast('Diese App gibt es nicht.');
             await sApi('/apps', 'POST', { appId: app.id }); refresh();
         }) }, icon('add')) : null),
@@ -297,10 +298,10 @@ async function renderServer(main, list) {
             (isOwner && m.role !== 'owner')
                 ? h('select', { class: 'bd-role', title: 'Rolle', onchange: guard(async (e) => { await sApi('/members/' + m.handle, 'PATCH', { role: e.target.value }); refresh(); }) }, ...['editor', 'viewer'].map(r => h('option', { value: r, text: ROLE[r], selected: m.role === r ? '' : null })))
                 : h('small', { class: 'bd-rolechip', text: ROLE[m.role] }),
-            (isOwner && m.role !== 'owner') ? h('button', { class: 'bd-icon sm', title: 'Entfernen', onclick: guard(async () => { if (!confirm(`@${m.handle} vom Server entfernen?`)) return; await sApi('/members/' + m.handle, 'DELETE'); refresh(); }) }, icon('person_remove')) : null)),
-        isOwner ? h('div', { class: 'bd-row' }, h('button', { class: 'bd-btn', onclick: guard(async () => { const f = prompt('Freund per @Benutzername hinzufügen (als Zuschauer):'); if (!f) return; await sApi('/members', 'POST', { handle: f.replace(/^@/, '').trim() }); refresh(); }) }, icon('person_add'), ' Freund hinzufügen'),
-            h('button', { class: 'bd-icon', title: 'Server löschen', onclick: guard(async () => { if (!confirm(`„${d.server.name}“ mit allen Kanälen löschen?`)) return; await sApi('', 'DELETE'); state.server = null; await loadServers(); render(); }) }, icon('delete_forever')))
-            : h('div', { class: 'bd-row' }, h('button', { class: 'bd-btn', onclick: guard(async () => { if (!confirm('Server verlassen?')) return; await sApi('/members/' + state.profile.handle, 'DELETE'); state.server = null; await loadServers(); render(); }) }, icon('logout'), ' Verlassen')));
+            (isOwner && m.role !== 'owner') ? h('button', { class: 'bd-icon sm', title: 'Entfernen', onclick: guard(async () => { if (!(await confirmBox(`@${m.handle} vom Server entfernen?`, { ok: 'Entfernen', danger: true }))) return; await sApi('/members/' + m.handle, 'DELETE'); refresh(); }) }, icon('person_remove')) : null)),
+        isOwner ? h('div', { class: 'bd-row' }, h('button', { class: 'bd-btn', onclick: guard(async () => { const f = await promptBox('Freund hinzufügen', { label: 'Benutzername (als Zuschauer)', placeholder: '@benutzername', ok: 'Hinzufügen' }); if (!f) return; await sApi('/members', 'POST', { handle: f.replace(/^@/, '').trim() }); refresh(); }) }, icon('person_add'), ' Freund hinzufügen'),
+            h('button', { class: 'bd-icon', title: 'Server löschen', onclick: guard(async () => { if (!(await confirmBox(`„${d.server.name}“ mit allen Kanälen löschen?`, { ok: 'Löschen', danger: true }))) return; await sApi('', 'DELETE'); state.server = null; await loadServers(); render(); }) }, icon('delete_forever')))
+            : h('div', { class: 'bd-row' }, h('button', { class: 'bd-btn', onclick: guard(async () => { if (!(await confirmBox('Server verlassen?', { ok: 'Verlassen', danger: true }))) return; await sApi('/members/' + state.profile.handle, 'DELETE'); state.server = null; await loadServers(); render(); }) }, icon('logout'), ' Verlassen')));
 
     // Kanal-Chat
     const ch = d.channels.find(c => c.id === state.channel);

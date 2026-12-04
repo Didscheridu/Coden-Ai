@@ -443,8 +443,30 @@ function retryWaitMs(e, attempt) {
 // Probiert die Modelle der Stufe der Reihe nach. Fällt eines aus (oder liefert nichts), kommt das nächste.
 // Beim Streamen ist Wechsel nur möglich, solange noch nichts an den Nutzer geschickt wurde.
 // meter (optional): zählt den Verbrauch für die Nutzungslimits mit; meter.stop = true hält eine zu lange Aufgabe an
+// Wählt im „Auto“-Modus anhand der Aufgabe und etwaiger Bild-Anhänge automatisch Flash, Thinking (normal) oder Pro.
+function resolveAutoTier(messages, { locks = {}, isOwner = false } = {}) {
+  const list = Array.isArray(messages) ? messages : [];
+  const hasImages = list.some(m => m?.images?.length > 0);
+  const lastUser = String([...list].reverse().find(m => m?.role === 'user')?.content || '').trim();
+  const isHeavy = hasImages
+    || lastUser.length >= 220
+    || list.length >= 6
+    || /\b(code|skript|script|html|css|javascript|typescript|python|react|app|webseite|website|design|layout|plakat|poster|flyer|karussell|carousel|bau|baue|erstell|programmier|architektur|datenbank|api|sql|fehler|bug|debug|analys|vergleich|zusammenfass|essay|referat|aufsatz|präsentation|artefakt|diagramm|svg)\b/i.test(lastUser);
+  const isMedium = !isHeavy && (
+    lastUser.length >= 70
+    || /\b(erklär|warum|wieso|weshalb|wie funktioniert|rechne|berechne|löse|gleichung|mathe|physik|chemie|biologie|geschichte|hausaufgabe|übung|schritt|beweis|übersetz|korrigier|verbesser|ideen|plan|konzept)\b/i.test(lastUser)
+    || (/\?/.test(lastUser) && lastUser.length >= 35)
+  );
+  let want = isHeavy ? 'pro' : isMedium ? 'normal' : 'flash';
+  if (!isOwner) {
+    if (want === 'pro' && locks?.pro) want = 'normal';
+    if (want === 'normal' && locks?.thinking) want = 'flash';
+  }
+  return want;
+}
+
 const charsOf = (msgs) => msgs.reduce((n, m) => n + String(m.content || '').length + (m.images?.length || 0) * 3000, 0);
-async function run(tier, messages, { isOwner = false, stream = false, onDelta = () => {}, onModel = () => {}, onThink, signal: outer, maxTokens, effort, pin, meter, uid, noTeaser = false } = {}) {
+async function run(tier, messages, { isOwner = false, stream = false, onDelta = () => {}, onModel = () => {}, onThink, signal: outer, maxTokens, effort, pin, meter, uid, noTeaser = false, locks = {} } = {}) {
   // Eigenes Modell oder eigene Kette (Bring your own Key): Modelle und Keys erst hier aus der Datenbank holen,
   // nie im Lauf-Zustand speichern. Über den eigenen Key laufende Aufrufe zählen nicht gegen die Coden-Limits.
   let own = null, chain = null, entries = null;
@@ -462,6 +484,10 @@ async function run(tier, messages, { isOwner = false, stream = false, onDelta = 
   const signal = outer ? AbortSignal.any([outer, stopper.signal]) : stopper.signal;
   const limitHit = () => { stopper.abort(); const e = new Error(meter.message()); e.limit = true; e.status = 429; return e; };
   if (meter?.stop) throw limitHit();
+  if (tier === 'auto' && !pin) {
+    tier = resolveAutoTier(messages, { locks, isOwner });
+    meter?.setTier?.(tier);
+  }
   let cascade = entries || CASCADES[tier];
   if (!pin && cascade && messages.some(m => m.images?.length)) cascade = visionFirst(cascade); // Bilder (z. B. Heft-Korrektur) nur an Modelle, die sehen können
   if (pin) { // ein bestimmtes Modell erzwingen (nur Owner, kein Ausweichen auf andere)
@@ -641,4 +667,4 @@ async function probe(key, messages, { signal, onProgress = () => {}, maxTokens =
 const generate = async (tier, messages, opts = {}) => (await run(tier, messages, opts)).text;
 const generateStream = (tier, messages, opts) => run(tier, messages, { ...opts, stream: true });
 
-module.exports = { CONTINUE, probe, TEST_PROMPT, listModels, generate, generateStream, CASCADES, QUOTAS, ThinkFilter, ThinkTracker, EFFORTS, visionFirst, canSee };
+module.exports = { CONTINUE, probe, TEST_PROMPT, listModels, generate, generateStream, resolveAutoTier, CASCADES, QUOTAS, ThinkFilter, ThinkTracker, EFFORTS, visionFirst, canSee };

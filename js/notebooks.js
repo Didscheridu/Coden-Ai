@@ -1,7 +1,7 @@
 // js/notebooks.js – Notizbücher wie in GoodNotes: Bibliothek mit Covern, Ordnern (beliebig tief), Favoriten,
 // Zuletzt geöffnet, Suche, Sortierung, Drag & Drop, Verschieben, Duplizieren, PDF/Fotos importieren.
 // Notizbücher brauchen kein Fach; Hefte aus Fächern erscheinen zusätzlich unter "Fächer".
-import { modal, confirmBox } from './apps/dialogs.js';
+import { modal, confirmBox, promptBox } from './apps/dialogs.js';
 import { toast } from './toast.js';
 import { StudyStore } from './study-store.js';
 import * as S from './study-core.js';
@@ -15,7 +15,7 @@ const h = (tag, attrs = {}, ...kids) => {
         if (v == null || v === false) continue;
         if (k === 'class') el.className = v; else if (k === 'text') el.textContent = v;
         else if (k === 'style' && typeof v === 'object') { for (const [p, val] of Object.entries(v)) p.startsWith('--') ? el.style.setProperty(p, val) : (el.style[p] = val); }
-        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
         else if (k === 'value') el.value = v; else el.setAttribute(k, v === true ? '' : String(v));
     }
     for (const c of kids.flat()) if (c != null && c !== false) el.append(typeof c === 'string' ? document.createTextNode(c) : c);
@@ -171,7 +171,7 @@ function docMenu(anchor, st, d) {
     popMenu(anchor, [
         ['open_in_new', 'Öffnen', () => openNotebook(st, d)],
         ['picture_as_pdf', 'Als PDF exportieren', () => exportNotebookPdf(st, d)],
-        ['edit', 'Umbenennen', () => { const n = prompt('Neuer Name:', d.title); if (n && n.trim()) { d.title = n.trim().slice(0, 80); save(st); } }],
+        ['edit', 'Umbenennen', async () => { const n = await promptBox('Notizbuch umbenennen', { label: 'Neuer Name', value: d.title || '', ok: 'Speichern' }); if (n) { d.title = n.slice(0, 80); save(st); } }],
         ['palette', 'Cover ändern', () => coverDialog(st, d)],
         [d.favorite ? 'star' : 'grade', d.favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten', () => { d.favorite = !d.favorite; save(st); }],
         ['drive_file_move', 'Verschieben nach …', () => moveDialog(st, d)],
@@ -269,7 +269,7 @@ function moveDialog(st, doc = null, folder = null) {
         walk(f.id, depth + 1);
     });
     walk(null, 0);
-    const m = modal(`„${doc?.title || folder?.name}“ verschieben`, h('div', { class: 'sd-form' }, list, h('button', { type: 'button', class: 'cd-btn', onclick: () => { const n = prompt('Name des neuen Ordners:'); if (!n) return; const nf = S.addFolder(st, n); pick(nf.id); } }, ic('create_new_folder'), ' Neuer Ordner …')));
+    const m = modal(`„${doc?.title || folder?.name}“ verschieben`, h('div', { class: 'sd-form' }, list, h('button', { type: 'button', class: 'cd-btn', onclick: async () => { const n = await promptBox('Neuer Ordner', { label: 'Name des neuen Ordners', placeholder: 'z. B. Mathe, Privat …', ok: 'Erstellen' }); if (!n) return; const nf = S.addFolder(st, n); pick(nf.id); } }, ic('create_new_folder'), ' Neuer Ordner …')));
 }
 function coverDialog(st, d) {
     const cover = coverPicker(d.cover); cover.preview.querySelector('span').textContent = d.title;

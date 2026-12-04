@@ -16,7 +16,7 @@ import {
     safeFontLink, cleanImagePrompt, exportName, frameDoc, EMPTY_IMG, safeFontName
 } from './design-core.js';
 
-const TIER_NAME = { flash: 'Coden Flash', normal: 'Coden Thinking', pro: 'Coden Pro', ultra: 'Coden Ultra' };
+const TIER_NAME = { auto: 'Coden Auto', flash: 'Coden Flash', normal: 'Coden Thinking', pro: 'Coden Pro', ultra: 'Coden Ultra' };
 const IDEAS = [
     ['local_cafe', 'Eröffnungs-Angebot für ein gemütliches Café, 20 % Rabatt diese Woche'],
     ['format_quote', 'Motivations-Zitat für Montag, ruhige Editorial-Stimmung'],

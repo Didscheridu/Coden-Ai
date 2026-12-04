@@ -406,6 +406,7 @@ async function systemState() {
 async function enforceSystemState(req, res, next) {
   if (req.user.isOwner) return next();
   const st = await systemState();
+  req.systemLocks = st.locks || {};
   if (st.maintenance) return res.status(503).json({ error: 'Wartungsarbeiten.' });
   const tier = req.body?.tier;
   if (tier === 'ultra' && st.locks?.ultra !== false) return res.status(403).json({ error: 'Coden Ultra ist gesperrt (nur der Owner).' });
@@ -477,7 +478,7 @@ api.post('/chat', requireAuth, rateLimit('chat', 20, 60), enforceSystemState, ga
   if (!validChat(req.body)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
   const meter = meterFor(req);
   try {
-    res.json({ content: await generate(req.body.tier, squeeze(req.body.messages), { isOwner: req.user.isOwner, uid: req.user.uid, maxTokens: maxTokensOf(req.body), effort: effortOf(req.body), pin: pinOf(req), meter }) });
+    res.json({ content: await generate(req.body.tier, squeeze(req.body.messages), { isOwner: req.user.isOwner, uid: req.user.uid, maxTokens: maxTokensOf(req.body), effort: effortOf(req.body), pin: pinOf(req), meter, locks: req.systemLocks }) });
   } catch (e) {
     res.status(e.status || 502).json({ error: e.message, ...(e.limit ? { code: 'limit' } : {}) });
   } finally { meter.close(); }
@@ -492,7 +493,7 @@ api.post('/chat/stream', requireAuth, rateLimit('chat', 20, 60), enforceSystemSt
   const meter = meterFor(req);
   try {
     await generateStream(req.body.tier, squeeze(req.body.messages), {
-      isOwner: req.user.isOwner, uid: req.user.uid, signal: ac.signal, maxTokens: maxTokensOf(req.body), effort: effortOf(req.body), pin: pinOf(req), meter,
+      isOwner: req.user.isOwner, uid: req.user.uid, signal: ac.signal, maxTokens: maxTokensOf(req.body), effort: effortOf(req.body), pin: pinOf(req), meter, locks: req.systemLocks,
       onModel: (m) => { if (req.user.isOwner || m.own) send({ t: 'm', model: m.id }); },
       onThink: (k) => send({ t: 'k', h: k.h, v: k.v }),
       onDelta: (v) => send({ t: 'd', v })
@@ -514,7 +515,7 @@ api.post('/runs/chat', requireAuth, rateLimit('chat', 20, 60), researchLimit, en
   await ensureSchema();
   const state = {
     user: { uid: req.user.uid, email: req.user.email, isOwner: req.user.isOwner }, tier: req.body.tier, messages: squeeze(req.body.messages), title: meta.title,
-    opts: { maxTokens: maxTokensOf(req.body), effort: effortOf(req.body), pin: pinOf(req) },
+    opts: { maxTokens: maxTokensOf(req.body), effort: effortOf(req.body), pin: pinOf(req), locks: req.systemLocks },
     base: baseUrl(req), self: selfUrl(req), leg: 1, ...(meta.temp ? { temp: true } : {}), ...(research ? { depth: ['quick', 'normal', 'deep'].includes(req.body.depth) ? req.body.depth : 'normal' } : {})
   };
   const { run, done } = await startRun({ uid: req.user.uid, isOwner: req.user.isOwner, kind: 'chat', ref, meta }, (run) => (research ? researchJob(run, state) : chatJob(run, state)));

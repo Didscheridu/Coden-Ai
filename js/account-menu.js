@@ -18,7 +18,7 @@ export function openHelp() {
         ...shortcuts.list().filter(s => s.showInHelp).map(s => [s.label, s.displayKey]),
         ...EXTRA_HINTS.map(([t, k]) => [t, M.kbd(k)])
     ];
-    modal('Hilfe & Tastenkürzel', h('div', { class: 'help-box' },
+    const m = modal('Hilfe & Tastenkürzel', h('div', { class: 'help-box' },
         h('div', { class: 'kb-list' }, rows.flatMap(([t, k]) => [h('span', { text: t }), h('kbd', { text: k })])),
         h('p', { class: 'cd-text', style: { marginTop: '16px' }, text: 'Fragen zu Coden? Schreib sie einfach in den Chat. Über das + am Eingabefeld erreichst du Dateien, Skills, Assistenten, deine Apps und Verbindungen.' }),
         h('div', { style: { marginTop: '14px', display: 'flex', justifyContent: 'flex-end' } },
@@ -26,9 +26,9 @@ export function openHelp() {
                 type: 'button',
                 class: 'cd-btn',
                 text: 'Einführungstour starten',
-                onClick: () => {
-                    document.querySelector('.cd-back')?.remove();
-                    import('./onboarding.js').then(m => m.Onboarding.start(true)).catch(() => {});
+                onclick: () => {
+                    m.close();
+                    import('./onboarding.js').then(mod => mod.Onboarding.start(true)).catch(() => {});
                 }
             })
         )));

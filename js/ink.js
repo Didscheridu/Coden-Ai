@@ -20,6 +20,7 @@ import { FORMULA_SUBJECTS, filterFormulas, UNIT_CATEGORIES, convertUnit, evaluat
 import { PAGE_W, PAGE_H, TEMPLATES, PEN_TYPES, encodeStrokes, decodeStrokes, widthAt, recognizeShape, eraseFrom, eraseWhole, lassoSelect, selectionBox, transformSelection, strokeOutline, rotateSelection, isPalm, stageMetrics } from './ink-core.js';
 import { deAiText } from './humanizer-core.js';
 import { isAutoHumanizeOn, updateHumanizerPrefs, getAutoHumanizerPrompt, HUMANIZER_CHANGED_EVENT } from './humanizer-prefs.js';
+import { confirmBox, promptBox } from './apps/dialogs.js';
 export { PAGE_W, PAGE_H, encodeStrokes, decodeStrokes } from './ink-core.js';
 
 const PEN_COLORS = ['#1b1f2a', '#1d4ed8', '#c62828', '#2e7d32', '#7c3aed', '#ea580c'];
@@ -239,7 +240,7 @@ export function openInkEditor(ctx) {
     const top = el('header', 'ink-top');
     const title = el('button', 'ink-title'); title.type = 'button'; title.title = 'Umbenennen';
     const tName = el('b', '', doc.title || 'Notizbuch'); const tSub = el('small', '', [ctx.subjectName, ctx.assignment?.due ? 'Abgabe ' + fmtDate(ctx.assignment.due) : ''].filter(Boolean).join(' · ')); title.append(tName, tSub);
-    title.addEventListener('click', () => { const n = prompt('Name des Notizbuchs:', doc.title || ''); if (n && n.trim()) { doc.title = n.trim().slice(0, 80); tName.textContent = doc.title; ctx.persist?.(); } });
+    title.addEventListener('click', async () => { const n = await promptBox('Notizbuch umbenennen', { label: 'Name des Notizbuchs', value: doc.title || '', ok: 'Speichern' }); if (n) { doc.title = n.slice(0, 80); tName.textContent = doc.title; ctx.persist?.(); } });
     const saveState = el('span', 'ink-save', 'Gespeichert');
     const pageLbl = el('span', 'ink-pages');
     const undoB = btn('undo', 'Rückgängig (Strg+Z)', () => undo()), redoB = btn('redo', 'Wiederholen (Strg+Umschalt+Z)', () => redo());
@@ -695,7 +696,7 @@ export function openInkEditor(ctx) {
             const w = 520, h = Math.round(520 * im.height / im.width); const before = clone(pg.data);
             const vis = visibleY(pg); pg.data.items.push({ id: 'im' + Date.now().toString(36), type: 'img', x: (PAGE_W - w) / 2, y: Math.max(40, Math.min(PAGE_H - h - 40, vis - h / 2)), w, h, src });
             commit(pg, before); paintItems(pg); setTool('lasso'); select(pg, { si: [], ti: [], ii: [pg.data.items.length - 1] });
-        } catch (e) { alert(e.message); }
+        } catch (e) { toast2(e.message); }
     }
     const visibleY = (pg) => { const r = pg.wrap.getBoundingClientRect(), s = stage.getBoundingClientRect(); return ((s.top + s.height / 2) - r.top) / r.height * PAGE_H; };
 
@@ -823,7 +824,7 @@ export function openInkEditor(ctx) {
             const lines = text.split('\n').length; const z = Math.max(14, Math.min(48, box.h / lines / 1.35));
             pg.data.strokes = pg.data.strokes.filter((_, i) => !S.has(i)); pg.data.text.push({ x: box.x, y: box.y, s: text.slice(0, 2000), c: color, z });
             clearSelection(); commit(pg, before); repaint(pg);
-        } catch (e) { alert(e.message || 'Umwandeln hat nicht geklappt.'); } finally { busy.remove(); }
+        } catch (e) { toast2(e.message || 'Umwandeln hat nicht geklappt.'); } finally { busy.remove(); }
     }
 
     // ---------- Seiten verwalten ----------
@@ -835,13 +836,13 @@ export function openInkEditor(ctx) {
     }
     async function insertPage(at, paper = 'liniert', bgs = [null]) {
         await flush();
-        const ids = await createPages(doc, bgs, paper, at).catch(e => { alert('Seite konnte nicht angelegt werden: ' + e.message); return []; }); if (!ids.length) return;
+        const ids = await createPages(doc, bgs, paper, at).catch(e => { toast2('Seite konnte nicht angelegt werden: ' + e.message); return []; }); if (!ids.length) return;
         doc.pages.splice(at, 0, ...ids); pages.splice(at, 0, ...ids.map(id => ({ id }))); ctx.persist?.(); rebuild(); scrollToPage(at);
     }
     async function duplicatePage(i) { await flush(); const id = await copyPage(pages[i].id, doc.id).catch(() => null); if (!id) return; doc.pages.splice(i + 1, 0, id); pages.splice(i + 1, 0, { id }); ctx.persist?.(); rebuild(); scrollToPage(i + 1); }
     async function deletePage(i) {
-        if (pages.length <= 1) { alert('Ein Notizbuch braucht mindestens eine Seite.'); return; }
-        if (!confirm(`Seite ${i + 1} löschen?`)) return;
+        if (pages.length <= 1) { toast2('Ein Notizbuch braucht mindestens eine Seite.'); return; }
+        if (!(await confirmBox(`Seite ${i + 1} löschen?`, { ok: 'Löschen', danger: true }))) return;
         const [pg] = pages.splice(i, 1); doc.pages.splice(i, 1); doc.bookmarks = doc.bookmarks.filter(b => b !== pg.id); ctx.persist?.();
         apiJson('/study/pages/' + pg.id, { method: 'DELETE' }).catch(() => {}); st.undo = st.undo.filter(a => a.pg !== pg); st.redo = st.redo.filter(a => a.pg !== pg); st.cur = Math.min(st.cur, pages.length - 1); rebuild();
     }
@@ -855,7 +856,7 @@ export function openInkEditor(ctx) {
             const pg = pages[st.cur]; if (pg) await ensureData(pg);
             if (pg && !pg.data.strokes.length && !pg.data.bg && !pg.data.text.length && !pg.data.items.length) { pg.data.bg = bgs.shift(); pg.data.paper = 'blanko'; markDirty(pg, { bg: true }); if (pg.view) paintBg(pg); await flush(); }
             if (bgs.length) await insertPage(st.cur + 1, 'blanko', bgs);
-        } catch (e) { alert(e.message); } finally { busy.remove(); }
+        } catch (e) { toast2(e.message); } finally { busy.remove(); }
     }
 
     // ---------- Seitenleiste (Vorschauen) ----------

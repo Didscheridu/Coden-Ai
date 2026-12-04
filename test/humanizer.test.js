@@ -172,16 +172,18 @@ const chk = (name, got, want) => {
   const storage = read('js/storage.js');
   const hzView = read('js/humanizer.js');
 
-  chk('index.html & css/humanizer.css enthalten Mehr-Eintrag, Composer-Toggle und Settings', [
+  const hubs = read('js/hubs.js');
+
+  chk('index.html & css/humanizer.css enthalten Studio-Eintrag, Composer-Toggle und Settings', [
     html.includes('href="css/humanizer.css"'),
-    html.includes('id="open-humanizer-btn"') && html.includes('data-route="humanizer"'),
+    html.includes('id="open-apps-btn"') && html.includes('data-routes="apps design artefakte humanizer"') && hubs.includes("route: 'humanizer'"),
     html.includes('id="ct-humanize"'),
     html.includes('id="hz-pref-notebooks"') && html.includes('id="hz-pref-study"') && html.includes('id="hz-pref-chat"') && html.includes('id="hz-pref-strength"'),
     css.includes('.hz-page') && css.includes('.hz-hit-cliche') && css.includes('.hz-diff-add')
   ], [true, true, true, true, true]);
 
   chk('Router, Chat, Lernhefte, Lern-Studio, Lösen und Speicher sind verdrahtet', [
-    layout.includes("Router.register('humanizer', HumanizerView)") && layout.includes('open-humanizer-btn'),
+    layout.includes("Router.register('humanizer', HumanizerView)") && layout.includes("hubNav('open-apps-btn', 'erstellen')"),
     app.includes("getAutoHumanizerPrompt('chat')") && app.includes("hz-pref-notebooks") && app.includes("ct-humanize"),
     chatTools.includes("ma-humanize-btn") && chatTools.includes("openHumanizerWith"),
     ink.includes("getAutoHumanizerPrompt('notebooks')") && ink.includes("deAiText(") && ink.includes("Schülerfreundlich") && ink.includes("openHumanizerWith"),

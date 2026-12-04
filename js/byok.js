@@ -3,6 +3,7 @@
 import { apiJson } from './backend.js';
 import { toast } from './toast.js';
 import { h, icon } from './apps/dom.js';
+import { confirmBox } from './apps/dialogs.js';
 
 const LEVEL_NAMES = { minimal: 'Minimal', low: 'Niedrig', medium: 'Mittel', high: 'Hoch', xhigh: 'Sehr hoch', max: 'Maximal' };
 const DEFAULT_ON = ['low', 'medium', 'high'];
@@ -94,7 +95,7 @@ function paneKeys() {
       h('div', { class: 'byok-head' }, h('b', { text: p.name }), h('span', { class: 'byok-chip' + (p.hasKey ? ' ok' : ''), text: p.hasKey ? `Key ${p.hint}` : 'kein Key' }), p.store === 'neon' ? h('span', { class: 'byok-chip', title: 'Dieser Key wird verschlüsselt in der Neon-Datenbank gespeichert', text: 'Neon' }) : null, h('a', { href: p.link, target: '_blank', rel: 'noopener', class: 'byok-link', text: 'Key holen ↗' })),
       h('div', { class: 'byok-row' }, keyIn, h('button', { type: 'button', class: 'btn-save', text: 'Speichern', onclick: () => { const v = keyIn.value.trim(); if (!v) return toast('Füge zuerst deinen Key ein.', { type: 'warn' }); act(() => post(`/byok/keys/${p.id}`, { key: v }, 'PUT'), 'Key gespeichert.'); } })),
       p.hasKey ? h('div', { class: 'byok-row between' }, h('span', { class: 'byok-prov', text: n ? `${n} Modell${n > 1 ? 'e' : ''} eingerichtet` : 'Noch kein Modell – weiter bei „Modelle“' }),
-        h('button', { type: 'button', class: 'btn-cancel', text: 'Key entfernen', onclick: () => { if (confirm(`Key von ${p.name} entfernen? Deine Modelle dieses Anbieters sind dann nicht mehr auswählbar.`)) act(() => post(`/byok/keys/${p.id}`, null, 'DELETE'), 'Key entfernt.'); } })) : null);
+        h('button', { type: 'button', class: 'btn-cancel', text: 'Key entfernen', onclick: async () => { if (await confirmBox(`Key von ${p.name} entfernen? Deine Modelle dieses Anbieters sind dann nicht mehr auswählbar.`, { ok: 'Entfernen', danger: true })) act(() => post(`/byok/keys/${p.id}`, null, 'DELETE'), 'Key entfernt.'); } })) : null);
   }));
 }
 
@@ -172,7 +173,7 @@ function chainCard(c) {
   const addSel = sel([{ value: '', text: '+ Modell hinzufügen …' }, ...opts], '', (v) => { if (v && d.members.length < 8) { d.members.push(v); redraw(); } });
   return h('div', { class: 'byok-card' }, h('div', { class: 'byok-row' }, nameIn),
     d.members.length ? h('div', { class: 'byok-chain' }, items) : h('small', { class: 'byok-prov', text: 'Noch keine Modelle in dieser Kette.' }), addSel,
-    h('div', { class: 'byok-row between' }, c ? h('button', { type: 'button', class: 'btn-cancel', text: 'Kette löschen', onclick: () => { if (confirm(`Kette „${c.name}“ löschen?`)) { drafts.delete(key); act(() => post(`/byok/chains/${c.id}`, null, 'DELETE'), 'Kette gelöscht.'); } } }) : h('span'),
+    h('div', { class: 'byok-row between' }, c ? h('button', { type: 'button', class: 'btn-cancel', text: 'Kette löschen', onclick: async () => { if (await confirmBox(`Kette „${c.name}“ löschen?`, { ok: 'Löschen', danger: true })) { drafts.delete(key); act(() => post(`/byok/chains/${c.id}`, null, 'DELETE'), 'Kette gelöscht.'); } } }) : h('span'),
       h('button', { type: 'button', class: 'btn-save', text: c ? 'Kette speichern' : 'Kette anlegen', onclick: async () => {
         if (!d.name.trim()) return toast('Gib der Kette einen Namen.', { type: 'warn' });
         if (!d.members.length) return toast('Füge mindestens ein Modell hinzu.', { type: 'warn' });

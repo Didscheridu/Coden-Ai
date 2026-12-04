@@ -13,7 +13,7 @@ const limits = () => ({ session: intEnv('CODEN_LIMIT_5H', 400_000), week: intEnv
 const grace = () => Math.max(1, intEnv('CODEN_LIMIT_GRACE_PCT', 125) / 100);
 
 // Stärkere Modelle verbrauchen das Kontingent schneller (wie bei Claude: Opus zählt mehr als Haiku)
-const WEIGHT = { flash: 0.5, normal: 1, pro: 1.5, ultra: 2 };
+const WEIGHT = { flash: 0.5, auto: 1, normal: 1, pro: 1.5, ultra: 2 };
 // Grobe Schätzung: ~4 Zeichen = 1 Token. Die Eingabe (Verlauf, Dateien) wird bei jedem Schritt neu geschickt
 // und zählt deshalb nur zu einem Viertel, sonst wäre ein langer Chat nach wenigen Nachrichten aufgebraucht.
 const tokensOf = (chars, { input = false } = {}) => (Math.max(0, chars) / 4) * (input ? 0.25 : 1);
@@ -129,6 +129,7 @@ class Meter {
     this.user = user; this.w = WEIGHT[tier] || 1; this.pending = 0; this.timer = null; this.stop = false; this.view = null; this.busy = null;
     this.dbCtx = db.getDbContext();
   }
+  setTier(tier) { if (WEIGHT[tier]) this.w = WEIGHT[tier]; }
   // Gleicher Zähler, aber mit dem Gewicht eines anderen Modells (Sub-Agenten auf Flash zählen weniger)
   child(tier) { const p = this; return { add: (c, o) => p.add(c, o, WEIGHT[tier] || 1), get stop() { return p.stop; }, message: () => p.message(), close: () => p.flush() }; }
   add(chars, opts, w = this.w) {

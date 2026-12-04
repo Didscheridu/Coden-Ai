@@ -2,6 +2,7 @@
 import { apiJson } from './backend.js';
 import { Router } from './router.js';
 import { toast } from './toast.js';
+import { confirmBox, promptBox } from './apps/dialogs.js';
 
 const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -10,7 +11,7 @@ const h = (tag, attrs = {}, ...kids) => {
         if (k === 'class') el.className = v;
         else if (k === 'text') el.textContent = v;
         else if (k === 'style' && typeof v === 'string') el.setAttribute('style', v);
-        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
         else el.setAttribute(k, v === true ? '' : String(v));
     }
     for (const c of kids.flat()) {
@@ -45,17 +46,22 @@ export async function handleBanAction(user, onUpdated) {
         return;
     }
     if (user.banned) {
-        if (!confirm(`Nutzer „${user.displayName || user.email || user.uid}“ wirklich wieder entbannen?`)) return;
+        if (!await confirmBox(`Nutzer „${user.displayName || user.email || user.uid}“ wirklich wieder entbannen?`, { ok: 'Entbannen', title: 'Nutzer entbannen' })) return;
         try {
             await apiJson(`/admin/users/${encodeURIComponent(user.uid)}/ban`, { method: 'DELETE' });
-            toast(`${user.displayName || user.email || user.uid} wurde entbannt.`, { type: 'success' });
+            toast(`${user.displayName || user.email || user.uid} wurde entbannt.`, { type: 'ok' });
             if (onUpdated) await onUpdated();
         } catch (e) {
             toast(e.message || 'Entbannen fehlgeschlagen.', { type: 'error' });
         }
         return;
     }
-    const reason = prompt(`Nutzer „${user.displayName || user.email || user.uid}“ bannen?\n\nOptionaler Grund (wird dem Nutzer angezeigt):`, '');
+    const reason = await promptBox(`Nutzer „${user.displayName || user.email || user.uid}“ bannen?`, {
+        label: 'Optionaler Grund (wird dem Nutzer angezeigt)',
+        placeholder: 'Grund eingeben oder leer lassen …',
+        ok: 'Bannen',
+        allowEmpty: true
+    });
     if (reason === null) return; // Abgebrochen
     try {
         await apiJson(`/admin/users/${encodeURIComponent(user.uid)}/ban`, {
