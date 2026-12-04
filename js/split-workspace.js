@@ -9,6 +9,7 @@ import { toast } from './toast.js';
 import { COVERS } from './ink-core.js';
 import { loadPage, savePage, drawPaper, drawStroke, decodeStrokes, newPageId } from './ink.js';
 import { mountBrowserPane, openInBrowser, openGithubPreviewInBrowser } from './browser-ui.js';
+import { CodenComputer } from './computer.js';
 
 const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -29,7 +30,7 @@ const WIDTH_KEY = 'coden_split_w';
 
 const ws = {
     openState: false,
-    tab: 'browser', // 'browser' | 'notebook'
+    tab: 'computer', // 'computer' | 'browser' | 'notebook'
     mobilePane: 'split', // 'chat' | 'split'
     docId: null,
     pageIdx: 0,
@@ -76,6 +77,7 @@ function ensureDom() {
 
     const head = h('div', { class: 'sw-head' });
     const tabs = h('div', { class: 'sw-tabs' },
+        h('button', { type: 'button', 'data-sw-tab': 'computer', onclick: () => SplitWorkspace.setTab('computer') }, ic('terminal'), h('span', { text: 'Computer' })),
         h('button', { type: 'button', 'data-sw-tab': 'browser', onclick: () => SplitWorkspace.setTab('browser') }, ic('public'), h('span', { text: 'Browser' })),
         h('button', { type: 'button', 'data-sw-tab': 'notebook', onclick: () => SplitWorkspace.setTab('notebook') }, ic('auto_stories'), h('span', { text: 'Lernheft' }))
     );
@@ -277,25 +279,28 @@ async function renderNotebookPane() {
     }
 }
 
-function renderActivePane() {
+function renderActivePane(opts = {}) {
     if (!ws.bodyEl) return;
-    if (ws.tab === 'browser') mountBrowserPane(ws.bodyEl);
+    if (ws.tab === 'computer') CodenComputer.mount(ws.bodyEl, opts);
+    else if (ws.tab === 'browser') mountBrowserPane(ws.bodyEl);
     else renderNotebookPane();
 }
+
+const VALID_TABS = new Set(['computer', 'browser', 'notebook']);
 
 export const SplitWorkspace = {
     isOpen: () => ws.openState,
     activeTab: () => ws.tab,
 
-    open(tab = 'browser') {
+    open(tab = 'computer', opts = {}) {
         ensureDom();
         if (document.body.classList.contains('artifact-open')) Artifacts.close();
-        ws.tab = tab === 'notebook' ? 'notebook' : 'browser';
+        ws.tab = VALID_TABS.has(tab) ? tab : 'computer';
         ws.openState = true;
         ws.el.classList.remove('hidden');
         document.body.classList.add('has-split-workspace');
         syncHeader();
-        renderActivePane();
+        renderActivePane(opts);
     },
 
     close({ silent = false } = {}) {
@@ -309,16 +314,20 @@ export const SplitWorkspace = {
 
     toggle(tab) {
         if (ws.openState && (!tab || ws.tab === tab)) SplitWorkspace.close();
-        else SplitWorkspace.open(tab || ws.tab);
+        else SplitWorkspace.open(tab || ws.tab || 'computer');
     },
 
-    setTab(tab) {
-        ws.tab = tab === 'notebook' ? 'notebook' : 'browser';
-        if (!ws.openState) SplitWorkspace.open(ws.tab);
+    setTab(tab, opts = {}) {
+        ws.tab = VALID_TABS.has(tab) ? tab : 'computer';
+        if (!ws.openState) SplitWorkspace.open(ws.tab, opts);
         else {
             syncHeader();
-            renderActivePane();
+            renderActivePane(opts);
         }
+    },
+
+    openComputer(subTab = '') {
+        SplitWorkspace.open('computer', subTab ? { subTab } : {});
     },
 
     async openBrowser(target = {}) {
@@ -375,6 +384,12 @@ export const SplitWorkspace = {
 document.addEventListener('coden:openBrowser', (e) => {
     const d = e.detail || {};
     SplitWorkspace.openBrowser(d).catch(err => toast(err?.message || 'Konnte Seite nicht öffnen.', { type: 'error' }));
+});
+
+// Globales Event für Codens Computer (z. B. aus dem Agent-Aktivitäts-Panel)
+document.addEventListener('coden:openComputer', (e) => {
+    const subTab = e.detail?.subTab || '';
+    SplitWorkspace.openComputer(subTab);
 });
 
 // Globales Event für GitHub Live-Vorschau im Browser

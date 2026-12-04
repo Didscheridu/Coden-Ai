@@ -298,6 +298,28 @@
     background: var(--bg-surface-hover) !important;
     color: var(--text-primary) !important;
 }
+.tb-comp-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 33px;
+    padding: 0 11px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-secondary);
+    font: 500 13px var(--font-main);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s var(--ease-ui), border-color 0.15s var(--ease-ui), color 0.15s var(--ease-ui);
+}
+.tb-comp-btn .material-symbols-outlined { font-size: 17px; color: var(--accent-brand); }
+.tb-comp-btn:hover { background: var(--bg-surface-hover); color: var(--text-primary); border-color: var(--border-strong); }
+.tb-comp-btn.on { background: var(--accent-blue-soft); border-color: var(--accent-brand-border); color: var(--text-primary); font-weight: 600; }
+@media (max-width: 600px) {
+    .tb-comp-label { display: none; }
+    .tb-comp-btn { width: 34px; padding: 0; justify-content: center; }
+}
 
 /* ---------- 3. Startseite vs. aktives Chatfenster (wie Gemini) ---------- */
 .main-content.hidden,
@@ -378,7 +400,7 @@ body[data-view]:not([data-view="chat"]) #split-workspace {
 
 .x-starter-grid {
     display: grid !important;
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     gap: 10px !important;
     margin: 0 !important;
 }
@@ -401,13 +423,24 @@ body[data-view]:not([data-view="chat"]) #split-workspace {
 .x-starter-grid .chip.chip-accent .material-symbols-outlined {
     color: var(--accent-brand) !important;
 }
+.x-starter-grid .chip-copy {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 2px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
 .x-starter-grid .chip strong {
     font-size: 13.5px !important;
     font-weight: 600 !important;
+    line-height: 1.3 !important;
+    white-space: normal !important;
     color: var(--text-primary) !important;
 }
 .x-starter-grid .chip small {
     font-size: 12px !important;
+    line-height: 1.35 !important;
+    white-space: normal !important;
     color: var(--text-muted) !important;
 }
 .x-starter-grid .chip:hover {
@@ -593,6 +626,12 @@ body[data-view]:not([data-view="chat"]) #split-workspace {
 .cm-item:hover {
     background: var(--bg-surface-hover) !important;
 }
+.cm-item.on .cm-check { opacity: 1 !important; color: var(--accent-brand) !important; }
+.cm-item:not(.on) .cm-check.off { opacity: 0 !important; }
+#tutor-mode-btn.on .cm-check,
+#mic-smart-btn.on .cm-check { opacity: 1 !important; color: var(--accent-brand) !important; }
+#tutor-mode-btn:not(.on) .cm-check,
+#mic-smart-btn:not(.on) .cm-check { opacity: 0 !important; }
 
 #send-btn {
     background: var(--btn-primary-bg) !important;

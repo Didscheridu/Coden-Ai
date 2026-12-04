@@ -81,6 +81,18 @@ export const STUDENT_COMMANDS = [
             : 'Löse die Aufgabe sauber Schritt für Schritt als <handwriting paper="karo" title="Lösung">-Element:\n\n'
     },
     {
+        name: '/computer',
+        icon: 'terminal',
+        badge: 'AGENT',
+        category: 'tool',
+        placeholder: '<optional: Aufgabe zum Bauen & Testen>',
+        desc: 'Codens Computer öffnen oder Code direkt bauen & testen lassen',
+        action: 'open-computer',
+        buildPrompt: (param) => param
+            ? `Nutze deinen Coden Computer (<agent_plan>, <computer_write>, <computer_run>, <computer_preview>), um folgende Aufgabe selbstständig zu bauen, zu testen und Fehler direkt zu beheben:\n\n${param}`
+            : ''
+    },
+    {
         name: '/browser',
         icon: 'travel_explore',
         badge: 'BROWSER',
@@ -232,6 +244,7 @@ export function resolvePublicSlash(rawText) {
 
     // Direkte Aktionsbefehle ohne Text-Eingabe öffnen das jeweilige Panel/Werkzeug sofort
     if (found.action === 'chess') return { kind: 'action', action: 'chess', param };
+    if (found.action === 'open-computer' && !param) return { kind: 'action', action: 'open-computer', param: '' };
     if (found.action === 'open-humanizer' && !param) return { kind: 'action', action: 'open-humanizer', param: '' };
     if (found.action === 'open-browser') {
         if (!param) return { kind: 'action', action: 'open-browser', param: '' };

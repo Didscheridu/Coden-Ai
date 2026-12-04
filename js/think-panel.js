@@ -12,6 +12,10 @@ const QUIET = /^(Anfrage läuft|Modell antwortet langsam|Anderes Modell|Neuer Ve
 function inferIcon(text = '', explicit = '') {
     if (explicit) return explicit;
     const t = String(text || '').toLowerCase();
+    if (/computer|terminal|befehl|shell|ausführ/.test(t)) return 'terminal';
+    if (/test|bestanden|fehlgeschlagen|prüft vorschau/.test(t)) return 'science';
+    if (/plan|schritt|agent/.test(t)) return 'checklist';
+    if (/datei|schreib|erstellt|bearbeit/.test(t)) return 'edit_document';
     if (/websuche|sucht im web|suche nach|quelle|internet/.test(t)) return 'language';
     if (/browser|webseite|seite öffnen/.test(t)) return 'public';
     if (/sandbox|rechn|prüf|korrigier|verifiz/.test(t)) return 'verified';
@@ -91,6 +95,21 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
     const liveSteps = document.createElement('ol');
     liveSteps.className = 'cw-live-steps';
 
+    const livePlan = document.createElement('div');
+    livePlan.className = 'cw-plan-strip';
+    livePlan.hidden = true;
+
+    const openCompBtn = document.createElement('button');
+    openCompBtn.type = 'button';
+    openCompBtn.className = 'cw-open-comp';
+    openCompBtn.hidden = true;
+    openCompBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">terminal</span><span>Codens Computer öffnen</span>';
+    openCompBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        document.dispatchEvent(new CustomEvent('coden:openComputer', { detail: { subTab: openCompBtn.dataset.subTab || '' } }));
+    });
+
     const liveThought = document.createElement('div');
     liveThought.className = 'think-live cw-live-thought';
     liveThought.hidden = true;
@@ -100,7 +119,7 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
     wave.setAttribute('aria-hidden', 'true');
     wave.innerHTML = '<span style="--w:88%"></span><span style="--w:68%"></span><span style="--w:42%"></span>';
 
-    liveFeed.append(liveSteps, liveThought, wave);
+    liveFeed.append(liveSteps, livePlan, liveThought, openCompBtn, wave);
 
     // Vollständige Historie (sichtbar wenn Nutzer nach Abschluss aufklappt)
     const steps = document.createElement('ol');
@@ -320,6 +339,28 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
                 v: info.v || '',
                 live: info.live !== false
             });
+        },
+        plan(items) {
+            const list = Array.isArray(items) ? items.slice(0, 6) : [];
+            if (!list.length) { livePlan.hidden = true; return; }
+            livePlan.hidden = false;
+            livePlan.replaceChildren(...list.map(item => {
+                const row = document.createElement('div');
+                const st = item.status || 'pending';
+                row.className = `cw-plan-row ${st}`;
+                const mark = document.createElement('span');
+                mark.className = 'material-symbols-outlined';
+                mark.setAttribute('aria-hidden', 'true');
+                mark.textContent = st === 'done' ? 'check_circle' : (st === 'active' ? 'radio_button_checked' : 'radio_button_unchecked');
+                const txt = document.createElement('span');
+                txt.textContent = item.text || '';
+                row.append(mark, txt);
+                return row;
+            }));
+        },
+        showComputer(subTab = '') {
+            openCompBtn.hidden = false;
+            openCompBtn.dataset.subTab = subTab;
         },
         model(name) {
             if (!name) return;

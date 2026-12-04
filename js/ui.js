@@ -649,6 +649,8 @@ export const UI = {
             row, permSlot, attached: () => row.isConnected,
             think: (k) => { if (k?.live) info = null; panel.think(k); },
             step: (s) => { if (s?.live !== false) info = null; panel.step(s); },
+            plan: (items) => panel.plan?.(items),
+            showComputer: (subTab) => panel.showComputer?.(subTab),
             model: (n) => panel.model(n),
             update(text) {
                 target = text;

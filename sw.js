@@ -4,7 +4,7 @@
 // 3) Push-Benachrichtigungen („Coden ist fertig“ / „Dein Morgenbrief ist da“)
 importScripts('/shared/offline-core.js');
 
-const SHELL_CACHE = 'coden-shell-v32'; // v32: Fix Auto tier routing, dialog replacements, Help modal & nav bindings
+const SHELL_CACHE = 'coden-shell-v33'; // v33: Coden Computer, Autonomous Agent Loop & Streamlined Minimal Navigation
 const DATA_CACHE = 'coden-offline-data-v2';
 const NET_TIMEOUT_MS = 4500;
 const SHELL_PRECACHE = [
@@ -14,6 +14,9 @@ const SHELL_PRECACHE = [
   '/firebase-applet-config.json',
   '/shared/offline-core.js',
   '/shared/brief-core.js',
+  '/shared/computer-core.js',
+  '/js/computer.js',
+  '/css/computer.css',
   '/js/apps/studio-canvas.js',
   '/js/apps/command-center.js',
   '/images/coden_logo.jpg'

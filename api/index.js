@@ -28,6 +28,7 @@ const { accountRouter } = require('../server/account');
 const { contactRouter } = require('../server/contact');
 const { Meter, limitGate, usageRouter } = require('../server/usage');
 const { verifyBatch } = require('../server/sandbox');
+const { computerRouter } = require('../server/computer');
 const users = require('../server/users');
 const meterFor = (req) => new Meter(req.user, req.body?.tier);
 
@@ -591,6 +592,7 @@ api.use('/byok', byok.byokRouter(requireAuth));
 api.use('/buddy', buddyRouter(requireAuth));
 api.use('/mcp', mcpRouter(requireAuth));
 api.use('/browser', browserRouter(requireAuth));
+api.use('/computer', computerRouter(requireAuth));
 api.use('/live', liveDataRouter(requireAuth));
 api.use('/humanizer', humanizerRouter(requireAuth));
 api.use('/projects', projectsRouter(requireAuth));

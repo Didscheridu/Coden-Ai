@@ -50,6 +50,7 @@ import { getHumanizerPrefs, updateHumanizerPrefs, isAutoHumanizeOn, getAutoHuman
 import { matchSlashCommands, resolvePublicSlash } from './slash-commands.js';
 import { requestInlinePermission } from './inline-permission.js';
 import { SplitWorkspace } from './split-workspace.js';
+import { CodenComputer } from './computer.js';
 import { parseBrowserCommand, hideBrowserToolTags, formatBrowserForModel, domainFromUrl, previewCardFor } from './browser-core.js';
 import { openInBrowser, performBrowserAction, isDomainAlwaysAllowed } from './browser-ui.js';
 import { mountStartpageOverview } from './startpage-overview.js';
@@ -2071,13 +2072,15 @@ const hideConnectorTags = (t) => {
     return CC.hideConnectorTags(stripped);
 };
 const CtxTools = () => window.CodenContextTools || null; // shared/context-tools-core.js
+const CompCore = () => window.CodenComputerCore || null; // shared/computer-core.js
 const hideCtxTags = (t) => (CtxTools() ? CtxTools().strip(t) : t);
-const hideImageTags = (t) => hideCtxTags(hideConnectorTags(hideSpotifyTags(hideDocTags(hideResearchTags(hideBrowserToolTags(hideNotebookTags(WebSearch.strip(Skills.hide(Personal.hide(ChatApps.hide(hideCalls(String(t || '').replace(/<generate_image\s+[^>]*?\/?>/gi, '').replace(/<generate_image[^>]*$/i, '')))))))))))));
+const hideCompTags = (t) => (CompCore() ? CompCore().stripComputerTags(t) : t);
+const hideImageTags = (t) => hideCompTags(hideCtxTags(hideConnectorTags(hideSpotifyTags(hideDocTags(hideResearchTags(hideBrowserToolTags(hideNotebookTags(WebSearch.strip(Skills.hide(Personal.hide(ChatApps.hide(hideCalls(String(t || '').replace(/<generate_image\s+[^>]*?\/?>/gi, '').replace(/<generate_image[^>]*$/i, ''))))))))))))));
 const CCg = () => window.CodenConnectorCards || null;
 // Ein gerade erst angefangener Befehl („<mcp_ca…“) soll beim Mitschreiben nicht kurz als Text aufblitzen
 const hidePartialTag = (t) => String(t || '').replace(/<\/?[a-z_]{0,24}$/i, '');
 // Echte Werkzeug-Befehle: ab hier bleibt der Text davor sicher stehen
-const TOOL_TAG_RE = /<(mcp_call|mcp_inspect|web_search|browser_open|browser_action|apps_info|context_read|doc_read|notebook_read|research_read|use_skill)\b/i;
+const TOOL_TAG_RE = /<(mcp_call|mcp_inspect|web_search|browser_open|browser_action|apps_info|context_read|doc_read|notebook_read|research_read|use_skill|agent_plan|computer_write|computer_read|computer_run|computer_list|computer_delete|computer_preview)\b/i;
 // ---------- Live-Anzeige je Chat ----------
 // Eine laufende Antwort gehört zu einem Chat, nicht zum Bildschirm: wechselt der Nutzer den Chat und kommt zurück,
 // wird die Anzeige mit dem aktuellen Stand neu aufgebaut. Die Antwort selbst läuft auf dem Server weiter.
@@ -2085,12 +2088,14 @@ const liveViews = new Map(); // Chat-ID -> Live-Anzeige
 const QUIET_STEP = /^(Anfrage läuft|Modell antwortet langsam|Anderes Modell|Neuer Versuch|Anbieter überlastet)/;
 function liveFor(sid, { startedAt } = {}) {
     const parsedT0 = typeof startedAt === 'number' ? startedAt : Date.parse(startedAt);
-    const st = { text: '', think: null, steps: [], model: null, view: null, started: false, t0: Number.isFinite(parsedT0) ? parsedT0 : Date.now() };
+    const st = { text: '', think: null, steps: [], plan: [], hasComputer: false, model: null, view: null, started: false, t0: Number.isFinite(parsedT0) ? parsedT0 : Date.now() };
     const view = () => {
         if (activeSessionId !== sid) return null;
         if (!st.view || !st.view.attached()) {
             st.view = UI.createStreamingMessage({ startedAt: st.t0 });
             if (st.think || st.steps.length) st.view.think({ ...(st.think || {}), steps: st.steps });
+            if (st.plan.length) st.view.plan?.(st.plan);
+            if (st.hasComputer) st.view.showComputer?.();
             if (st.model) st.view.model(st.model);
             if (st.text) st.view.update(st.text);
         }
@@ -2101,6 +2106,8 @@ function liveFor(sid, { startedAt } = {}) {
         view,
         think(k) { if (!k) return; st.started = true; st.think = k; (k.steps || []).forEach(x => { if (!st.steps.includes(x)) st.steps.push(x); }); if (k.h && !st.steps.includes(k.h) && !QUIET_STEP.test(k.h)) st.steps.push(k.h); view()?.think(k); },
         step(s) { if (!s) return; st.started = true; const k = { h: s.title || s.h || '', detail: s.detail || '', icon: s.icon || '', v: s.v || '', live: s.live !== false }; st.think = k; if (k.h && !st.steps.includes(k.h) && !QUIET_STEP.test(k.h)) st.steps.push(k.h); view()?.step(s); },
+        plan(items) { if (!Array.isArray(items)) return; st.started = true; st.plan = items; view()?.plan?.(items); },
+        showComputer(subTab = '') { st.started = true; st.hasComputer = true; view()?.showComputer?.(subTab); },
         model(m) { st.started = true; st.model = m; view()?.model(m); },
         update(t) { st.started = true; st.text = t; view()?.update(t); },
         finish(t) { liveViews.delete(sid); if (activeSessionId === sid) UI.showLoading(false); const v = view(); const info = v ? v.finish(t) : null; return info || fallback(); },
@@ -2247,6 +2254,7 @@ async function handleSend() {
                     .catch(err => toast(err.message, { type: 'error' }));
                 return;
             }
+            if (pubSlash.action === 'open-computer') { SplitWorkspace.openComputer(); return; }
             if (pubSlash.action === 'open-heft') { SplitWorkspace.open('notebook'); return; }
             if (pubSlash.action === 'open-widgets') { openWidgetCatalog(); return; }
             if (pubSlash.action === 'open-browser') {
@@ -2498,12 +2506,91 @@ async function handleSend() {
                 if (!fakeHeld) { fakeHeld = true; live.update(shownPrefix); live.think({ h: 'Werkzeug wird richtig aufgerufen …', v: '' }); }
                 return;
             }
+            const CCc = CompCore();
+            if (CCc && /<agent_plan\b/i.test(t)) {
+                const livePlan = CCc.parseAgentPlan(t);
+                if (livePlan.length) { live.plan(livePlan); CodenComputer.setPlan(livePlan); }
+            }
             live.update(withPrefix(cite(hidePartialTag(hideImageTags(AppsInfo() ? AppsInfo().strip(t) : t)))));
         };
         try {
             aiResponse = await runAiResponse(context, effectiveTier, { research: researchOn && round === 0, depth: Research.depth(), ref: sessionAtSend.id, meta: { title: sessionAtSend.title, userText: text.slice(0, 2000), temp: !!sessionAtSend.temp }, signal: ac.signal, model: pinnedModel?.key, effort: isByokTier(effectiveTier) ? byokEffort(effectiveTier) : undefined, onExtra: (x) => { extra = { ...extra, ...x }; }, onThink: (k) => live.think(k), onModel: (m) => live.model(m), onDelta: (t) => { aiResponse = t; showLive(t); } });
             if (researchOn && round === 0) ResearchLib.bust(); // Deep Research landet auch in der Research-Bibliothek
             lastRaw = aiResponse;
+            // Autonomer Agent-Modus: Codens Computer (<agent_plan>, <computer_write>, <computer_run>, <computer_preview>, ...)
+            const compCore = CompCore();
+            const parsedPlan = compCore ? compCore.parseAgentPlan(aiResponse) : [];
+            if (parsedPlan.length) {
+                live.plan(parsedPlan);
+                CodenComputer.setPlan(parsedPlan);
+            }
+            const compActions = round < 6 && compCore && !parseCall(aiResponse) ? compCore.parseComputerActions(aiResponse) : [];
+            if (compActions.length) {
+                const pre = hideImageTags(aiResponse).trim();
+                context.push({ role: 'assistant', content: aiResponse.trim() });
+                shownPrefix = withPrefix(cite(pre));
+                live.showComputer(compActions.some(a => a.type === 'preview') ? 'preview' : 'terminal');
+                if (window.innerWidth > 960 && !SplitWorkspace.isOpen() && !document.body.classList.contains('artifact-open')) {
+                    SplitWorkspace.openComputer(compActions.some(a => a.type === 'preview') ? 'preview' : 'terminal');
+                }
+                const actSummary = compActions.map(a => {
+                    if (a.type === 'write') return `Schreibt ${a.path}`;
+                    if (a.type === 'read') return `Liest ${a.path}`;
+                    if (a.type === 'delete') return `Löscht ${a.path}`;
+                    if (a.type === 'list') return 'Prüft Dateien';
+                    if (a.type === 'preview') return `Testet Vorschau ${a.path}`;
+                    return a.lang === 'test' ? `Testet ${a.file || 'Code'}` : `Führt aus: ${(a.command || a.file || a.lang).slice(0, 42)}`;
+                });
+                live.step({ title: 'Arbeitet auf Codens Computer', detail: actSummary.slice(0, 3).join(' · '), icon: 'terminal' });
+                live.update(withPrefix(toolStep({ tool: 'Coden Computer', src: actSummary[0] || 'Aktion', running: true, icon: 'terminal' })));
+                try {
+                    const batchRes = await CodenComputer.runBatch(compActions);
+                    const results = Array.isArray(batchRes?.results) ? batchRes.results : [];
+                    // Echten Browser-Laufzeittest für <computer_preview> durchführen
+                    for (const res of results) {
+                        if (res.type === 'preview' && res.ok) {
+                            live.step({ title: `Prüft Live-Vorschau (${res.path})`, detail: 'Testet DOM & Konsole', icon: 'science' });
+                            const liveCheck = await CodenComputer.verifyPreview(res.path);
+                            res.runtimeErrors = liveCheck.runtimeErrors || [];
+                            res.consoleLogs = liveCheck.consoleLogs || [];
+                            if (res.runtimeErrors.length) res.ok = false;
+                            if (SplitWorkspace.isOpen() && SplitWorkspace.activeTab() === 'computer') {
+                                CodenComputer.setSubTab('preview');
+                            }
+                        }
+                    }
+                    const failCount = results.filter(r => r.ok === false).length;
+                    const testTotals = results.reduce((acc, r) => {
+                        if (r.tests) { acc.passed += r.tests.passed || 0; acc.failed += r.tests.failed || 0; }
+                        return acc;
+                    }, { passed: 0, failed: 0 });
+                    const noteText = testTotals.passed || testTotals.failed
+                        ? `${testTotals.passed}/${testTotals.passed + testTotals.failed} Tests bestanden`
+                        : (failCount ? `${failCount} Fehler erkannt – korrigiert …` : `${results.length} Aktion${results.length === 1 ? '' : 'en'} OK`);
+                    const detailOut = results.map(r => {
+                        if (r.type === 'write') return `${r.ok ? '✓' : '✗'} write ${r.path}`;
+                        if (r.type === 'preview') return `${r.ok ? '✓' : '✗'} preview ${r.path}${r.runtimeErrors?.length ? ' · ' + r.runtimeErrors[0] : ' (0 Fehler)'}`;
+                        if (r.type === 'run') return `${r.ok ? '✓' : '✗'} ${r.command || r.file || r.lang}${r.error ? ' · ' + r.error : ''}`;
+                        return `${r.ok ? '✓' : '✗'} ${r.type} ${r.path || ''}`.trim();
+                    }).join('\n');
+                    shownPrefix = withPrefix(toolStep({
+                        tool: 'Coden Computer',
+                        src: actSummary.slice(0, 2).join(' · '),
+                        note: noteText,
+                        err: failCount > 0,
+                        result: detailOut.slice(0, 1500),
+                        icon: failCount > 0 ? 'science' : 'terminal'
+                    }));
+                    live.update(shownPrefix);
+                    context.push({ role: 'user', content: compCore.buildComputerFeedback(results, batchRes?.snapshot) });
+                } catch (e) {
+                    shownPrefix = withPrefix(toolStep({ tool: 'Coden Computer', src: actSummary[0] || 'Computer', err: true, note: e.message || 'Fehler', icon: 'terminal' }));
+                    live.update(shownPrefix);
+                    context.push({ role: 'user', content: `Fehler auf Codens Computer: ${e.message || 'nicht erreichbar'}. Fahre entsprechend fort oder erkläre das Problem kurz.` });
+                }
+                aiResponse = '';
+                continue;
+            }
             // Websuche (wie bei Claude): <web_search>…</web_search> → suchen, Treffer nummeriert zurückgeben, weiter in derselben Nachricht
             const webQ = round < 5 && !researchOn && WebSearch.enabled() && !parseCall(aiResponse) ? WebSearch.requested(aiResponse) : null;
             if (webQ) {

@@ -54,6 +54,7 @@
     <link rel="stylesheet" href="css/handwriting.css">
     <link rel="stylesheet" href="css/humanizer.css">
     <link rel="stylesheet" href="css/workspace.css">
+    <link rel="stylesheet" href="css/computer.css">
     <link rel="stylesheet" href="css/research-lib.css">
     <link rel="stylesheet" href="css/design.css">
     <link rel="stylesheet" href="css/spotify.css">
@@ -219,14 +220,14 @@
                 <div class="sb-nav-group">
                     <a href="#/apps" class="sb-item" id="open-apps-btn" data-route="apps" data-routes="apps design artefakte humanizer" data-hub="erstellen" title="Apps, Design, Artefakte und Humanizer"><span class="material-symbols-outlined">grid_view</span><span class="sb-label">Studio</span></a>
                     <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen" data-routes="lernen morgenbrief" data-hub="lernen" title="Lern-Studio und Morgenbrief"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
-                    <a href="#/projekte" class="sb-item" id="open-projects-btn" data-route="projekte" data-routes="projekte research browser" data-hub="wissen" title="Projekte, Research und Browser"><span class="material-symbols-outlined">folder_open</span><span class="sb-label">Wissen</span></a>
                     <a href="#/games" class="sb-item" id="open-games-btn" data-route="games" title="CodenGames – Arena Zero, Leuchtfeuer, Mondfeger &amp; Gaming-Community"><span class="material-symbols-outlined">sports_esports</span><span class="sb-label">CodenGames</span><span class="bd-nav-badge" id="games-nav-badge" style="display:none"></span></a>
                 </div>
-                <button type="button" class="sb-item sb-more-toggle" id="sb-more-toggle" aria-expanded="false" aria-controls="sb-more-group" onclick="const g=document.getElementById('sb-more-group');const closed=g.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!closed));"><span class="material-symbols-outlined">tune</span><span class="sb-label">Werkzeuge</span><span class="material-symbols-outlined sb-more-chev" aria-hidden="true">expand_more</span></button>
+                <button type="button" class="sb-item sb-more-toggle" id="sb-more-toggle" aria-expanded="false" aria-controls="sb-more-group" onclick="const g=document.getElementById('sb-more-group');const closed=g.classList.toggle('collapsed');this.setAttribute('aria-expanded',String(!closed));"><span class="material-symbols-outlined">more_horiz</span><span class="sb-label">Mehr</span><span class="material-symbols-outlined sb-more-chev" aria-hidden="true">expand_more</span></button>
                 <div id="sb-more-group" class="sb-more-group collapsed">
+                    <a href="#/projekte" class="sb-item" id="open-projects-btn" data-route="projekte" data-routes="projekte research browser" data-hub="wissen" title="Projekte, Research und Browser"><span class="material-symbols-outlined">folder_open</span><span class="sb-label">Wissen</span></a>
                     <a href="#/verbindungen" class="sb-item" id="open-mcp-btn" data-route="verbindungen"><span class="material-symbols-outlined">hub</span><span class="sb-label">Konnektoren</span></a>
                     <a href="#/buddy" class="sb-item" id="open-buddy-btn" data-route="buddy"><span class="material-symbols-outlined">diversity_3</span><span class="sb-label">Code Buddy</span><span class="bd-nav-badge" style="display:none"></span></a>
-                    <a href="#" class="sb-item" id="open-tasks-btn"><span class="material-symbols-outlined">schedule</span><span class="sb-label">Geplante Aufgaben</span><span class="bd-nav-badge" id="tasks-nav-badge" style="display:none"></span></a>
+                    <a href="#" class="sb-item" id="open-tasks-btn"><span class="material-symbols-outlined">schedule</span><span class="sb-label">Aufgaben</span><span class="bd-nav-badge" id="tasks-nav-badge" style="display:none"></span></a>
                     <a href="#/owner" class="sb-item sb-owner-only" id="open-owner-btn" data-route="owner" title="Owner-Bereich – Alle Coden-Nutzer anzeigen &amp; bannen"><span class="material-symbols-outlined">shield_person</span><span class="sb-label">Owner</span></a>
                 </div>
             </nav>
@@ -262,17 +263,16 @@
                     </div>
                 </div>
                 <div class="tb-right">
-                    <button type="button" class="icon-btn" id="toggle-workspace-btn" title="Geteilter Arbeitsbereich (Browser &amp; Lernheft)" aria-label="Geteilter Arbeitsbereich">
-                        <span class="material-symbols-outlined">splitscreen</span>
-                    </button>
-                    <button type="button" class="icon-btn" id="theme-toggle-btn" title="Design wechseln (Hell / Dunkel)" aria-label="Design wechseln">
-                        <span class="material-symbols-outlined" id="theme-toggle-icon">light_mode</span>
+                    <button type="button" class="tb-comp-btn" id="toggle-workspace-btn" title="Codens Computer, Browser &amp; Lernheft öffnen" aria-label="Codens Computer öffnen">
+                        <span class="material-symbols-outlined" aria-hidden="true">terminal</span>
+                        <span class="tb-comp-label">Computer</span>
                     </button>
                     <div class="tb-more-wrap">
-                        <button type="button" class="icon-btn" id="tb-more-btn" title="Chat-Optionen" aria-label="Chat-Optionen" aria-haspopup="true" aria-expanded="false">
+                        <button type="button" class="icon-btn" id="tb-more-btn" title="Optionen" aria-label="Optionen" aria-haspopup="true" aria-expanded="false">
                             <span class="material-symbols-outlined">more_horiz</span>
                         </button>
-                        <div class="tb-more-menu cm-panel hidden" id="tb-more-menu" role="menu" aria-label="Chat-Optionen">
+                        <div class="tb-more-menu cm-panel hidden" id="tb-more-menu" role="menu" aria-label="Optionen">
+                            <button type="button" class="cm-item" id="theme-toggle-btn" role="menuitem" data-keep="1" title="Design wechseln (Hell / Dunkel)"><span class="material-symbols-outlined cm-ic" id="theme-toggle-icon">light_mode</span><span class="cm-label">Design wechseln</span></button>
                             <button type="button" class="cm-item" id="open-widgets-btn" role="menuitem" title="Element-Katalog (129 interaktive Live-Widgets)"><span class="material-symbols-outlined cm-ic">widgets</span><span class="cm-label">Element-Katalog</span></button>
                             <div class="cm-sep" role="separator"></div>
                             <button type="button" class="cm-item" id="temp-chat-btn" role="menuitemcheckbox" aria-checked="false" data-keep="1" title="Temporärer Chat (wird nicht gespeichert)"><span class="material-symbols-outlined cm-ic">history_toggle_off</span><span class="cm-label">Temporärer Chat</span><span class="material-symbols-outlined cm-check off">check</span></button>
@@ -288,7 +288,7 @@
             <div class="chat-scroll-area" id="chat-container">
                 <div class="welcome-screen" id="welcome-screen">
                     <h1 class="greeting"><span id="welcome-greeting">Hallo Entwickler.</span></h1>
-                    <p class="welcome-sub">Stelle eine Frage, analysiere Code oder starte direkt ein neues Projekt.</p>
+                    <p class="welcome-sub">Coden plant, schreibt und testet Code direkt auf seinem eigenen Computer.</p>
                 </div>
             </div>
 
@@ -308,6 +308,8 @@
                         <div class="cm-section-label">Modus &amp; Suche</div>
                         <button type="button" class="cm-item" id="ct-web" role="menuitemcheckbox" aria-checked="true" data-keep="1"><span class="material-symbols-outlined cm-ic">language</span><span class="cm-label">Websuche</span><span class="material-symbols-outlined cm-check off">check</span></button>
                         <button type="button" class="cm-item" id="ct-research" role="menuitemcheckbox" aria-checked="false"><span class="material-symbols-outlined cm-ic">travel_explore</span><span class="cm-label">Recherche</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item" id="tutor-mode-btn" role="menuitemcheckbox" aria-pressed="false" data-keep="1" title="Tutor-Modus: Schrittweise Denkanstöße statt sofortiger Komplettlösung"><span class="material-symbols-outlined cm-ic">school</span><span class="cm-label">Tutor-Modus</span><span class="material-symbols-outlined cm-check off">check</span></button>
+                        <button type="button" class="cm-item smart-mic-btn on" id="mic-smart-btn" role="menuitemcheckbox" aria-pressed="true" data-keep="1" title="Smart-Diktat AN: Sprache automatisch als Aufgaben oder Notizen gliedern"><span class="material-symbols-outlined cm-ic">tune</span><span class="cm-label">Smart-Diktat</span><span class="material-symbols-outlined cm-check">check</span></button>
                         <button type="button" class="cm-item" id="ct-humanize" role="menuitemcheckbox" aria-checked="true" data-keep="1" title="Coden antwortet automatisch natürlich und schülerfreundlich"><span class="material-symbols-outlined cm-ic">auto_fix_high</span><span class="cm-label">Natürlich &amp; schülerfreundlich</span><span class="material-symbols-outlined cm-check off">check</span></button>
                         <button type="button" class="cm-item" id="ct-hw-mode" role="menuitemcheckbox" aria-checked="false" data-keep="1" title="Coden antwortet auf Karopapier in deiner Handschrift"><span class="material-symbols-outlined cm-ic">edit_note</span><span class="cm-label">In meiner Handschrift</span><span class="material-symbols-outlined cm-check off">check</span></button>
                         <button type="button" class="cm-item" id="ct-temp" role="menuitemcheckbox" aria-checked="false" data-keep="1"><span class="material-symbols-outlined cm-ic">history_toggle_off</span><span class="cm-label">Temporärer Chat</span><span class="material-symbols-outlined cm-check off">check</span></button>
@@ -330,16 +332,12 @@
                     <textarea id="main-input" rows="1" placeholder="Nachricht an Coden … ('/' für Befehle)" title="Eingabefeld fokussieren (Strg+/)"></textarea>
                     <div class="input-footer">
                         <div class="left-tools">
-                            <button type="button" class="icon-btn" id="composer-plus-btn" title="Anhänge, Apps &amp; Assistent" aria-label="Anhänge, Apps und Assistent" aria-haspopup="true" aria-expanded="false">
+                            <button type="button" class="icon-btn" id="composer-plus-btn" title="Werkzeuge, Anhänge &amp; Modi" aria-label="Werkzeuge, Anhänge und Modi" aria-haspopup="true" aria-expanded="false">
                                 <span class="material-symbols-outlined">add</span>
                             </button>
                             <button type="button" id="live-call-btn" class="live-pill-btn" title="Live Sprach-Modus" aria-label="Live Sprach-Modus">
                                 <span class="material-symbols-outlined">graphic_eq</span>
                                 <span id="live-status-indicator">Live</span>
-                            </button>
-                            <button type="button" id="tutor-mode-btn" class="tutor-toggle-btn" aria-pressed="false" title="Tutor-Modus: Schrittweise Denkanstöße statt sofortiger Komplettlösung">
-                                <span class="material-symbols-outlined" aria-hidden="true">school</span>
-                                <span>Tutor</span>
                             </button>
                         </div>
                         <div class="right-tools">
@@ -375,7 +373,6 @@
                                     </div>
                                 </div>
                             </div>
-                            <button type="button" class="icon-btn smart-mic-btn on" id="mic-smart-btn" title="Smart-Diktat AN: Sprache automatisch als Aufgaben oder Notizen gliedern" aria-label="Smart-Diktat umschalten" aria-pressed="true"><span class="material-symbols-outlined">tune</span></button>
                             <button type="button" class="icon-btn" id="mic-btn" title="Diktieren" aria-label="Diktieren"><span class="material-symbols-outlined">mic</span></button>
                             <button type="button" class="icon-btn hidden" id="stop-btn" title="Antwort stoppen" aria-label="Antwort stoppen"><span class="material-symbols-outlined">stop</span></button>
                             <button type="button" class="icon-btn" id="send-btn" title="Senden" aria-label="Senden"><span class="material-symbols-outlined">arrow_upward</span></button>
@@ -386,10 +383,9 @@
             </div>
             <section class="welcome-extra hidden" id="welcome-extra">
                 <div class="chips x-starter-grid" id="welcome-chips">
-                        <button class="chip chip-accent" data-go="apps/neu"><span class="material-symbols-outlined">apps</span><span class="chip-copy"><strong>App bauen</strong><small>Web &amp; Mobile Studio</small></span></button>
-                        <button class="chip" data-prompt="Erkläre mir diesen Code Schritt für Schritt:"><span class="material-symbols-outlined">school</span><span class="chip-copy"><strong>Code erklären</strong><small>Schritt für Schritt</small></span></button>
-                        <button class="chip" data-prompt="Finde den Fehler in meinem Code und erkläre ihn mir:"><span class="material-symbols-outlined">bug_report</span><span class="chip-copy"><strong>Fehler finden</strong><small>Debug &amp; Fix</small></span></button>
-                        <button class="chip" data-prompt="Baue mir ein kleines Spiel als Webseite, das ich direkt spielen kann."><span class="material-symbols-outlined">sports_esports</span><span class="chip-copy"><strong>Spiel erstellen</strong><small>Sofort spielbar</small></span></button>
+                        <button class="chip chip-accent" data-prompt="Nutze deinen Coden Computer: Bau eine kleine interaktive Web-App, schreib automatische Tests dazu und prüf die Live-Vorschau auf Fehler."><span class="material-symbols-outlined">terminal</span><span class="chip-copy"><strong>Auf Computer bauen</strong><small>Agent plant, codet &amp; prüft</small></span></button>
+                        <button class="chip" data-go="apps/neu"><span class="material-symbols-outlined">apps</span><span class="chip-copy"><strong>App erstellen</strong><small>Studio öffnen</small></span></button>
+                        <button class="chip" data-prompt="Finde den Fehler in meinem Code, teste den Fix auf deinem Computer und erkläre ihn kurz:"><span class="material-symbols-outlined">bug_report</span><span class="chip-copy"><strong>Code debuggen</strong><small>Prüfen &amp; reparieren</small></span></button>
                     </div>
                 <div class="we-gallery" id="we-gallery">
                     <div class="we-head"><span>Neueste Artefakte</span><button id="we-all" class="we-link">Alle anzeigen</button></div>
@@ -656,6 +652,7 @@
     <script src="shared/offline-core.js"></script>
     <script src="shared/apps-info-core.js"></script>
     <script src="shared/context-tools-core.js"></script>
+    <script src="shared/computer-core.js"></script>
     <script src="shared/games-core.js"></script>
     <script src="shared/upload-check.js"></script>
     <script src="js/vendor/qrcode.js"></script>
