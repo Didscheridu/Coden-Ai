@@ -300,37 +300,43 @@
 }
 
 /* ---------- 3. Startseite vs. aktives Chatfenster (wie Gemini) ---------- */
-.main-content.has-chat,
-.main-content:has(.message-row) {
+.main-content.hidden,
+#view-host.hidden,
+body[data-view]:not([data-view="chat"]) .main-content,
+body[data-view]:not([data-view="chat"]) #split-workspace {
+    display: none !important;
+}
+.main-content.has-chat:not(.hidden),
+.main-content:has(.message-row):not(.hidden) {
     display: flex !important;
     flex-direction: column !important;
     justify-content: flex-start !important;
     padding-bottom: 0 !important;
 }
-.main-content.has-chat .top-bar,
-.main-content:has(.message-row) .top-bar {
+.main-content.has-chat:not(.hidden) .top-bar,
+.main-content:has(.message-row):not(.hidden) .top-bar {
     position: relative !important;
     flex: 0 0 auto !important;
 }
-.main-content.has-chat .chat-scroll-area,
-.main-content:has(.message-row) .chat-scroll-area {
+.main-content.has-chat:not(.hidden) .chat-scroll-area,
+.main-content:has(.message-row):not(.hidden) .chat-scroll-area {
     flex: 1 1 auto !important;
     min-height: 0 !important;
     overflow-y: auto !important;
     padding: 24px var(--gutter) 32px !important;
 }
-.main-content.has-chat .input-section,
-.main-content:has(.message-row) .input-section {
+.main-content.has-chat:not(.hidden) .input-section,
+.main-content:has(.message-row):not(.hidden) .input-section {
     flex: 0 0 auto !important;
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
     padding: 10px var(--gutter) 14px !important;
 }
-.main-content.has-chat #welcome-screen,
-.main-content.has-chat #welcome-extra,
-.main-content:has(.message-row) #welcome-screen,
-.main-content:has(.message-row) #welcome-extra {
+.main-content.has-chat:not(.hidden) #welcome-screen,
+.main-content.has-chat:not(.hidden) #welcome-extra,
+.main-content:has(.message-row):not(.hidden) #welcome-screen,
+.main-content:has(.message-row):not(.hidden) #welcome-extra {
     display: none !important;
 }
 
@@ -505,8 +511,48 @@
     padding: 2px 4px 6px !important;
 }
 .input-footer {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: wrap !important;
     padding-top: 6px !important;
     gap: 8px !important;
+    min-width: 0 !important;
+}
+.input-footer .left-tools {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex: 0 0 auto !important;
+}
+.input-footer .right-tools {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 4px !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+}
+.model-dropdown-container {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    display: flex !important;
+}
+#model-selector-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    max-width: clamp(92px, 24vw, 185px) !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+}
+#current-model-text {
+    display: block !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
 }
 .ai-disclosure-note {
     max-width: 760px !important;
@@ -1265,6 +1311,25 @@ html[data-theme="light"] .cw-orb-star {
     border: 1px solid var(--border-color) !important;
     border-radius: 18px !important;
     box-shadow: var(--shadow-float) !important;
+}
+
+/* Konnektoren: verbundene Zeilen überlappen auf schmalen Viewports nie */
+.cn-row {
+    flex-wrap: wrap !important;
+    gap: 10px 12px !important;
+}
+.cn-row-t {
+    flex: 1 1 170px !important;
+    min-width: 0 !important;
+}
+.cn-row-t b {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+.cn-row-state {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
 }
 
 /* ---------- 9. Responsive Feinschliff ---------- */

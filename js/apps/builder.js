@@ -10,10 +10,12 @@ import { loadByok, byokReady, ownTiers, isOwnTier, isByokTier, byokEffort } from
 import { createThinkPanel } from '../think-panel.js';
 import { loader } from '../rich-elements.js';
 import { parse } from './agent.js';
-import { ghExport, ghManageAccess } from './github.js';
+import { ghExport, ghImport, ghManageAccess } from './github.js';
 import { KINDS } from './templates.js';
 import { databaseCard, askCard, secretCard, publishCard } from './tools.js';
 import { modal, confirmBox, promptBox, phoneTest, publish, invite } from './dialogs.js';
+import { createPageCanvas } from './studio-canvas.js';
+import { createCommandCenter, deriveSuggestions } from './command-center.js';
 
 const FALLBACK_STYLES = { STYLES: [], byId: () => null, themeCss: () => '', fontsHref: () => '' };
 const S = () => window.CodenStyles || FALLBACK_STYLES;
@@ -83,15 +85,23 @@ function cleanProse(s) {
 
 export function mountBuilder(host, appId) {
     const st = { id: appId, app: null, files: {}, members: [], messages: [], seen: new Set(), lastId: 0, version: 0, running: false, abort: null, autoFix: 0, imgRounds: 0,
-        tier: localStorage.getItem('coden_app_tier') || 'pro', mode: localStorage.getItem('coden_agent_mode') || 'auto', runId: null, liveEl: null, device: null, page: 'index.html', view: 'preview', pane: 'chat', logs: [], renderErrors: [], codeFile: null, openFiles: [], dirty: false, alive: true, timers: [], live: null };
+        tier: localStorage.getItem('coden_app_tier') || 'pro', mode: localStorage.getItem('coden_agent_mode') || 'auto', runId: null, liveEl: null, device: null, page: 'index.html', view: 'preview', pane: 'chat', studioMode: 'build', kitData: null, logs: [], renderErrors: [], codeFile: null, openFiles: [], dirty: false, alive: true, timers: [], live: null };
     const ns = `codenprev:${appId}:`;
 
     // ---------- Gerüst ----------
     const nameIn = h('input', { class: 'bl-name', maxlength: 60, spellcheck: 'false', 'aria-label': 'App-Name' });
+    const appSwitchBtn = h('button', { type: 'button', class: 'bl-ibtn sm bl-switch-btn', title: 'Projekt wechseln', 'aria-label': 'Projekt wechseln', onclick: (e) => openAppSwitcher(e.currentTarget) }, icon('expand_more'));
     const badges = h('div', { class: 'bl-badges' });
     const people = h('div', { class: 'bl-people' });
     const log = h('div', { class: 'bl-log', 'aria-live': 'polite' });
     const input = h('textarea', { class: 'bl-input', rows: 1, placeholder: 'Beschreibe, was Coden bauen oder ändern soll …' });
+    const ghostText = h('span', { class: 'bl-ghost-text' });
+    const ghostBtn = h('button', {
+        type: 'button',
+        class: 'bl-ghost-row hidden',
+        title: 'Nächsten Schritt übernehmen (Tab oder tippen)',
+        onclick: () => acceptGhost()
+    }, icon('auto_awesome'), ghostText, h('span', { class: 'bl-ghost-pill', text: 'Zum Annehmen tippen' }));
     const sendBtn = h('button', { class: 'bl-send', title: 'Senden (Enter)' }, icon('arrow_upward'));
     const stopBtn = h('button', { class: 'bl-stop hidden', title: 'Stoppen' }, icon('stop'));
     const tierBox = h('div', { class: 'bl-tiers' });
@@ -107,28 +117,219 @@ export function mountBuilder(host, appId) {
     const pageSel = h('select', { class: 'bl-page hidden', title: 'Seite' });
     const codeBox = h('div', { class: 'bl-code hidden' });
     const viewSeg = h('div', { class: 'bl-seg' });
-    const workspace = h('div', { class: 'bl-workspace' }, canvas, codeBox);
+
+    const pageCanvas = createPageCanvas({
+        appId,
+        getApp: () => st.app,
+        getFiles: () => st.files,
+        getBuiltBundle: () => {
+            const bun = B();
+            if (!bun || !st.app) return null;
+            const style = S().byId(st.app.style);
+            const built = bun.build(st.files, {
+                kit: st.kitData,
+                themeCss: S().themeCss(style),
+                fontsHref: S().fontsHref(style),
+                platform: st.app.kind === 'web' || st.app.kind === 'game' ? 'web' : st.device === 'android' ? 'android' : 'ios'
+            });
+            return { ...built, withStore: bun.withStore };
+        },
+        getSnapshot: snapshot,
+        onEditPage: (page, hash) => {
+            if (page && page in st.files) st.page = page;
+            if (window.innerWidth <= 900) { st.pane = 'preview'; drawMobileTabs(); }
+            setView('preview');
+            if (hash && frame?.isConnected) {
+                setTimeout(() => { try { frame.contentWindow.location.hash = hash; } catch (_) {} }, 160);
+            }
+        },
+        onCreatePage: (pageName) => {
+            const slug = String(pageName || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'unterseite';
+            runUser(`Erstelle eine neue, vollständig gestaltete HTML-Unterseite für „${pageName}“ (Dateiname: ${slug}.html) und verlinke sie sauber in der Navigation.`);
+        },
+        onAttachReference: (ref) => {
+            const prefix = ref.note ? `Orientiere dich an meiner Design-Referenz „${ref.name}“ (${ref.note}): ` : `Orientiere dich an meiner Design-Referenz „${ref.name}“: `;
+            input.value = prefix + input.value;
+            autoGrow();
+            syncGhostSuggestion();
+            input.focus();
+            toast(`Referenz „${ref.name}“ im Prompt vermerkt`, { type: 'ok' });
+        }
+    });
+
+    const cmdCenter = createCommandCenter({
+        appId,
+        getApp: () => st.app,
+        getFiles: () => st.files,
+        getMessages: () => st.messages,
+        getLogs: () => st.logs,
+        getTier: () => st.tier,
+        getMode: () => st.mode,
+        onSetTierMode: (tier, mode) => {
+            st.tier = tier;
+            st.mode = mode;
+            localStorage.setItem('coden_app_tier', tier);
+            localStorage.setItem('coden_agent_mode', mode);
+            drawTiers();
+        },
+        onGoBuild: () => setStudioMode('build'),
+        onRunPrompt: (promptText) => {
+            setStudioMode('build');
+            runUser(promptText);
+        },
+        onOpenCode: () => {
+            setStudioMode('build');
+            if (window.innerWidth <= 900) { st.pane = 'code'; drawMobileTabs(); }
+            setView('code');
+        },
+        onOpenStyle: () => changeStyle(),
+        onOpenKind: () => changeKind(),
+        onOpenPublish: () => openPublish(),
+        onOpenGithub: () => ghExport({ app: st.app, files: st.files })
+    });
+
+    const workspace = h('div', { class: 'bl-workspace' }, canvas, pageCanvas.el, codeBox);
     const stage = h('div', { class: 'bl-stage' },
         h('div', { class: 'bl-toolbar' }, viewSeg, h('span', { class: 'bl-sep' }), deviceBtns, pageSel, h('span', { class: 'grow' }),
-            h('button', { type: 'button', class: 'bl-tbtn', title: 'Vorschau neu laden', 'aria-label': 'Vorschau neu laden', onclick: () => render() }, icon('refresh')), consoleBtn,
+            h('button', { type: 'button', class: 'bl-tbtn', title: 'Vorschau neu laden', 'aria-label': 'Vorschau neu laden', onclick: () => { if (st.view === 'canvas') pageCanvas.render(); else render(); } }, icon('refresh')), consoleBtn,
             h('button', { type: 'button', class: 'bl-tbtn', title: 'Im neuen Tab öffnen (Testlink)', 'aria-label': 'Testlink öffnen', onclick: () => st.app?.testUrl && window.open(st.app.testUrl, '_blank', 'noopener,noreferrer') }, icon('open_in_new'))),
         workspace, consoleBox);
     const paneControls = h('div', { class: 'bl-pane-ctrl' });
     const paneHead = h('div', { class: 'bl-pane-head' },
         h('div', { class: 'bl-pane-title' }, icon('build'), h('span', { text: 'Build' })),
         paneControls);
-    const chat = h('div', { class: 'bl-chat' }, paneHead, log, h('div', { class: 'bl-composer' }, input, h('div', { class: 'bl-crow' }, tierBox, h('span', { class: 'grow' }), stopBtn, sendBtn)));
+    const chat = h('div', { class: 'bl-chat' }, paneHead, log, h('div', { class: 'bl-composer' }, ghostBtn, input, h('div', { class: 'bl-crow' }, tierBox, h('span', { class: 'grow' }), stopBtn, sendBtn)));
     const mtabs = h('div', { class: 'bl-mtabs' });
+
+    const modeSeg = h('div', { class: 'bl-modes', role: 'tablist', 'aria-label': 'Studio-Bereich' },
+        h('button', { type: 'button', role: 'tab', 'data-smode': 'start', onclick: () => setStudioMode('start') }, icon('home'), h('span', { text: 'Startseite' })),
+        h('button', { type: 'button', role: 'tab', class: 'active', 'data-smode': 'build', onclick: () => setStudioMode('build') }, icon('deployed_code'), h('span', { text: 'Erstellen' }))
+    );
+    const urlChip = h('a', { class: 'bl-url-pill hidden', target: '_blank', rel: 'noopener noreferrer', title: 'App öffnen' }, h('i'), h('span'), icon('north_east'));
+
     const head = h('header', { class: 'bl-head' },
         h('button', { class: 'bl-ibtn', title: 'Zurück zu deinen Apps', onclick: () => Router.go('apps') }, icon('arrow_back')),
-        h('div', { class: 'bl-title' }, nameIn, badges), people, h('span', { class: 'grow' }),
+        h('div', { class: 'bl-title' }, h('div', { class: 'bl-name-row' }, nameIn, appSwitchBtn), badges),
+        modeSeg,
+        urlChip,
+        people,
+        h('span', { class: 'grow' }),
+        h('button', { type: 'button', class: 'bl-btn hide-mobile', title: 'Code oder Dateien importieren', onclick: () => openImportModal() }, icon('download'), h('span', { text: 'Importieren' })),
         h('button', { class: 'bl-btn', onclick: () => openInvite() }, icon('group_add'), h('span', { text: 'Einladen' })),
         h('button', { class: 'bl-btn', onclick: () => openPhone() }, icon('qr_code_2'), h('span', { text: 'Handy-Test' })),
         h('button', { class: 'bl-btn primary', id: 'bl-pub', onclick: () => openPublish() }, icon('rocket_launch'), h('span', { text: 'Veröffentlichen' })),
-        h('button', { class: 'bl-ibtn', title: 'Mehr', onclick: (e) => openMenu(e.currentTarget) }, icon('more_vert')));
+        h('button', { class: 'bl-ibtn', title: 'Werkzeuge & Mehr', onclick: (e) => openMenu(e.currentTarget) }, icon('build_circle')));
     const resizer = h('div', { class: 'bl-resizer', title: 'Breite ändern' });
-    const root = h('div', { class: 'bl' }, head, mtabs, h('div', { class: 'bl-body' }, chat, resizer, stage));
+    const bodyEl = h('div', { class: 'bl-body' }, chat, resizer, stage);
+    const root = h('div', { class: 'bl' }, head, mtabs, bodyEl, cmdCenter.el);
     host.append(root);
+
+    function setStudioMode(m) {
+        st.studioMode = m === 'start' ? 'start' : 'build';
+        bodyEl.classList.toggle('hidden', st.studioMode === 'start');
+        mtabs.classList.toggle('hidden', st.studioMode === 'start');
+        cmdCenter.show(st.studioMode === 'start');
+        modeSeg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.smode === st.studioMode));
+        if (st.studioMode === 'build') {
+            setTimeout(() => { fit(); if (st.view === 'canvas') pageCanvas.render(); }, 30);
+        }
+    }
+
+    function syncGhostSuggestion() {
+        if (!st.app || st.app.role === 'viewer' || st.running || input.value.trim().length > 0) {
+            ghostBtn.classList.add('hidden');
+            return;
+        }
+        const sugg = deriveSuggestions(st.app, st.files, st.messages)[0];
+        if (!sugg) {
+            ghostBtn.classList.add('hidden');
+            return;
+        }
+        ghostText.textContent = sugg.title;
+        ghostBtn.dataset.prompt = sugg.prompt;
+        ghostBtn.classList.remove('hidden');
+    }
+
+    function acceptGhost() {
+        const promptText = ghostBtn.dataset.prompt;
+        if (!promptText || st.running) return;
+        input.value = promptText;
+        autoGrow();
+        syncGhostSuggestion();
+        input.focus();
+    }
+
+    async function openAppSwitcher(anchor) {
+        document.querySelectorAll('.bl-switcher').forEach(x => x.remove());
+        const pop = h('div', { class: 'bl-menu bl-switcher' }, h('div', { class: 'bl-sw-load', text: 'Lade Projekte …' }));
+        document.body.appendChild(pop);
+        const r = anchor.getBoundingClientRect();
+        pop.style.left = Math.max(8, Math.min(window.innerWidth - 260, r.left - 120)) + 'px';
+        pop.style.top = Math.min(window.innerHeight - 160, r.bottom + 6) + 'px';
+        const close = () => { pop.remove(); document.removeEventListener('pointerdown', out, true); };
+        const out = (e) => { if (!pop.contains(e.target) && e.target !== anchor) close(); };
+        setTimeout(() => document.addEventListener('pointerdown', out, true), 0);
+        try {
+            const list = (await apiJson('/apps')).apps || [];
+            pop.replaceChildren(
+                ...list.slice(0, 12).map(a => h('button', {
+                    type: 'button',
+                    class: 'bl-mi' + (a.id === appId ? ' active' : ''),
+                    onclick: () => { close(); if (a.id !== appId) Router.go('apps/' + a.id); }
+                }, icon(kindOf(a.kind).icon), h('span', { class: 'grow', text: a.name }), a.published ? h('small', { class: 'bl-sw-live', text: 'Live' }) : null)),
+                h('div', { class: 'bl-sw-sep' }),
+                h('button', { type: 'button', class: 'bl-mi', onclick: () => { close(); Router.go('apps/neu'); } }, icon('add'), h('span', { text: 'Neue App erstellen' }))
+            );
+        } catch (e) {
+            pop.replaceChildren(h('div', { class: 'bl-sw-load', text: e.message || 'Fehler beim Laden' }));
+        }
+    }
+
+    function openImportModal() {
+        if (!st.app) return;
+        const fileIn = h('input', { type: 'file', accept: '.html,.htm,.css,.js,.json,.svg,.txt,.md', multiple: true, style: { display: 'none' } });
+        fileIn.addEventListener('change', async () => {
+            const picked = [...(fileIn.files || [])].slice(0, 20);
+            if (!picked.length) return;
+            const patch = {};
+            for (const f of picked) {
+                if (f.size > 380_000) { toast(`${f.name} ist größer als 380 KB`, { type: 'warn' }); continue; }
+                patch[f.name] = await f.text();
+            }
+            if (!Object.keys(patch).length) return;
+            try {
+                await saveFiles(patch, []);
+                Object.assign(st.files, patch);
+                m.close();
+                toast(`${Object.keys(patch).length} Datei(en) importiert`, { type: 'ok' });
+                if (showCode()) drawCode();
+                if (showPreview()) render(true);
+                if (st.view === 'canvas') pageCanvas.render();
+            } catch (e) { toast(e.message, { type: 'error' }); }
+        });
+        const box = h('div', { class: 'cc-import-modal' },
+            fileIn,
+            h('p', { class: 'cd-text', text: 'Importiere ein GitHub-Repository oder lade lokale HTML-, CSS-, JS- und JSON-Dateien direkt in dieses Projekt.' }),
+            h('div', { class: 'cd-row' },
+                h('button', { type: 'button', class: 'cd-primary', onclick: () => fileIn.click() }, icon('upload_file'), ' Lokale Dateien hochladen'),
+                h('button', {
+                    type: 'button',
+                    class: 'cd-btn',
+                    onclick: () => {
+                        m.close();
+                        ghImport(async (repoName, importedFiles) => {
+                            await saveFiles(importedFiles, []);
+                            Object.assign(st.files, importedFiles);
+                            if (showCode()) drawCode();
+                            if (showPreview()) render(true);
+                            if (st.view === 'canvas') pageCanvas.render();
+                        });
+                    }
+                }, icon('code'), ' Von GitHub importieren')
+            )
+        );
+        const m = modal('Code & Dateien importieren', box);
+    }
 
     // Chat-Breite merken und ziehen
     const savedW = parseInt(localStorage.getItem('coden_bl_chat_w'), 10); if (savedW) chat.style.width = savedW + 'px';
@@ -141,13 +342,14 @@ export function mountBuilder(host, appId) {
     async function loadBuilder() {
         log.replaceChildren(h('div', { class: 'bl-empty' }, h('span', { class: 'cd-spin' })));
         try {
+            getKit().then(k => { if (st.alive) { st.kitData = k; if (st.view === 'canvas') pageCanvas.render(); } }).catch(() => {});
             const r = await apiJson('/apps/' + appId);
             if (!st.alive) return;
             setApp(r.app); st.files = r.files || {}; st.members = r.members || []; st.version = r.app.version;
             const msgs = (await apiJson(`/apps/${appId}/messages`)).messages || [];
             if (!st.alive) return;
             log.replaceChildren(); msgs.forEach(addMessage); if (!msgs.length) log.append(welcome());
-            drawPeople(); drawTiers(); loadByok().then(() => { if (st.alive) drawTiers(); }).catch(() => {}); drawDevices(); drawViewSeg(); drawMobileTabs(); render(); scrollLog(true);
+            drawPeople(); drawTiers(); loadByok().then(() => { if (st.alive) drawTiers(); }).catch(() => {}); drawDevices(); drawViewSeg(); drawMobileTabs(); render(); syncGhostSuggestion(); scrollLog(true);
             const pending = sessionStorage.getItem('coden_app_prompt_' + appId);
             if (pending) { sessionStorage.removeItem('coden_app_prompt_' + appId); input.value = pending; send(); }
             else setTimeout(() => { if (st.alive) input.focus(); }, 100);
@@ -160,7 +362,7 @@ export function mountBuilder(host, appId) {
                 h('h2', { text: notFound ? 'App nicht gefunden' : 'App konnte nicht geladen werden' }),
                 h('p', { text: e?.message || 'Verbindung zur Datenbank fehlgeschlagen.' }),
                 h('div', { class: 'ap-actions' },
-                    !notFound ? h('button', { type: 'button', class: 'bl-btn primary', onclick: () => { root.replaceChildren(head, mtabs, h('div', { class: 'bl-body' }, chat, resizer, stage)); loadBuilder(); } }, icon('refresh'), ' Erneut versuchen') : null,
+                    !notFound ? h('button', { type: 'button', class: 'bl-btn primary', onclick: () => { root.replaceChildren(head, mtabs, bodyEl, cmdCenter.el); loadBuilder(); } }, icon('refresh'), ' Erneut versuchen') : null,
                     h('button', { type: 'button', class: notFound ? 'bl-btn primary' : 'bl-btn', onclick: () => Router.go('apps') }, icon('arrow_back'), ' Zu deinen Apps'))));
         }
     }
@@ -179,9 +381,20 @@ export function mountBuilder(host, appId) {
             h('button', { type: 'button', class: 'bl-badge btn', title: 'Stil ändern', onclick: () => changeStyle() }, icon('palette'), style ? style.name : 'Eigener Stil'),
             app.published ? h('a', { class: 'bl-badge live', href: app.url, target: '_blank', rel: 'noopener noreferrer', title: app.url }, h('i'), 'Live') : null
         );
+        const targetUrl = app.published ? app.url : app.testUrl;
+        if (targetUrl) {
+            urlChip.href = targetUrl;
+            urlChip.classList.toggle('live', !!app.published);
+            urlChip.classList.remove('hidden');
+            urlChip.querySelector('span').textContent = targetUrl.replace(/^https?:\/\//, '').split('?')[0];
+        } else {
+            urlChip.classList.add('hidden');
+        }
         const pub = root.querySelector('#bl-pub span:last-child'); if (pub) pub.textContent = app.published ? 'Veröffentlicht' : 'Veröffentlichen';
         root.querySelector('#bl-pub')?.classList.toggle('done', app.published);
         document.title = app.name + ' · Coden Studio';
+        syncGhostSuggestion();
+        if (st.studioMode === 'start') cmdCenter.render();
     }
     nameIn.addEventListener('keydown', (e) => { if (!st.app) return; if (e.key === 'Enter') nameIn.blur(); if (e.key === 'Escape') { nameIn.value = st.app.name; nameIn.blur(); } });
     nameIn.addEventListener('blur', async () => { if (!st.app) return; const n = nameIn.value.trim(); if (!n || n === st.app.name) { nameIn.value = st.app.name; return; } try { setApp((await apiJson('/apps/' + appId, { method: 'PATCH', body: JSON.stringify({ name: n }) })).app); st.version = st.app.version; toast('Umbenannt', { type: 'ok' }); } catch (e) { toast(e.message, { type: 'error' }); if (st.app) nameIn.value = st.app.name; } });
@@ -214,22 +427,25 @@ export function mountBuilder(host, appId) {
         deviceBtns.replaceChildren(...list.map(d => h('button', { type: 'button', class: st.device === d ? 'active' : '', title: DEVICES[d].label, onclick: () => { st.device = d; drawDevices(); render(); } }, icon(DEVICES[d].icon), h('span', { text: DEVICES[d].label }))));
     }
     function drawViewSeg() {
-        viewSeg.replaceChildren(...[['preview', 'visibility', 'Vorschau'], ['code', 'code', 'Code'], ['split', 'vertical_split', 'Split']].map(([v, ic, l]) => h('button', { type: 'button', class: ((st.view === v ? 'active ' : '') + (v === 'split' ? 'hide-mobile' : '')).trim(), onclick: () => setView(v) }, icon(ic), h('span', { text: l }))));
+        viewSeg.replaceChildren(...[['canvas', 'dashboard', 'Canvas'], ['preview', 'visibility', 'Vorschau'], ['code', 'code', 'Code'], ['split', 'vertical_split', 'Split']].map(([v, ic, l]) => h('button', { type: 'button', class: ((st.view === v ? 'active ' : '') + (v === 'split' ? 'hide-mobile' : '')).trim(), onclick: () => setView(v) }, icon(ic), h('span', { text: l }))));
     }
     function setView(v) {
-        if (showCode() && v === 'preview' && st.dirty) { saveCode(); }
+        if (showCode() && v !== 'code' && v !== 'split' && st.dirty) { saveCode(); }
         st.view = v;
         workspace.classList.toggle('split', v === 'split');
+        workspace.classList.toggle('canvas-mode', v === 'canvas');
         drawViewSeg(); drawDevices();
+        pageCanvas.show(v === 'canvas');
         canvas.classList.toggle('hidden', !showPreview());
         codeBox.classList.toggle('hidden', !showCode());
         pageSel.classList.toggle('hidden', !showPreview() || pageSel.options.length < 2);
+        if (v === 'canvas' && !st.kitData) getKit().then(k => { if (st.alive) { st.kitData = k; pageCanvas.render(); } }).catch(() => {});
         if (showCode()) drawCode();
         if (showPreview()) render();
         setTimeout(fit, 30);
     }
     function drawMobileTabs() {
-        mtabs.replaceChildren(...[['chat', 'forum', 'Chat'], ['preview', 'visibility', 'Vorschau'], ['code', 'code', 'Code']].map(([p, ic, l]) => h('button', { type: 'button', class: st.pane === p ? 'active' : '', onclick: () => { st.pane = p; root.dataset.pane = p; if (p !== 'chat') setView(p); drawMobileTabs(); } }, icon(ic), l)));
+        mtabs.replaceChildren(...[['chat', 'forum', 'Chat'], ['canvas', 'dashboard', 'Seiten'], ['preview', 'visibility', 'Vorschau'], ['code', 'code', 'Code']].map(([p, ic, l]) => h('button', { type: 'button', class: st.pane === p ? 'active' : '', onclick: () => { st.pane = p; root.dataset.pane = p; if (p !== 'chat') setView(p); drawMobileTabs(); } }, icon(ic), l)));
         root.dataset.pane = st.pane;
     }
 
@@ -346,7 +562,7 @@ export function mountBuilder(host, appId) {
     });
     async function saveCode() {
         if (!st.dirty || !st.codeFile) return; const name = st.codeFile, content = editor.value;
-        try { await saveFiles({ [name]: content }, []); st.files[name] = content; st.dirty = false; codeStatus.textContent = 'Gespeichert'; toast(`${name} gespeichert`, { type: 'ok', ms: 1500 }); if (showPreview()) render(true); drawCode(); }
+        try { await saveFiles({ [name]: content }, []); st.files[name] = content; st.dirty = false; codeStatus.textContent = 'Gespeichert'; toast(`${name} gespeichert`, { type: 'ok', ms: 1500 }); if (showPreview()) render(true); if (st.view === 'canvas') pageCanvas.render(); drawCode(); }
         catch (e) { toast(e.message, { type: 'error' }); }
     }
     const openFile = async (n) => {
@@ -412,6 +628,8 @@ export function mountBuilder(host, appId) {
         if (anchor) log.insertBefore(node, anchor); else log.append(node);
         scrollLog(m.mine);
         if (m.role === 'tool' && m.meta?.toolFor) { const el = log.querySelector(`[data-mid="${m.meta.toolFor.split(':')[0]}"]`); if (el) el.replaceWith(renderMessage(st.messages.find(x => x.id === +m.meta.toolFor.split(':')[0]))); }
+        syncGhostSuggestion();
+        if (st.studioMode === 'start') cmdCenter.render();
     }
     function who(m) { return m.mine ? null : (m.handle ? '@' + m.handle : 'Mitglied'); }
     function renderMessage(m) {
@@ -630,11 +848,20 @@ export function mountBuilder(host, appId) {
             else if (tool.name === 'publish') frag.push(publishCard(tool, { published: st.app?.published, onPublish: () => openPublish() }));
         }
 
-        // 6) Fußleiste ("Änderungen ansehen") + autoFix Hinweis
-        if (final && editableFiles.length) {
+        // 6) Fußleiste ("Website öffnen", "Seiten-Canvas", "Änderungen ansehen") + autoFix Hinweis
+        const hasBuilt = final && (editableFiles.length || filesList.length || Object.keys(st.files).length > 0);
+        if (hasBuilt) {
+            const liveUrl = st.app?.published ? st.app.url : st.app?.testUrl;
+            const openLabel = st.app?.kind === 'web' ? 'Website öffnen' : 'Vorschau öffnen';
+            const openCta = liveUrl
+                ? h('a', { class: 'bl-open-site', href: liveUrl, target: '_blank', rel: 'noopener noreferrer' }, icon('open_in_new'), h('span', { text: openLabel }))
+                : h('button', { type: 'button', class: 'bl-open-site', onclick: () => setView('preview') }, icon('visibility'), h('span', { text: openLabel }));
             frag.push(h('div', { class: 'bl-ah-actions' },
-                h('button', { type: 'button', class: 'bl-viewchg', onclick: () => openFileInCode(editableFiles[0].path) },
-                    icon('code'), h('span', { text: 'Änderungen ansehen' })),
+                openCta,
+                h('button', { type: 'button', class: 'bl-viewchg', title: 'Alle Seiten im Canvas ansehen', onclick: () => { if (window.innerWidth <= 900) { st.pane = 'canvas'; drawMobileTabs(); } setView('canvas'); } },
+                    icon('dashboard'), h('span', { text: 'Canvas' })),
+                editableFiles.length ? h('button', { type: 'button', class: 'bl-viewchg', onclick: () => openFileInCode(editableFiles[0].path) },
+                    icon('code'), h('span', { text: 'Änderungen ansehen' })) : null,
                 meta.auto ? h('small', { class: 'bl-meta', text: 'automatische Korrektur' }) : null
             ));
         } else if (final && meta.auto) {
@@ -678,7 +905,7 @@ export function mountBuilder(host, appId) {
     }
 
     // ---------- Agent (läuft auf dem Server – baut weiter, auch wenn die Seite zu ist) ----------
-    function setBusy(on) { st.running = on; stopBtn.classList.toggle('hidden', !on); sendBtn.classList.toggle('hidden', on); root.classList.toggle('busy', on); }
+    function setBusy(on) { st.running = on; stopBtn.classList.toggle('hidden', !on); sendBtn.classList.toggle('hidden', on); root.classList.toggle('busy', on); syncGhostSuggestion(); }
     const stopAgent = () => apiJson(`/apps/${appId}/agent/stop`, { method: 'POST', body: '{}' }).catch(() => {}); // stoppt den Lauf auf dem Server (für alle)
     stopBtn.addEventListener('click', stopAgent);
 
@@ -824,7 +1051,9 @@ export function mountBuilder(host, appId) {
             const r = await apiJson(`/apps/${appId}/messages?after=${st.lastId}`); r.messages.forEach(addMessage);
             const full = await apiJson('/apps/' + appId); setApp(full.app);
             const changed = JSON.stringify(full.files) !== JSON.stringify(st.files); st.files = full.files; st.version = full.app.version;
-            if (changed) { if (showCode() && !st.dirty) drawCode(); if (showPreview()) await render(true); }
+            if (changed) { if (showCode() && !st.dirty) drawCode(); if (showPreview()) await render(true); if (st.view === 'canvas') pageCanvas.render(); }
+            syncGhostSuggestion();
+            if (st.studioMode === 'start') cmdCenter.render();
         } catch (_) {}
     }
     let pollSoon = 0; const pollNow = () => { const n = Date.now(); if (n - pollSoon > 1500) { pollSoon = n; pollOnce(); } };
@@ -846,16 +1075,21 @@ export function mountBuilder(host, appId) {
             pendingEl.remove();
             hideBuilderLoading();
             setBusy(false);
-            if (!input.value) { input.value = text; autoGrow(); }
+            if (!input.value) { input.value = text; autoGrow(); syncGhostSuggestion(); }
             toast(e.message, { type: 'error' });
             return;
         }
         runAgent({ force: true });
     }
-    function send() { const t = input.value.trim(); if (!t || st.running) return; input.value = ''; autoGrow(); runUser(t); }
+    function send() { const t = input.value.trim(); if (!t || st.running) return; input.value = ''; autoGrow(); syncGhostSuggestion(); runUser(t); }
     const autoGrow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 220) + 'px'; };
-    input.addEventListener('input', autoGrow);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+    input.addEventListener('input', () => { autoGrow(); syncGhostSuggestion(); });
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab' && !e.shiftKey && !input.value.trim() && !ghostBtn.classList.contains('hidden')) {
+            e.preventDefault(); acceptGhost(); return;
+        }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    });
     sendBtn.addEventListener('click', send);
 
     // ---------- Zusammenarbeit (Abfrage alle 3 s) ----------
@@ -872,7 +1106,7 @@ export function mountBuilder(host, appId) {
                 if (!st.alive) return;
                 st.version = full.app.version; setApp(full.app);
                 const changed = JSON.stringify(full.files) !== JSON.stringify(st.files); st.files = full.files;
-                if (changed) { if (showCode() && !st.dirty) drawCode(); else if (showCode()) codeStatus.textContent = '⚠ Jemand hat Dateien geändert – speichern überschreibt'; if (showPreview()) render(); }
+                if (changed) { if (showCode() && !st.dirty) drawCode(); else if (showCode()) codeStatus.textContent = '⚠ Jemand hat Dateien geändert – speichern überschreibt'; if (showPreview()) render(); if (st.view === 'canvas') pageCanvas.render(); }
             }
             // Ein Agent arbeitet (von einem anderen Gerät oder Mitglied gestartet)? -> live mit anschauen
             if (r.agentRun && !st.running && st.alive) { const x = await apiJson(`/apps/${appId}/agent?run=${r.agentRun}`); if (st.alive && x.status === 'running') runAgent({ attach: x }); }
@@ -980,11 +1214,12 @@ export function mountBuilder(host, appId) {
             st.timers.length = 0;
             clearTimeout(renderTimer);
             ro.disconnect();
+            cmdCenter.destroy?.();
             window.removeEventListener('message', onMsg);
             document.removeEventListener('keydown', onKey);
             document.title = 'Coden AI';
             if (st.dirty && st.codeFile) saveFiles({ [st.codeFile]: editor.value }, []).catch(() => {});
-            document.querySelectorAll('.cd-overlay, .bl-menu').forEach(x => x.remove());
+            document.querySelectorAll('.cd-overlay, .bl-menu, .bl-switcher').forEach(x => x.remove());
         }
     };
 }
