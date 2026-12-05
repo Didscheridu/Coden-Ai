@@ -541,8 +541,14 @@ function appsRouter(requireAuth) {
   r.post('/:id/agent', rateLimit('apps-agent', 30, 60), async (req, res) => {
     const a = await memberOf(req, res, req.params.id, true); if (!a) return;
     const wanted = req.body?.tier;
-    const tier = ['flash', 'normal', 'pro', 'ultra'].includes(wanted) ? wanted : (Byok.isOwnTier(wanted) && await Byok.owns(req.user.uid, wanted) ? wanted : 'pro');
-    const why = await locked(req, tier); if (why) return bad(res, 403, why);
+    // Apps laufen standardmäßig über Coden Ultra (für alle Nutzer freigeschaltet)
+    const tier = ['flash', 'normal', 'pro', 'ultra'].includes(wanted) ? wanted : (Byok.isOwnTier(wanted) && await Byok.owns(req.user.uid, wanted) ? wanted : 'ultra');
+    if (tier !== 'ultra') {
+      const why = await locked(req, tier); if (why) return bad(res, 403, why);
+    } else if (!req.user.isOwner) {
+      const st = await db.getDoc('system_state/global') || {};
+      if (st.maintenance) return bad(res, 503, 'Wartungsarbeiten.');
+    }
     const busy = await activeRun(a.id, req.user.uid); if (busy) return bad(res, 409, 'Coden arbeitet gerade schon an dieser App.', { runId: busy });
     const free = await Byok.freeOfQuota(req.user.uid, tier);
     const lim = free ? { ok: true } : await Usage.check(req.user); if (!lim.ok) return bad(res, 429, lim.message, { code: 'limit', usage: lim.view });
@@ -551,7 +557,7 @@ function appsRouter(requireAuth) {
     const rows = await loadMessages(a.id, req.user.uid, 0, 40);
     const agentCfg = await Byok.getAgentConfig(req.user.uid);
     const opts = {
-      uid: req.user.uid, email: req.user.email || null, isOwner: req.user.isOwner, tier, effort, mode, agentCfg, allowUltra: !(await locked(req, 'ultra')),
+      uid: req.user.uid, email: req.user.email || null, isOwner: req.user.isOwner, tier, effort, mode, agentCfg, allowUltra: true,
       trigger: rows.length && rows[rows.length - 1].role === 'user' ? 'user' : 'tool', lastMsgId: rows.length ? Number(rows[rows.length - 1].id) : 0,
       imgBase: baseUrl(req), selfBase: selfUrl(req)
     };

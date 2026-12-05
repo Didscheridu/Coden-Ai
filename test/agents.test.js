@@ -77,7 +77,7 @@ const { setup } = require('./helpers');
   chk('Abnahme: Bitte des Nutzers wird Punkt für Punkt geprüft', /\[Abnahme\][\s\S]*Weltraum-Spiel mit Start-Knopf/.test(seen.results[4]), true);
   chk('Agenten: Main + 2 Sub-Agenten (mit parent)', ag.map(a => a.role + (a.parent ? '>' + a.parent : '')).join(','), 'main,coder>main,coder>main');
   chk('Sub-Agenten mit Kit im Prompt', seen.kits.sort().join(' | '), 'LAYOUT-DESIGNER 🎨 | SPIEL-ENTWICKLER 🎮');
-  chk('Modell je Schwierigkeit (leicht=Flash, schwer=Pro ohne Ultra-Freigabe)', ag.filter(a => a.parent).map(a => a.kit + ':' + a.tier).join(' '), 'layout:Flash game:Pro');
+  chk('Modell je Schwierigkeit (leicht=Flash, schwer=Ultra im App-Studio)', ag.filter(a => a.parent).map(a => a.kit + ':' + a.tier).join(' '), 'layout:Flash game:Ultra');
   chk('Ergebnis an den Main Agent: Sub-Agenten-Bericht mit Syntaxfehler', /\[Sub-Agenten\] 2 von 2 fertig[\s\S]*Syntaxfehler in game\.js/.test(seen.results[1]), true);
   chk('Ergebnis an den Main Agent: search mit Datei:Zeile, read mit Zeilennummern', /game\.js:1: document\.getElementById/.test(seen.results[2]) && /game\.js \(Zeilen 1–2 von 2\) ===\n   1\| document/.test(seen.results[2]), true);
   chk('Ergebnis an den Main Agent: check nach der Reparatur ok', /keine Syntaxfehler/.test(seen.results[3]), true);

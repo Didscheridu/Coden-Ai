@@ -8,6 +8,15 @@ export async function generateAiResponse(messages, tier) {
     return data.content;
 }
 
+// Erstellen-Studio (Apps, Webseiten, Präsentationen, Grafiken): immer über Coden Ultra
+export async function generateStudioUltra(messages, { maxTokens = 12000 } = {}) {
+    const data = await apiJson('/studio/generate', {
+        method: 'POST',
+        body: JSON.stringify({ messages, maxTokens })
+    });
+    return data.content;
+}
+
 // Live-Streaming per Server-Sent Events. onDelta(text) liefert den bisherigen GESAMTTEXT.
 // Gibt den fertigen Text zurück; bei Abbruch (signal) den bisherigen Text. Fehler nach Teilausgabe tragen e.partial.
 export async function streamAiResponse(messages, tier, { onDelta, onModel, onThink, signal, maxTokens, model, effort } = {}) {

@@ -78,15 +78,17 @@ test('live-board-core plans non-overlapping blocks, box-free highlights (incl. u
   assert.equal(page.strokes.length, 1, 'User strokes must never be erased by findCodenBlocksToErase');
 });
 
-test('canvas-choreographer builds autonomous mouse plans, progressive iframe docs, and multi-page packs from normal HTML', async () => {
+test('canvas-choreographer parses Coden Ultra outputs, interpolates cursor arcs, and builds clean website packs', async () => {
   const {
     extractDomBuildPlan,
     buildProgressiveIframeDoc,
     buildMultiPageWebsitePack,
+    parseStudioCodeOutput,
+    interpolateCursorArc,
     describeCursorAction
   } = await loadEsm('js/canvas-choreographer.js');
 
-  const html = '<!DOCTYPE html><html><body><header>Quorum</header><h1>Deine Umfragen</h1><p>Abstimmen in Echtzeit</p><button>Neue Umfrage</button></body></html>';
+  const html = '<!DOCTYPE html><html><body><header>Fokus</header><h1>Dein Lern-Timer</h1><p>Bleib im Rhythmus</p><button>Starten</button></body></html>';
   const plan = extractDomBuildPlan(html);
   assert.ok(plan.length >= 4);
   assert.equal(plan[0].kind, 'nav');
@@ -96,15 +98,44 @@ test('canvas-choreographer builds autonomous mouse plans, progressive iframe doc
   assert.equal(plan[3].kind, 'button');
   assert.match(describeCursorAction('verify'), /prüft doppelt/);
 
+  const parsedJson = parseStudioCodeOutput(
+    '```json\n{"title":"Lern-Timer","index.html":"<!DOCTYPE html><html><body><h1>25:00</h1></body></html>","style.css":"body{margin:0}","app.js":"console.log(1)","pages":[{"id":"stats","title":"Statistik","html":"<!DOCTYPE html><html><body><h1>Statistik</h1></body></html>"}]}\n```'
+  );
+  assert.equal(parsedJson.title, 'Lern-Timer');
+  assert.match(parsedJson.html, /25:00/);
+  assert.equal(parsedJson.extraPages.length, 1);
+  assert.equal(parsedJson.extraPages[0].title, 'Statistik');
+
+  const parsedFence = parseStudioCodeOutput(
+    'Hier ist dein Code:\n```html\n<!DOCTYPE html><html><body><main><h1>Hallo</h1></main></body></html>\n```\n```css\nbody{background:#fff}\n```'
+  );
+  assert.match(parsedFence.html, /Hallo/);
+  assert.match(parsedFence.css, /#fff/);
+
+  const p0 = interpolateCursorArc({ x: 10, y: 20 }, { x: 310, y: 220 }, 0);
+  const pMid = interpolateCursorArc({ x: 10, y: 20 }, { x: 310, y: 220 }, 0.5);
+  const p1 = interpolateCursorArc({ x: 10, y: 20 }, { x: 310, y: 220 }, 1);
+  assert.deepEqual(p0, { x: 10, y: 20 });
+  assert.deepEqual(p1, { x: 310, y: 220 });
+  assert.ok(pMid.y < 120, 'Midpoint should curve slightly upward for natural cursor arc');
+
   const doc = buildProgressiveIframeDoc(html, 'body{color:#111}', 'console.log(1)', { pageId: 'home', progressive: true });
   assert.match(doc, /data-coden-choreo/);
   assert.match(doc, /coden:layout/);
   assert.match(doc, /coden:reveal/);
 
-  const pack = buildMultiPageWebsitePack('Quorum Live Umfragen', html, 'body{}', '');
-  assert.equal(pack.pages.length, 4);
-  assert.equal(pack.pages[0].title, 'Startseite');
-  assert.equal(pack.brand.domain, 'quorum.coden.app');
+  // Without extraPages, buildMultiPageWebsitePack produces only the real generated primary page (no hardcoded Quorum subpages)
+  const singlePack = buildMultiPageWebsitePack('Interaktiver Lern-Timer', html, 'body{}', '');
+  assert.equal(singlePack.pages.length, 1);
+  assert.equal(singlePack.pages[0].title, 'Startseite');
+
+  // With extraPages from Coden Ultra, subpages are included cleanly
+  const multiPack = buildMultiPageWebsitePack('Interaktiver Lern-Timer', html, 'body{}', '', {
+    brandTitle: 'Lern-Timer',
+    extraPages: parsedJson.extraPages
+  });
+  assert.equal(multiPack.pages.length, 2);
+  assert.equal(multiPack.pages[1].title, 'Statistik');
 });
 
 test('podcast-core computes timeline, chapters, and parses custom scripts', async () => {
@@ -169,6 +200,24 @@ test('regression: create-workspace.css uses isolated .erw-* classes without coll
   assert.match(css, /\.erw-studio\b/);
   assert.match(css, /\.erw-canvas-pane\b/);
   assert.match(css, /\.erw-coden-cursor\b/);
+  assert.match(css, /\.erw-empty-canvas\b/);
+  assert.match(css, /\.erw-wf-handle\b/);
+});
+
+test('regression: Erstellen starts empty without Quorum demo and routes creations through Coden Ultra', () => {
+  const ws = fs.readFileSync(path.resolve(__dirname, '../js/create-workspace.js'), 'utf8');
+  assert.doesNotMatch(ws, /\bQuorum\b/i, 'Quorum demo website must be completely removed from create-workspace.js');
+  assert.doesNotMatch(ws, /Deine Umfragen/i, 'Old Quorum poll preview copy must be removed');
+  assert.match(ws, /generateStudioUltra/, 'create-workspace.js must call generateStudioUltra');
+  assert.match(ws, /erw-empty-canvas/, 'create-workspace.js must render an empty canvas invitation by default');
+
+  const apiIdx = fs.readFileSync(path.resolve(__dirname, '../api/index.js'), 'utf8');
+  assert.match(apiIdx, /api\.post\(['"]\/studio\/generate['"]/, 'api/index.js must expose POST /studio/generate');
+  assert.match(apiIdx, /generate\(['"]ultra['"]/, '/studio/generate must execute on Coden Ultra');
+
+  const appsSrv = fs.readFileSync(path.resolve(__dirname, '../server/apps.js'), 'utf8');
+  assert.match(appsSrv, /tier\s*!==\s*['"]ultra['"]/, 'server/apps.js must unlock Coden Ultra for app creation');
+  assert.match(appsSrv, /:\s*['"]ultra['"]\)/, 'server/apps.js must default to Coden Ultra');
 });
 
 test('regression: live-board-core enforces crisp white-paper ink and white paper styles only', async () => {

@@ -485,6 +485,31 @@ api.post('/chat', requireAuth, rateLimit('chat', 20, 60), enforceSystemState, ga
   } finally { meter.close(); }
 });
 
+// Erstellen-Studio (Apps, Webseiten, Präsentationen, Grafiken): läuft IMMER über Coden Ultra
+api.post('/studio/generate', requireAuth, rateLimit('chat', 20, 60), gate, async (req, res) => {
+  const msgs = req.body?.messages;
+  if (!validChat({ messages: msgs, tier: 'ultra' })) return res.status(400).json({ error: 'Ungültige Anfrage.' });
+  if (!req.user.isOwner) {
+    const st = await systemState();
+    if (st.maintenance) return res.status(503).json({ error: 'Wartungsarbeiten.' });
+  }
+  const meter = meterFor(req);
+  try {
+    const content = await generate('ultra', squeeze(msgs), {
+      isOwner: req.user.isOwner,
+      uid: req.user.uid,
+      maxTokens: maxTokensOf(req.body) || 12000,
+      effort: effortOf(req.body),
+      pin: pinOf(req),
+      meter,
+      locks: { ultra: false, pro: false, thinking: false }
+    });
+    res.json({ content, tier: 'ultra' });
+  } catch (e) {
+    res.status(e.status || 502).json({ error: e.message, ...(e.limit ? { code: 'limit' } : {}) });
+  } finally { meter.close(); }
+});
+
 api.post('/chat/stream', requireAuth, rateLimit('chat', 20, 60), enforceSystemState, gate, async (req, res) => {
   if (!validChat(req.body)) return res.status(400).json({ error: 'Ungültige Anfrage.' });
   const ac = new AbortController();
