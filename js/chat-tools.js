@@ -73,7 +73,7 @@ export function exportChat(session) {
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return true;
 }
 
-// ---------- Diktieren (Mikrofon-Aufnahme -> OpenRouter fish-audio/transcribe-2-pro:free) ----------
+// ---------- Diktieren (Mikrofon-Aufnahme -> 16kHz PCM WAV -> OpenRouter fish-audio/transcribe-2-pro:free) ----------
 function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -81,6 +81,57 @@ function blobToBase64(blob) {
         reader.onerror = () => reject(new Error('Aufnahme konnte nicht gelesen werden.'));
         reader.readAsDataURL(blob);
     });
+}
+
+function encodePcmToWav(float32Samples, sampleRate = 16000) {
+    const numSamples = float32Samples.length;
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+    let offset = 44;
+    for (let i = 0; i < numSamples; i++) {
+        const s = Math.max(-1, Math.min(1, float32Samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        offset += 2;
+    }
+    return new Blob([buffer], { type: 'audio/wav' });
+}
+
+async function convertBlobToWavForStt(blob, fallbackMime) {
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return { dataUrl: await blobToBase64(blob), mimeType: fallbackMime };
+        const arrBuf = await blob.arrayBuffer();
+        const decodeCtx = new AudioCtx();
+        const decoded = await decodeCtx.decodeAudioData(arrBuf.slice(0));
+        await decodeCtx.close().catch(() => {});
+
+        const targetRate = 16000;
+        const length = Math.max(1, Math.ceil(decoded.duration * targetRate));
+        const offline = new OfflineAudioContext(1, length, targetRate);
+        const src = offline.createBufferSource();
+        src.buffer = decoded;
+        src.connect(offline.destination);
+        src.start(0);
+        const rendered = await offline.startRendering();
+        const wavBlob = encodePcmToWav(rendered.getChannelData(0), targetRate);
+        return { dataUrl: await blobToBase64(wavBlob), mimeType: 'audio/wav' };
+    } catch (_) {
+        return { dataUrl: await blobToBase64(blob), mimeType: fallbackMime };
+    }
 }
 
 export function mountDictation(btn, input, toast, toggleBtn = document.getElementById('mic-smart-btn')) {
@@ -215,11 +266,11 @@ export function mountDictation(btn, input, toast, toggleBtn = document.getElemen
                 btn.classList.add('transcribing');
                 setMicIcon('hourglass_top', 'Transkribiere mit OpenRouter …');
                 try {
-                    const dataUrl = await blobToBase64(blob);
+                    const prepared = await convertBlobToWavForStt(blob, usedMime);
                     const { apiJson } = await import('./backend.js');
                     const res = await apiJson('/audio/transcribe', {
                         method: 'POST',
-                        body: JSON.stringify({ audioBase64: dataUrl, mimeType: usedMime, language: 'de' })
+                        body: JSON.stringify({ audioBase64: prepared.dataUrl, mimeType: prepared.mimeType, language: 'de' })
                     });
                     if (res?.text) {
                         applyTranscribedText(res.text, base);

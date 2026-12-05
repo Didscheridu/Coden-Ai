@@ -554,6 +554,11 @@
   font: 500 12px var(--font-main);
   cursor: pointer;
 }
+.cw-plan-strip[hidden],
+.cw-open-comp[hidden],
+.cw-live-thought[hidden] {
+  display: none !important;
+}
 .cw-open-comp:hover { background: var(--bg-surface-hover); color: var(--text-primary); border-color: var(--border-strong); }
 .cw-open-comp .material-symbols-outlined { font-size: 15px; color: var(--accent-brand); }
 

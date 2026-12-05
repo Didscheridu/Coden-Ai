@@ -110,7 +110,7 @@ body {
   }
 
   .hub-tabs {
-    padding: 8px 12px !important;
+    padding: 8px 12px 8px 58px !important;
     overflow-x: auto;
   }
 
@@ -199,3 +199,25 @@ body {
 .welcome-refresh-btn .material-symbols-outlined {
   font-size: 16px;
 }
+
+/* =========================================================================
+   Vollbild-Modus für aktive Live-Lernen-Sessions (Seitenleiste fährt komplett ein)
+   ========================================================================= */
+body.ll-fullscreen #main-sidebar,
+body.ll-fullscreen #open-sidebar-btn,
+body.ll-fullscreen #view-host > .hub-tabs {
+  display: none !important;
+}
+
+body.ll-fullscreen .main-content,
+body.ll-fullscreen #view-host,
+body.ll-fullscreen #view-host.has-hub,
+body.ll-fullscreen #view-host > .hub-body {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: var(--app-h, 100dvh) !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+}
+

@@ -11,12 +11,18 @@ import { merkzettelPrompt, cleanMerkzettel, titleOf, renderSheet, printSheet, de
 import { loader } from './rich-elements.js';
 import { renderStudioTab, resetStudio } from './study-studio.js';
 import { renderNotebooksTab } from './notebooks.js';
-import { startStudyLive } from './study-live.js';
 import { StudyStore } from './study-store.js';
+import { addSubject, SUBJECT_COLORS } from './study-core.js';
 import { openFlashcardsImportModal, openTextbookScanModal } from './study-scan.js';
 import { deAiText } from './humanizer-core.js';
 import { isAutoHumanizeOn, updateHumanizerPrefs, getAutoHumanizerPrompt } from './humanizer-prefs.js';
-import { renderLiveLearnTab } from './live-learn.js';
+import {
+    openLiveSession,
+    closeLiveSession,
+    listLiveSessions,
+    deleteLiveSession,
+    renderLiveSessionFullscreen
+} from './live-learn.js';
 import { renderPodcastStudio, setPodcastDraft, stopPodcastPlayback } from './podcast.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -63,10 +69,34 @@ function renderMd(text) {
     return window.DOMPurify ? window.DOMPurify.sanitize(raw) : raw;
 }
 
-const TABS = [['live', 'draw', 'Live-Lernen'], ['faecher', 'school', 'Fächer'], ['podcasts', 'podcasts', 'Podcasts'], ['lernhilfen', 'menu_book', 'Lernhilfen'], ['plan', 'event_note', 'Lernplan'], ['stundenplan', 'calendar_month', 'Stundenplan'], ['notizbuecher', 'auto_stories', 'Notizbücher'], ['statistik', 'monitoring', 'Statistik']];
+const HOME_TABS = [
+    ['sessions', 'school', 'Fächer & Sessions'],
+    ['podcasts', 'podcasts', 'Podcasts'],
+    ['werkzeuge', 'widgets', 'Werkzeuge']
+];
+const TOOL_SUBTABS = [
+    ['faecher', 'menu_book', 'Fächer-Details'],
+    ['plan', 'event_note', 'Lernplan'],
+    ['stundenplan', 'calendar_month', 'Stundenplan'],
+    ['notizbuecher', 'auto_stories', 'Notizbücher'],
+    ['lernhilfen', 'style', 'Lernhilfen'],
+    ['statistik', 'monitoring', 'Statistik']
+];
+const STARTER_SUBJECTS = [
+    { name: 'Mathematik', color: '#2563eb', cue: 'Gleichungen, Geometrie & Rechenwege' },
+    { name: 'Physik', color: '#0891b2', cue: 'Formeln, Versuche & Diagramme' },
+    { name: 'Deutsch', color: '#d97706', cue: 'Textanalyse, Aufsätze & Gedichte' },
+    { name: 'Englisch', color: '#7c3aed', cue: 'Vokabeln, Grammatik & Speaking' },
+    { name: 'Informatik', color: '#059669', cue: 'Algorithmen, Code & Logik' },
+    { name: 'Biologie', color: '#16a34a', cue: 'Zellbiologie, Genetik & Ökologie' }
+];
+
 const state = {
     host: null,
-    tab: 'live',
+    tab: 'sessions',      // sessions | podcasts | werkzeuge
+    toolSubTab: 'faecher',
+    inSession: false,     // true = Vollbild Live-Lernen (linke Seitenleiste ausgeblendet!)
+    addingSubject: false,
     activeId: null,
     mobPane: 'center', // sources | center | studio
     activeToolId: null, // null = Geführtes Lernen
@@ -827,33 +857,226 @@ function renderSheetView(tool, nb) {
     return wrap;
 }
 
+function setFullscreen(on) {
+    document.body.classList.toggle('ll-fullscreen', !!on);
+}
+
+function launchSubjectSession(subjectName, subjectColor = '#2563eb', sessionId = null) {
+    openLiveSession({ sessionId, subject: subjectName, subjectColor });
+    state.inSession = true;
+    setFullscreen(true);
+    render();
+}
+
+function renderSessionsHome() {
+    const st = StudyStore.get();
+    const userSubjects = Array.isArray(st.subjects) ? st.subjects : [];
+    const subjectsToShow = userSubjects.length
+        ? userSubjects.map(su => {
+            const openTasks = (st.assignments || []).filter(a => a.subjectId === su.id && a.status !== 'fertig' && a.status !== 'abgegeben').length;
+            const exams = (st.exams || []).filter(e => e.subjectId === su.id).length;
+            const meta = [
+                openTasks ? `${openTasks} offene Aufgaben` : '',
+                exams ? `${exams} Klassenarbeit${exams > 1 ? 'en' : ''}` : ''
+            ].filter(Boolean).join(' · ') || 'Weißes Blatt & Live-Tutor bereit';
+            return { id: su.id, name: su.name, color: su.color || '#2563eb', meta };
+        })
+        : STARTER_SUBJECTS.map((s, i) => ({ id: 'starter_' + i, name: s.name, color: s.color, meta: s.cue }));
+
+    const wrap = h('div', { style: 'display:flex;flex-direction:column;gap:26px;' });
+
+    // Fächer-Auswahl
+    const subjectSec = h('section', {});
+    const headRow = h('div', { class: 'ln-section-head' },
+        h('h2', { text: 'Fächer' }),
+        state.addingSubject
+            ? (() => {
+                const inp = h('input', { type: 'text', placeholder: 'Fachname (z. B. Geschichte)', autofocus: true });
+                return h('form', {
+                    class: 'ln-add-subject-form',
+                    onsubmit: (e) => {
+                        e.preventDefault();
+                        const name = inp.value.trim();
+                        if (!name) return;
+                        StudyStore.update(s => { addSubject(s, name, SUBJECT_COLORS[s.subjects.length % SUBJECT_COLORS.length]); });
+                        state.addingSubject = false;
+                        render();
+                    }
+                },
+                    inp,
+                    h('button', { type: 'submit', class: 'll-btn primary sm', text: 'Speichern' }),
+                    h('button', { type: 'button', class: 'll-btn sm', onclick: () => { state.addingSubject = false; render(); } }, 'Abbrechen')
+                );
+            })()
+            : h('button', {
+                type: 'button',
+                class: 'll-btn sm',
+                onclick: () => { state.addingSubject = true; render(); }
+            }, ic('add'), h('span', { text: 'Fach hinzufügen' }))
+    );
+
+    const grid = h('div', { class: 'ln-subject-grid' },
+        ...subjectsToShow.map(sub => h('article', { class: 'ln-subject-card' },
+            h('div', {},
+                h('div', { class: 'ln-subject-top' },
+                    h('span', { class: 'ln-subject-dot', style: `--sub:${sub.color}` }),
+                    h('h3', { text: sub.name })
+                ),
+                h('p', { class: 'ln-subject-meta', text: sub.meta })
+            ),
+            h('div', { class: 'ln-subject-actions' },
+                h('button', {
+                    type: 'button',
+                    class: 'ln-start-btn',
+                    onclick: () => launchSubjectSession(sub.name, sub.color)
+                }, ic('play_arrow'), h('span', { text: 'Session starten' }))
+            )
+        ))
+    );
+    subjectSec.append(headRow, grid);
+    wrap.append(subjectSec);
+
+    // Gespeicherte Sessions zum Fortsetzen
+    const saved = listLiveSessions();
+    if (saved.length) {
+        const sessSec = h('section', {},
+            h('div', { class: 'ln-section-head' }, h('h2', { text: 'Letzte Sessions' })),
+            h('div', { class: 'ln-session-list' },
+                ...saved.slice(0, 8).map(s => {
+                    const pageCount = (s.pages || []).length || 1;
+                    const dateTxt = s.updatedAt
+                        ? new Date(s.updatedAt).toLocaleDateString('de-DE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+                        : '';
+                    return h('div', { class: 'ln-session-row' },
+                        h('div', { class: 'ln-session-info' },
+                            h('span', { class: 'ln-subject-dot', style: `--sub:${s.subjectColor || '#2563eb'}` }),
+                            h('div', { class: 'ln-session-text' },
+                                h('strong', { text: s.topic ? `${s.subject} · ${s.topic}` : s.subject }),
+                                h('small', { text: `${pageCount} ${pageCount === 1 ? 'Seite' : 'Seiten'}${dateTxt ? ' · ' + dateTxt : ''}` })
+                            )
+                        ),
+                        h('div', { class: 'ln-session-btns' },
+                            h('button', {
+                                type: 'button',
+                                class: 'll-btn sm primary',
+                                onclick: () => launchSubjectSession(s.subject, s.subjectColor, s.id)
+                            }, ic('open_in_full'), h('span', { text: 'Fortsetzen' })),
+                            h('button', {
+                                type: 'button',
+                                class: 'll-tool-btn',
+                                title: 'Session löschen',
+                                onclick: () => { deleteLiveSession(s.id); render(); }
+                            }, ic('delete'))
+                        )
+                    );
+                })
+            )
+        );
+        wrap.append(sessSec);
+    }
+
+    return wrap;
+}
+
 function render() {
     if (!state.host) return;
+
+    // 1) Vollbild-Lernsession: linke Seitenleiste komplett ausgeblendet, weißes Blatt füllt gesamte Webseite
+    if (state.inSession) {
+        setFullscreen(true);
+        state.host.replaceChildren(
+            renderLiveSessionFullscreen(render, () => {
+                state.inSession = false;
+                setFullscreen(false);
+                render();
+            })
+        );
+        return;
+    }
+
+    setFullscreen(false);
+
     const nb = currentNb();
     if (nb) { state.host.replaceChildren(renderWorkspace(nb)); return; }
+
     const scroll = state.host.scrollTop;
-    const wrap = h('div', { class: `st-wrap st-home${state.tab === 'live' || state.tab === 'podcasts' ? ' st-focused' : ''}` });
-    if (state.tab !== 'live' && state.tab !== 'podcasts') {
-        wrap.append(h('div', { class: 'st-head st-head-live' },
-            h('div', {}, h('h1', { text: 'Lern-Studio' }), h('p', { text: 'Fächer, Aufträge, Arbeiten und Hefte an einem Ort. Coden plant mit dir, korrigiert deine Seiten und erinnert dich rechtzeitig.' })),
-            h('button', { type: 'button', class: 'cd-primary st-live-btn', title: 'Per Stimme mit Coden über deine Aufgaben reden', onclick: () => startStudyLive({}) }, ic('graphic_eq'), h('span', { text: 'Live mit Coden' }))));
+    const home = h('div', { class: 'ln-home' });
+
+    // Ruhiger, aufgeräumter Lernen-Kopf mit genau 3 Hauptbereichen
+    home.append(
+        h('header', { class: 'ln-header' },
+            h('div', {},
+                h('h1', { text: 'Lernen' }),
+                h('p', { text: 'Wähle ein Fach für eine Vollbild-Lernsession auf weißem Papier mit Coden.' })
+            ),
+            h('button', {
+                type: 'button',
+                class: 'll-btn primary',
+                onclick: () => launchSubjectSession('Freies Lernen', '#2563eb')
+            }, ic('open_in_full'), h('span', { text: 'Neue Session starten' }))
+        ),
+        h('nav', { class: 'ln-nav', role: 'tablist' },
+            ...HOME_TABS.map(([id, icon, label]) => h('button', {
+                type: 'button',
+                role: 'tab',
+                class: state.tab === id ? 'active' : '',
+                'aria-selected': String(state.tab === id),
+                onclick: () => {
+                    if (state.tab === 'podcasts' && id !== 'podcasts') stopPodcastPlayback();
+                    state.tab = id;
+                    history.replaceState(null, '', '#/lernen/' + id);
+                    render();
+                }
+            }, ic(icon), h('span', { text: label })))
+        )
+    );
+
+    if (state.tab === 'sessions') {
+        home.append(renderSessionsHome());
+    } else if (state.tab === 'podcasts') {
+        home.append(renderPodcastStudio(render));
+    } else {
+        // Werkzeuge (Lernplan, Stundenplan, Notizbücher, Lernhilfen, Statistik) sauber aufgeräumt
+        home.append(
+            h('div', { class: 'ln-subtabs', role: 'tablist' },
+                ...TOOL_SUBTABS.map(([k, icon, label]) => h('button', {
+                    type: 'button',
+                    role: 'tab',
+                    class: state.toolSubTab === k ? 'active' : '',
+                    onclick: () => {
+                        if (state.toolSubTab === k) resetStudio();
+                        state.toolSubTab = k;
+                        render();
+                    }
+                }, ic(icon), h('span', { text: label })))
+            )
+        );
+        if (state.toolSubTab === 'lernhilfen') {
+            const ov = renderOverview();
+            ov.querySelector('.st-head')?.remove();
+            home.append(ov);
+        } else if (state.toolSubTab === 'notizbuecher') {
+            home.append(renderNotebooksTab(render));
+        } else {
+            home.append(renderStudioTab(state.toolSubTab, render));
+        }
     }
-    wrap.append(h('nav', { class: 'st-tabs', role: 'tablist' }, ...TABS.map(([k, icon, label]) => h('button', {
-        type: 'button', role: 'tab', class: state.tab === k ? 'active' : '', 'aria-selected': state.tab === k ? 'true' : 'false',
-        onclick: () => { if (state.tab === k) resetStudio(); state.tab = k; history.replaceState(null, '', '#/lernen/' + k); render(); }
-    }, ic(icon), h('span', { text: label })))));
-    if (state.tab === 'live') wrap.append(renderLiveLearnTab(render));
-    else if (state.tab === 'podcasts') wrap.append(renderPodcastStudio(render));
-    else if (state.tab === 'lernhilfen') { const ov = renderOverview(); ov.querySelector('.st-head')?.remove(); wrap.append(ov); }
-    else if (state.tab === 'notizbuecher') wrap.append(renderNotebooksTab(render));
-    else wrap.append(renderStudioTab(state.tab, render));
-    state.host.replaceChildren(wrap);
+
+    state.host.replaceChildren(home);
     state.host.scrollTop = scroll;
 }
-document.addEventListener('studyChanged', () => { if (state.host && !currentNb() && state.tab !== 'lernhilfen' && state.tab !== 'live' && state.tab !== 'podcasts' && !document.querySelector('.cd-overlay, .ink-app')) render(); });
+
+document.addEventListener('studyChanged', () => {
+    if (state.host && !state.inSession && !currentNb() && state.tab !== 'podcasts' && !document.querySelector('.cd-overlay, .ink-app')) {
+        render();
+    }
+});
+
 document.addEventListener('coden:openPodcast', (e) => {
     const d = e?.detail || {};
     setPodcastDraft({ topic: d.topic || '', sourceText: d.sourceText || '' });
+    state.inSession = false;
+    setFullscreen(false);
     state.tab = 'podcasts';
     state.activeId = null;
     if (location.hash !== '#/lernen/podcasts') location.hash = '#/lernen/podcasts';
@@ -863,11 +1086,27 @@ document.addEventListener('coden:openPodcast', (e) => {
 export const StudyView = {
     mount(host, params = []) {
         state.host = host;
-        if (TABS.some(t => t[0] === params[0])) { state.tab = params[0]; state.activeId = null; }
+        state.inSession = false;
+        setFullscreen(false);
+        const p0 = params[0] || '';
+        if (p0 === 'podcasts') {
+            state.tab = 'podcasts';
+            state.activeId = null;
+        } else if (TOOL_SUBTABS.some(t => t[0] === p0)) {
+            state.tab = 'werkzeuge';
+            state.toolSubTab = p0;
+            state.activeId = null;
+        } else {
+            state.tab = 'sessions';
+            state.activeId = null;
+        }
         render();
         StudyStore.syncReminders();
     },
     unmount() {
+        closeLiveSession();
+        state.inSession = false;
+        setFullscreen(false);
         stopPodcastPlayback();
         if (state.speaking && 'speechSynthesis' in window) { speechSynthesis.cancel(); state.speaking = false; }
         state.host = null;

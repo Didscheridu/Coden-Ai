@@ -1100,6 +1100,7 @@ const isPhone = () => window.matchMedia('(max-width: 768px)').matches;
 function closeSidebarOnPhone() { if (!isPhone() || !mainSidebar) return; mainSidebar.classList.add('collapsed'); document.getElementById('open-sidebar-btn')?.classList.remove('hidden'); }
 if (mainSidebar) {
     closeSidebarOnPhone();
+    window.matchMedia('(max-width: 768px)').addEventListener?.('change', (ev) => { if (ev.matches) closeSidebarOnPhone(); });
     mainSidebar.addEventListener('click', (e) => { if (e.target.closest('.sb-chat, a.sb-item, .new-chat-btn') && !e.target.closest('.sb-act, .sb-more-btn, .sb-ctx-menu')) setTimeout(closeSidebarOnPhone, 60); });
     document.addEventListener('pointerdown', (e) => { if (isPhone() && !mainSidebar.classList.contains('collapsed') && !mainSidebar.contains(e.target) && !e.target.closest('#open-sidebar-btn, .sb-ctx-menu')) closeSidebarOnPhone(); });
 }

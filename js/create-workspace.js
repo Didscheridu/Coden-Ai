@@ -55,15 +55,15 @@ function setStep(idx, status, detail = '') {
 }
 
 function renderStepsOnly() {
-  const box = document.getElementById('cw-work-feed');
+  const box = document.getElementById('erw-work-feed');
   if (!box) return;
   box.replaceChildren();
   if (!state.steps.length) {
     box.append(
-      h('div', { class: 'cw-idle-hint', text: 'Beschreibe oben deine Idee – du siehst Coden live Schritt für Schritt arbeiten, klicken und doppelt prüfen.' }),
+      h('div', { class: 'erw-idle-hint', text: 'Beschreibe oben deine Idee – du siehst Coden live Schritt für Schritt arbeiten, klicken und doppelt prüfen.' }),
       state.mode === 'web' ? h('button', {
         type: 'button',
-        class: 'cw-btn sm',
+        class: 'erw-btn sm',
         style: 'align-self:flex-start;margin-top:4px;',
         onclick: () => {
           state.prompt = 'Minimalistischer Lern-Timer mit Pomodoro-Zyklus & Tagesziel';
@@ -74,13 +74,13 @@ function renderStepsOnly() {
     return;
   }
   for (const st of state.steps) {
-    box.append(h('div', { class: `cw-work-row is-${st.status}` },
-      h('span', { class: 'cw-work-mark' },
+    box.append(h('div', { class: `erw-work-row is-${st.status}` },
+      h('span', { class: 'erw-work-mark' },
         st.status === 'done' ? ic('check_circle')
-          : st.status === 'active' ? h('span', { class: 'cw-spin-dot' })
-          : h('span', { class: 'cw-idle-dot' })
+          : st.status === 'active' ? h('span', { class: 'erw-spin-dot' })
+          : h('span', { class: 'erw-idle-dot' })
       ),
-      h('div', { class: 'cw-work-copy' },
+      h('div', { class: 'erw-work-copy' },
         h('strong', { text: st.label }),
         st.detail ? h('small', { text: st.detail }) : null
       )
@@ -88,9 +88,9 @@ function renderStepsOnly() {
   }
 
   if (state.checks.length) {
-    const chk = h('div', { class: 'cw-check-card' },
-      h('div', { class: 'cw-check-head' }, ic('verified'), h('span', { text: 'Doppel-Check' })),
-      ...state.checks.map(c => h('div', { class: `cw-check-row ${c.ok === true ? 'ok' : c.ok === false ? 'warn' : ''}` },
+    const chk = h('div', { class: 'erw-check-card' },
+      h('div', { class: 'erw-check-head' }, ic('verified'), h('span', { text: 'Doppel-Check' })),
+      ...state.checks.map(c => h('div', { class: `erw-check-row ${c.ok === true ? 'ok' : c.ok === false ? 'warn' : ''}` },
         ic(c.ok === true ? 'check' : c.ok === false ? 'priority_high' : 'radio_button_unchecked'),
         h('span', { text: c.label })
       ))
@@ -205,7 +205,6 @@ index.html muss <link rel="stylesheet" href="style.css"> und <script src="app.js
       { type: 'write', path: 'app.js', content: files.js }
     ]);
   } catch (_) {
-    // Lokal-Vorschau Fallback wenn nicht eingeloggt
     const st = CodenComputer.getState();
     st.files = [
       { path: 'index.html', content: files.html },
@@ -318,7 +317,6 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
   setStep(0, 'done', `${slides.length} Folien gegliedert`);
   render();
 
-  // Schritt 2: Bilder generieren/einbetten (für die ersten 2 Folien mit imagePrompt)
   setStep(1, 'active', 'Erstellt & platziert Folien-Bilder');
   const fallbackImgs = ['/images/login-studio-visual.jpg', '/images/podcast-studio-cover.jpg'];
   let imgIdx = 0;
@@ -338,7 +336,6 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
   setStep(1, 'done', 'Bilder eingebettet');
   render();
 
-  // Schritt 3: Doppel-Check
   setStep(2, 'active', 'Prüft jede Folie auf Lesbarkeit & Fehler');
   await sleep(450);
   const denseOk = slides.every(sl => sl.bullets.length <= 5 && sl.title.length > 0);
@@ -383,38 +380,38 @@ async function handleCreateSubmit() {
 
 function renderSlidesStage() {
   if (!state.slides.length) {
-    return h('div', { class: 'cw-stage-empty' },
+    return h('div', { class: 'erw-stage-empty' },
       ic('slideshow'),
       h('h3', { text: 'Präsentations-Studio mit Bildern & Doppel-Check' }),
       h('p', { text: 'Gib oben dein Thema ein. Coden entwirft klare Folien, fügt passende Bilder ein und prüft jede Folie doppelt auf Lesbarkeit.' }),
       h('button', {
         type: 'button',
-        class: 'cw-btn',
+        class: 'erw-btn',
         onclick: () => { state.prompt = 'Wie künstliche Intelligenz das Lernen verändert'; runSlidesWorkspaceBuild(state.prompt); }
       }, ic('play_arrow'), h('span', { text: 'Beispiel-Präsentation live bauen' }))
     );
   }
 
   const sl = state.slides[state.slideIndex] || state.slides[0];
-  return h('div', { class: 'cw-slides-wrap' },
-    h('div', { class: 'cw-slides-bar' },
-      h('span', { class: 'cw-slide-counter', text: `Folie ${state.slideIndex + 1} von ${state.slides.length}` }),
-      h('div', { class: 'cw-slides-actions' },
+  return h('div', { class: 'erw-slides-wrap' },
+    h('div', { class: 'erw-slides-bar' },
+      h('span', { class: 'erw-slide-counter', text: `Folie ${state.slideIndex + 1} von ${state.slides.length}` }),
+      h('div', { class: 'erw-slides-actions' },
         h('button', {
           type: 'button',
-          class: 'cw-btn sm',
+          class: 'erw-btn sm',
           disabled: state.slideIndex === 0,
           onclick: () => { state.slideIndex = Math.max(0, state.slideIndex - 1); render(); }
         }, ic('chevron_left')),
         h('button', {
           type: 'button',
-          class: 'cw-btn sm',
+          class: 'erw-btn sm',
           disabled: state.slideIndex >= state.slides.length - 1,
           onclick: () => { state.slideIndex = Math.min(state.slides.length - 1, state.slideIndex + 1); render(); }
         }, ic('chevron_right')),
         h('button', {
           type: 'button',
-          class: 'cw-btn sm primary',
+          class: 'erw-btn sm primary',
           onclick: () => {
             Artifacts.open({
               kind: 'artifact',
@@ -427,17 +424,17 @@ function renderSlidesStage() {
         }, ic('open_in_full'), h('span', { text: 'Präsentieren' }))
       )
     ),
-    h('div', { class: `cw-slide-canvas${sl.imageUrl ? ' has-img' : ''}` },
-      h('div', { class: 'cw-slide-copy' },
-        h('span', { class: 'cw-slide-num', text: String(state.slideIndex + 1).padStart(2, '0') }),
+    h('div', { class: `erw-slide-canvas${sl.imageUrl ? ' has-img' : ''}` },
+      h('div', { class: 'erw-slide-copy' },
+        h('span', { class: 'erw-slide-num', text: String(state.slideIndex + 1).padStart(2, '0') }),
         h('h2', { text: sl.title }),
         h('ul', {}, ...(sl.bullets || []).map(b => h('li', { text: b })))
       ),
-      sl.imageUrl ? h('figure', { class: 'cw-slide-media' },
+      sl.imageUrl ? h('figure', { class: 'erw-slide-media' },
         h('img', { src: sl.imageUrl, alt: sl.title })
       ) : null
     ),
-    sl.note ? h('div', { class: 'cw-slide-note' }, ic('notes'), h('span', { text: sl.note })) : null
+    sl.note ? h('div', { class: 'erw-slide-note' }, ic('notes'), h('span', { text: sl.note })) : null
   );
 }
 
@@ -445,35 +442,34 @@ function render() {
   if (!state.host) return;
   const activeMode = MODES.find(m => m.id === state.mode) || MODES[0];
 
-  const root = h('div', { class: 'cw-page' });
+  const root = h('div', { class: 'erw-page' });
 
-  // Ruhiger, fokussierter Header + einheitliche Erstellungsleiste
   const promptInput = h('input', {
     type: 'text',
-    class: 'cw-prompt-input',
+    class: 'erw-prompt-input',
     placeholder: activeMode.placeholder,
     value: state.prompt,
     oninput: (e) => { state.prompt = e.target.value; }
   });
 
   const form = h('form', {
-    class: 'cw-prompt-bar',
+    class: 'erw-prompt-bar',
     onsubmit: (e) => { e.preventDefault(); handleCreateSubmit(); }
   },
     promptInput,
-    h('button', { type: 'submit', class: 'cw-btn primary', disabled: state.working },
+    h('button', { type: 'submit', class: 'erw-btn primary', disabled: state.working },
       ic(state.working ? 'hourglass_top' : 'auto_awesome'),
       h('span', { text: state.working ? 'Coden arbeitet …' : 'Erstellen' })
     )
   );
 
-  const head = h('div', { class: 'cw-head' },
-    h('div', { class: 'cw-head-top' },
+  const head = h('div', { class: 'erw-head' },
+    h('div', { class: 'erw-head-top' },
       h('div', {},
         h('h1', { text: 'Erstellen' }),
         h('p', { text: 'Ein gemeinsamer Workspace für Webseiten, Präsentationen, Podcasts und Designs – live animiert und doppelt geprüft.' })
       ),
-      h('div', { class: 'cw-mode-seg', role: 'tablist' },
+      h('div', { class: 'erw-mode-seg', role: 'tablist' },
         ...MODES.map(m => h('button', {
           type: 'button',
           role: 'tab',
@@ -498,45 +494,44 @@ function render() {
     return;
   }
 
-  // Haupt-Workspace: Links die Bühne (Codens Computer oder Folien), rechts die Live-Aktivität & Doppel-Check
-  const grid = h('div', { class: 'cw-grid' });
-  const stage = h('div', { class: 'cw-stage' });
+  const grid = h('div', { class: 'erw-grid' });
+  const stage = h('div', { class: 'erw-stage' });
 
   let compMount = null;
   if (state.mode === 'web') {
-    compMount = h('div', { class: 'cw-computer-host' });
+    compMount = h('div', { class: 'erw-computer-host' });
     state.compHost = compMount;
     stage.append(compMount);
   } else if (state.mode === 'slides') {
     stage.append(renderSlidesStage());
   } else {
     stage.append(
-      h('div', { class: 'cw-stage-empty' },
+      h('div', { class: 'erw-stage-empty' },
         ic('palette'),
         h('h3', { text: 'Design, Dokumente & Artefakte' }),
         h('p', { text: 'Öffne den Design-Editor für Social-Media-Grafiken oder sieh dir alle gebauten Apps und Artefakte an.' }),
-        h('div', { class: 'cw-quick-links' },
-          h('button', { type: 'button', class: 'cw-btn primary', onclick: () => Router.go('design') }, ic('palette'), h('span', { text: 'Design öffnen' })),
-          h('button', { type: 'button', class: 'cw-btn', onclick: () => Router.go('apps') }, ic('apps'), h('span', { text: 'Meine Apps' })),
-          h('button', { type: 'button', class: 'cw-btn', onclick: () => Router.go('artefakte') }, ic('deployed_code'), h('span', { text: 'Artefakte' }))
+        h('div', { class: 'erw-quick-links' },
+          h('button', { type: 'button', class: 'erw-btn primary', onclick: () => Router.go('design') }, ic('palette'), h('span', { text: 'Design öffnen' })),
+          h('button', { type: 'button', class: 'erw-btn', onclick: () => Router.go('apps') }, ic('apps'), h('span', { text: 'Meine Apps' })),
+          h('button', { type: 'button', class: 'erw-btn', onclick: () => Router.go('artefakte') }, ic('deployed_code'), h('span', { text: 'Artefakte' }))
         )
       )
     );
   }
 
-  const rail = h('aside', { class: 'cw-rail' },
-    h('div', { class: 'cw-rail-head' },
+  const rail = h('aside', { class: 'erw-rail' },
+    h('div', { class: 'erw-rail-head' },
       h('strong', { text: 'Codens Aktivität' }),
-      h('span', { class: `cw-rail-state${state.working ? ' busy' : ''}`, text: state.working ? 'Aktiv' : 'Bereit' })
+      h('span', { class: `erw-rail-state${state.working ? ' busy' : ''}`, text: state.working ? 'Aktiv' : 'Bereit' })
     ),
-    h('div', { class: 'cw-work-feed', id: 'cw-work-feed' }),
-    h('div', { class: 'cw-rail-foot' },
-      h('span', { class: 'cw-rail-label', text: 'Schnellzugriff' }),
-      h('div', { class: 'cw-rail-links' },
-        h('button', { type: 'button', class: 'cw-link-btn', onclick: () => Router.go('apps') }, ic('apps'), h('span', { text: 'Meine Apps' })),
-        h('button', { type: 'button', class: 'cw-link-btn', onclick: () => Router.go('artefakte') }, ic('deployed_code'), h('span', { text: 'Artefakte' })),
-        h('button', { type: 'button', class: 'cw-link-btn', onclick: () => Router.go('design') }, ic('palette'), h('span', { text: 'Design' })),
-        h('button', { type: 'button', class: 'cw-link-btn', onclick: () => Router.go('humanizer') }, ic('auto_fix_high'), h('span', { text: 'Humanizer' }))
+    h('div', { class: 'erw-work-feed', id: 'erw-work-feed' }),
+    h('div', { class: 'erw-rail-foot' },
+      h('span', { class: 'erw-rail-label', text: 'Schnellzugriff' }),
+      h('div', { class: 'erw-rail-links' },
+        h('button', { type: 'button', class: 'erw-link-btn', onclick: () => Router.go('apps') }, ic('apps'), h('span', { text: 'Meine Apps' })),
+        h('button', { type: 'button', class: 'erw-link-btn', onclick: () => Router.go('artefakte') }, ic('deployed_code'), h('span', { text: 'Artefakte' })),
+        h('button', { type: 'button', class: 'erw-link-btn', onclick: () => Router.go('design') }, ic('palette'), h('span', { text: 'Design' })),
+        h('button', { type: 'button', class: 'erw-link-btn', onclick: () => Router.go('humanizer') }, ic('auto_fix_high'), h('span', { text: 'Humanizer' }))
       )
     )
   );

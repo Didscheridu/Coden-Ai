@@ -52,8 +52,8 @@ async function transcribeWithOpenRouter({ audioBase64, mimeType, language = 'de'
     throw err;
   }
   const buf = Buffer.from(cleanB64, 'base64');
-  if (buf.length > 9 * 1024 * 1024) {
-    const err = new Error('Die Audio-Aufnahme ist zu groß (maximal 9 MB).');
+  if (buf.length > 12 * 1024 * 1024) {
+    const err = new Error('Die Audio-Aufnahme ist zu groß (maximal 12 MB).');
     err.status = 413;
     throw err;
   }
@@ -61,11 +61,45 @@ async function transcribeWithOpenRouter({ audioBase64, mimeType, language = 'de'
   const info = guessAudioExt(mimeType);
   let lastError = 'Transkription fehlgeschlagen.';
 
-  // 1) OpenAI-kompatibler Transkriptions-Endpunkt bei OpenRouter
+  // 1) Dokumentierter OpenRouter STT-Endpunkt (/api/v1/audio/transcriptions) mit JSON + Base64 input_audio
+  try {
+    const r = await fetch(`${OPENROUTER_BASE}/audio/transcriptions`, {
+      method: 'POST',
+      headers: openRouterHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        model: OPENROUTER_STT_MODEL,
+        input_audio: {
+          data: cleanB64,
+          format: info.format
+        }
+      })
+    });
+    const raw = await r.text();
+    if (r.ok) {
+      let text = raw.trim();
+      try {
+        const parsed = JSON.parse(raw);
+        text = String(parsed.text || parsed.transcript || '').trim();
+      } catch (_) {}
+      if (text) return { text, model: OPENROUTER_STT_MODEL };
+    } else {
+      try {
+        const j = JSON.parse(raw);
+        lastError = j?.error?.message || j?.message || `HTTP ${r.status}`;
+      } catch (_) {
+        lastError = `HTTP ${r.status}`;
+      }
+    }
+  } catch (e) {
+    lastError = e?.message || lastError;
+  }
+
+  // 2) Zweiter Versuch über denselben Endpunkt (/api/v1/audio/transcriptions) als multipart/form-data
   try {
     const form = new FormData();
     form.append('model', OPENROUTER_STT_MODEL);
-    form.append('language', String(language || 'de').slice(0, 8));
+    form.append('response_format', 'json');
+    if (language) form.append('language', String(language).slice(0, 8));
     form.append('file', new Blob([buf], { type: info.mime }), `aufnahme.${info.ext}`);
 
     const r = await fetch(`${OPENROUTER_BASE}/audio/transcriptions`, {
@@ -84,54 +118,10 @@ async function transcribeWithOpenRouter({ audioBase64, mimeType, language = 'de'
     } else {
       try {
         const j = JSON.parse(raw);
-        lastError = j?.error?.message || lastError;
+        lastError = j?.error?.message || j?.message || lastError;
       } catch (_) {
         lastError = `HTTP ${r.status}`;
       }
-    }
-  } catch (e) {
-    lastError = e?.message || lastError;
-  }
-
-  // 2) Chat-Completions Audio-Input Fallback über dasselbe Modell (fish-audio/transcribe-2-pro:free)
-  try {
-    const r = await fetch(`${OPENROUTER_BASE}/chat/completions`, {
-      method: 'POST',
-      headers: openRouterHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({
-        model: OPENROUTER_STT_MODEL,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'text',
-                text: 'Transkribiere diese Sprachaufnahme wortgetreu auf Deutsch. Gib ausschließlich den gesprochenen Text zurück, ohne Kommentare oder Anführungszeichen.'
-              },
-              {
-                type: 'input_audio',
-                input_audio: {
-                  data: cleanB64,
-                  format: info.format
-                }
-              }
-            ]
-          }
-        ],
-        max_tokens: 1200
-      })
-    });
-    const data = await r.json().catch(() => ({}));
-    if (r.ok) {
-      const content = data?.choices?.[0]?.message?.content;
-      const text = typeof content === 'string'
-        ? content.trim()
-        : Array.isArray(content)
-          ? content.map(p => p?.text || '').join(' ').trim()
-          : '';
-      if (text) return { text, model: OPENROUTER_STT_MODEL };
-    } else if (data?.error?.message) {
-      lastError = data.error.message;
     }
   } catch (e) {
     lastError = e?.message || lastError;
@@ -142,7 +132,7 @@ async function transcribeWithOpenRouter({ audioBase64, mimeType, language = 'de'
   throw err;
 }
 
-async function synthesizeWithOpenRouter({ text, voice = 'alloy', speed = 1.0 }) {
+async function synthesizeWithOpenRouter({ text, voice = '' }) {
   const key = String(process.env.OPENROUTER_API_KEY || '').trim();
   if (!key) {
     const err = new Error('OpenRouter API-Schlüssel ist auf dem Server nicht konfiguriert.');
@@ -158,25 +148,29 @@ async function synthesizeWithOpenRouter({ text, voice = 'alloy', speed = 1.0 }) 
     throw err;
   }
 
-  const safeVoice = String(voice || 'alloy').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'alloy';
-  const safeSpeed = Math.max(0.75, Math.min(1.5, Number(speed) || 1.0));
   let lastError = 'Sprachausgabe fehlgeschlagen.';
 
-  // 1) OpenAI-kompatibler Speech-Endpunkt
+  // Dokumentierter OpenRouter TTS-Endpunkt (/api/v1/audio/speech) für fish-audio/s3-pro:free
+  // Keine OpenAI-spezifischen Voice-Namen wie "alloy"/"nova" senden, da Fish Audio eigene Standard-Stimmen nutzt.
+  const payload = {
+    model: OPENROUTER_TTS_MODEL,
+    input: cleanText,
+    response_format: 'mp3'
+  };
+  const customVoice = String(voice || '').trim();
+  if (customVoice && !['alloy', 'nova', 'onyx', 'echo', 'fable', 'shimmer'].includes(customVoice.toLowerCase())) {
+    payload.voice = customVoice.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  }
+
   try {
     const r = await fetch(`${OPENROUTER_BASE}/audio/speech`, {
       method: 'POST',
       headers: openRouterHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({
-        model: OPENROUTER_TTS_MODEL,
-        input: cleanText,
-        voice: safeVoice,
-        speed: safeSpeed,
-        response_format: 'mp3'
-      })
+      body: JSON.stringify(payload)
     });
+
     if (r.ok) {
-      const ct = String(r.headers.get('content-type') || 'audio/mpeg');
+      const ct = String(r.headers.get('content-type') || 'audio/mpeg').toLowerCase();
       if (ct.includes('audio') || ct.includes('octet-stream')) {
         const arr = Buffer.from(await r.arrayBuffer());
         if (arr.length > 100) {
@@ -188,48 +182,29 @@ async function synthesizeWithOpenRouter({ text, voice = 'alloy', speed = 1.0 }) 
         }
       } else {
         const j = await r.json().catch(() => null);
-        const b64 = j?.audio?.data || j?.data || j?.audioBase64;
+        const b64 = j?.audio_base64 || j?.audio?.data || j?.data || j?.audioBase64;
         if (typeof b64 === 'string' && b64.length > 64) {
           return { audioBase64: stripDataUrlPrefix(b64), mimeType: 'audio/mpeg', model: OPENROUTER_TTS_MODEL };
         }
+        const downloadUrl = j?.url || j?.audio_url || j?.audio?.url;
+        if (typeof downloadUrl === 'string' && /^https:\/\//i.test(downloadUrl)) {
+          const dl = await fetch(downloadUrl);
+          if (dl.ok) {
+            const arr = Buffer.from(await dl.arrayBuffer());
+            if (arr.length > 100) {
+              return { audioBase64: arr.toString('base64'), mimeType: 'audio/mpeg', model: OPENROUTER_TTS_MODEL };
+            }
+          }
+        }
       }
     } else {
-      const j = await r.json().catch(() => ({}));
-      lastError = j?.error?.message || `HTTP ${r.status}`;
-    }
-  } catch (e) {
-    lastError = e?.message || lastError;
-  }
-
-  // 2) Chat-Completions Audio-Output Fallback (fish-audio/s3-pro:free)
-  try {
-    const r = await fetch(`${OPENROUTER_BASE}/chat/completions`, {
-      method: 'POST',
-      headers: openRouterHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({
-        model: OPENROUTER_TTS_MODEL,
-        modalities: ['text', 'audio'],
-        audio: { voice: safeVoice, format: 'mp3' },
-        messages: [
-          {
-            role: 'user',
-            content: cleanText
-          }
-        ]
-      })
-    });
-    const data = await r.json().catch(() => ({}));
-    if (r.ok) {
-      const audioObj = data?.choices?.[0]?.message?.audio;
-      if (audioObj?.data) {
-        return {
-          audioBase64: stripDataUrlPrefix(audioObj.data),
-          mimeType: 'audio/mpeg',
-          model: OPENROUTER_TTS_MODEL
-        };
+      const raw = await r.text().catch(() => '');
+      try {
+        const j = JSON.parse(raw);
+        lastError = j?.error?.message || j?.message || `HTTP ${r.status}`;
+      } catch (_) {
+        lastError = `HTTP ${r.status}`;
       }
-    } else if (data?.error?.message) {
-      lastError = data.error.message;
     }
   } catch (e) {
     lastError = e?.message || lastError;

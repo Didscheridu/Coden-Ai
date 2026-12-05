@@ -1,20 +1,32 @@
-// js/live-board-core.js – Reine Logik für die geteilte Live-Lernen-Tafel / das gemeinsame Notizbuch.
+// js/live-board-core.js – Reine Logik für die geteilte Live-Lernen-Seite auf reinem weißem Papier.
 // Berechnet Layout, Zeilenumbrüche, Schreib-Animationen für Codens Stift und Markierungs-Koordinaten.
+// Alle Schreibfarben sind kontraststark für weißes Papier (#FFFFFF) ausgelegt – unabhängig vom App-Theme.
+
+export const PAPER_TYPES = ['grid', 'lined', 'blank'];
 
 export const BOARD_COLORS = {
-  ink: '#e5e7eb',
+  ink: '#18181b',
   inkLight: '#18181b',
-  blue: '#60a5fa',
-  emerald: '#34d399',
-  amber: '#fbbf24',
-  rose: '#fb7185'
+  blue: '#1d4ed8',
+  emerald: '#047857',
+  amber: '#b45309',
+  rose: '#be123c'
 };
 
+export const WHITE_PAPER_SWATCHES = [
+  { hex: '#18181b', label: 'Schwarz' },
+  { hex: '#1d4ed8', label: 'Blau' },
+  { hex: '#047857', label: 'Grün' },
+  { hex: '#b45309', label: 'Ocker' },
+  { hex: '#be123c', label: 'Rot' }
+];
+
 export function createBoardPage(title = 'Seite 1', paper = 'grid') {
+  const safePaper = PAPER_TYPES.includes(paper) ? paper : 'grid';
   return {
     id: 'pg_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     title: String(title || 'Seite 1').slice(0, 80),
-    paper: ['grid', 'lined', 'board', 'blank'].includes(paper) ? paper : 'grid',
+    paper: safePaper,
     blocks: [],      // { id, kind, text, lines, x, y, width, height, fontSize, lineHeight, color, progress, by }
     highlights: [],  // { id, targetText, style, color, label, x, y, width, height, progress }
     strokes: [],     // Nutzer-Freihandstriche: { color, width, tool, points: [{x,y}] }
@@ -50,7 +62,7 @@ export function nextBlockY(page, paddingTop = 58) {
   if (!page || !Array.isArray(page.blocks) || !page.blocks.length) return paddingTop;
   let maxBottom = paddingTop;
   for (const b of page.blocks) {
-    const bottom = (b.y || 0) + (b.height || 34) + 18;
+    const bottom = (b.y || 0) + (b.height || 34) + 20;
     if (bottom > maxBottom) maxBottom = bottom;
   }
   return maxBottom;
@@ -59,14 +71,14 @@ export function nextBlockY(page, paddingTop = 58) {
 export function planHandwritingBlock(page, {
   text = '',
   kind = 'body',
-  color = 'blue',
+  color = 'ink',
   by = 'coden',
   canvasWidth = 860
 } = {}) {
   const safeKind = ['heading', 'step', 'formula', 'note', 'body'].includes(kind) ? kind : 'body';
   const fontSize = safeKind === 'heading' ? 24 : safeKind === 'formula' ? 20 : safeKind === 'note' ? 16 : 18;
-  const lineHeight = Math.round(fontSize * 1.48);
-  const marginX = safeKind === 'step' ? 68 : safeKind === 'note' ? 64 : 52;
+  const lineHeight = Math.round(fontSize * 1.5);
+  const marginX = safeKind === 'step' ? 68 : safeKind === 'note' ? 64 : 54;
   const usableWidth = Math.max(240, canvasWidth - marginX * 2);
   const avgCharPx = fontSize * 0.56;
   const maxChars = Math.max(20, Math.floor(usableWidth / avgCharPx));

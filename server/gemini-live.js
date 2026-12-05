@@ -185,13 +185,11 @@ function attachLiveWebSocket(httpServer) {
               },
               inputAudioTranscription: {},
               outputAudioTranscription: {},
-              ...(systemPrompt ? { systemInstruction: { parts: [{ text: systemPrompt }] } } : {}),
+              ...(systemPrompt ? { systemInstruction: systemPrompt } : {}),
               tools: [{ functionDeclarations: toolDecls }]
             },
             callbacks: {
-              onopen: () => {
-                safeSend(ws, { type: 'setupComplete', model: LIVE_MODEL, uid: authedUser?.uid || '' });
-              },
+              onopen: () => {},
               onmessage: (serverMsg) => {
                 if (closed) return;
                 safeSend(ws, { type: 'serverMessage', data: serverMsg });
@@ -207,6 +205,9 @@ function attachLiveWebSocket(httpServer) {
               }
             }
           });
+          if (!closed) {
+            safeSend(ws, { type: 'setupComplete', model: LIVE_MODEL, uid: authedUser?.uid || '' });
+          }
         } catch (err) {
           safeSend(ws, { type: 'error', error: err?.message || 'Gemini 4 Live konnte nicht gestartet werden.' });
           try { ws.close(1011, 'Connect failed'); } catch (_) {}

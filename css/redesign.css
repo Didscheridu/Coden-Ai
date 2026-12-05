@@ -905,12 +905,19 @@ html[data-theme="light"] .cw-orb-star {
 /* Haupt-Aktivitätskarte (think-panel.cw-stage) */
 .think-panel.cw-stage {
     position: relative !important;
+    min-height: 0 !important;
+    height: auto !important;
     margin: 0 0 14px !important;
     border-radius: 15px !important;
     border: 1px solid var(--border-color) !important;
     background: transparent !important;
     overflow: hidden !important;
     transition: border-color 0.24s var(--ease-ui), background 0.24s var(--ease-ui), box-shadow 0.24s var(--ease-ui) !important;
+}
+
+.think-panel.cw-stage summary::before {
+    content: none !important;
+    display: none !important;
 }
 
 /* LIVE-Zustand: deutlich sichtbar, lebendig, energetisch */
@@ -924,6 +931,11 @@ html[data-theme="light"] .cw-orb-star {
 .think-panel.cw-stage:not(.live) .cw-live-feed,
 .think-panel.cw-stage:not(.live) .cw-orb,
 .think-panel.cw-stage:not(.live) .cw-phase-ic {
+    display: none !important;
+}
+
+.think-panel.cw-stage.live .think-steps,
+.think-panel.cw-stage.live .think-body {
     display: none !important;
 }
 
@@ -1041,7 +1053,7 @@ html[data-theme="light"] .cw-orb-star {
     border-top: 1px solid var(--hairline);
 }
 .think-panel.cw-stage.live[open] .cw-live-feed {
-    display: none;
+    display: flex !important;
 }
 
 .cw-step {

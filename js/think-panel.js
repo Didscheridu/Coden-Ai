@@ -43,6 +43,7 @@ function createOrbLoader() {
 export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …', startedAt = Date.now(), hint = true } = {}) {
     const el = document.createElement('details');
     el.className = 'think-panel live cw-stage';
+    el.open = true;
 
     const sum = document.createElement('summary');
     sum.className = 'cw-stage-head';
@@ -285,6 +286,7 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
             ended = false;
             finalSecs = null;
             el.classList.add('live');
+            el.open = true;
             liveFeed.hidden = false;
             startTimer();
         }
@@ -382,6 +384,7 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
             const s = finalSecs;
             const txt = buildSummaryText();
             el.classList.remove('live');
+            el.open = false;
             note.hidden = true;
             liveFeed.hidden = true;
             body.textContent = txt;

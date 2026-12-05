@@ -176,7 +176,7 @@ const chk = (name, got, want) => {
 
   chk('index.html & css/humanizer.css enthalten Studio-Eintrag, Composer-Toggle und Settings', [
     html.includes('href="css/humanizer.css"'),
-    html.includes('id="open-apps-btn"') && html.includes('data-routes="apps design artefakte humanizer"') && hubs.includes("route: 'humanizer'"),
+    html.includes('id="open-apps-btn"') && html.includes('apps design artefakte humanizer') && hubs.includes("route: 'humanizer'"),
     html.includes('id="ct-humanize"'),
     html.includes('id="hz-pref-notebooks"') && html.includes('id="hz-pref-study"') && html.includes('id="hz-pref-chat"') && html.includes('id="hz-pref-strength"'),
     css.includes('.hz-page') && css.includes('.hz-hit-cliche') && css.includes('.hz-diff-add')

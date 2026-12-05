@@ -1,6 +1,6 @@
-// js/live-learn.js – Live-Lernen mit Coden: Geteilte Tafel & gemeinsames Notizbuch mit Gemini 4 Live.
-// Nutzer können Dateien hochladen oder ein Thema erklären; Coden schreibt live mit animiertem Stift ("Stift von Coden"),
-// markiert wichtige Stellen, liest die aktuelle Seite und erklärt per Stimme (gemini-4-live) oder Text-Board-Modus.
+// js/live-learn.js – Vollbild-Lernsessions mit Coden auf reinem weißen Papier (#FFFFFF) & Gemini 4 Live.
+// Beim Öffnen einer Session klappt die linke Seitenleiste komplett ein, sodass das geteilte Notizbuch
+// die gesamte Webseite ausfüllt. Coden schreibt live mit animiertem Stift, markiert Stellen und liest die Seite.
 
 import { sharedLive } from './multimodal-live-prototype.js';
 import { generateAiResponse } from './api.js';
@@ -8,6 +8,8 @@ import { Storage } from './storage.js';
 import { toast } from './toast.js';
 import {
   BOARD_COLORS,
+  WHITE_PAPER_SWATCHES,
+  PAPER_TYPES,
   createBoardPage,
   planHandwritingBlock,
   interpolatePenPosition,
@@ -28,24 +30,80 @@ const h = (tag, attrs = {}, ...kids) => {
 };
 const ic = (name) => h('span', { class: 'material-symbols-outlined', 'aria-hidden': 'true', text: name });
 
-const STORE_KEY = 'coden_live_learn_v1';
+const SESSIONS_KEY = 'coden_live_sessions_v2';
+
+function loadSessions() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SESSIONS_KEY) || '[]');
+    if (Array.isArray(raw)) {
+      return raw.map(s => ({
+        ...s,
+        pages: Array.isArray(s.pages) && s.pages.length
+          ? s.pages.map(p => ({ ...p, paper: PAPER_TYPES.includes(p.paper) ? p.paper : 'grid' }))
+          : [createBoardPage('Seite 1', 'grid')]
+      }));
+    }
+  } catch (_) {}
+  return [];
+}
+
+function saveSessions(list) {
+  try {
+    const slim = list.slice(0, 24).map(s => ({
+      id: s.id,
+      subject: s.subject || 'Allgemein',
+      subjectColor: s.subjectColor || '#2563eb',
+      topic: s.topic || '',
+      updatedAt: s.updatedAt || new Date().toISOString(),
+      pageIndex: s.pageIndex || 0,
+      sources: (s.sources || []).slice(0, 8).map(src => ({
+        id: src.id, name: src.name, kind: src.kind, text: (src.text || '').slice(0, 6000), dataUrl: ''
+      })),
+      transcript: (s.transcript || []).slice(-30),
+      pages: (s.pages || []).slice(0, 12).map(p => ({
+        ...p,
+        paper: PAPER_TYPES.includes(p.paper) ? p.paper : 'grid',
+        blocks: (p.blocks || []).map(b => ({ ...b, progress: 1 })),
+        highlights: (p.highlights || []).map(hl => ({ ...hl, progress: 1 })),
+        strokes: (p.strokes || []).slice(-180)
+      }))
+    }));
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(slim));
+  } catch (_) {}
+}
+
+export function listLiveSessions() {
+  return loadSessions().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+}
+
+export function deleteLiveSession(sessionId) {
+  const next = loadSessions().filter(s => s.id !== sessionId);
+  saveSessions(next);
+  if (state.sessionId === sessionId) {
+    state.sessionId = null;
+  }
+}
 
 const state = {
+  sessionId: null,
+  subject: 'Allgemein',
+  subjectColor: '#2563eb',
+  topic: '',
   pages: [createBoardPage('Seite 1', 'grid')],
   pageIndex: 0,
-  topic: '',
   sources: [],        // [{ id, name, kind, text, dataUrl }]
   transcript: [],     // [{ role: 'user'|'ai'|'system', text, ts }]
   tool: 'pen',        // 'pen' | 'marker' | 'eraser'
-  penColor: '#60a5fa',
+  penColor: '#18181b',
   voice: 'Aoede',
+  companionOpen: typeof window !== 'undefined' ? window.innerWidth >= 980 : true,
   liveActive: false,
   livePhase: 'idle',
-  liveStatus: 'Bereit für Live-Lernen',
+  liveStatus: 'Bereit',
   codenBusy: false,
   readingPage: false,
   // Animierter Stift von Coden
-  pen: { visible: false, x: 90, y: 90, mode: 'write', label: 'Coden', color: '#60a5fa' },
+  pen: { visible: false, x: 90, y: 90, mode: 'write', label: 'Coden', color: '#1d4ed8' },
   queue: [],
   animRunning: false,
   canvasEl: null,
@@ -53,8 +111,81 @@ const state = {
   penEl: null,
   scanEl: null,
   snapshotTimer: null,
-  rerenderHost: null
+  rerenderHost: null,
+  onExit: null
 };
+
+export function openLiveSession({ sessionId = null, subject = 'Allgemein', subjectColor = '#2563eb', topic = '', paper = 'grid' } = {}) {
+  stopLiveSessionInternal();
+  state.queue = [];
+  state.animRunning = false;
+  state.pen.visible = false;
+
+  const all = loadSessions();
+  const existing = sessionId ? all.find(s => s.id === sessionId) : null;
+
+  if (existing) {
+    state.sessionId = existing.id;
+    state.subject = existing.subject || subject;
+    state.subjectColor = existing.subjectColor || subjectColor;
+    state.topic = existing.topic || '';
+    state.pages = existing.pages.length ? existing.pages : [createBoardPage('Seite 1', paper)];
+    state.pageIndex = Math.min(existing.pageIndex || 0, state.pages.length - 1);
+    state.sources = Array.isArray(existing.sources) ? existing.sources : [];
+    state.transcript = Array.isArray(existing.transcript) ? existing.transcript : [];
+  } else {
+    const id = 'ls_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const defaultPaper = /mathe|physik|chemie|informatik/i.test(subject) ? 'grid' : 'lined';
+    state.sessionId = id;
+    state.subject = String(subject || 'Allgemein').slice(0, 48);
+    state.subjectColor = subjectColor || '#2563eb';
+    state.topic = String(topic || '').slice(0, 120);
+    state.pages = [createBoardPage('Seite 1', PAPER_TYPES.includes(paper) ? paper : defaultPaper)];
+    state.pageIndex = 0;
+    state.sources = [];
+    state.transcript = [];
+    persistActiveSession();
+  }
+
+  state.companionOpen = typeof window !== 'undefined' ? window.innerWidth >= 980 : true;
+  state.liveStatus = 'Bereit';
+  return state.sessionId;
+}
+
+export function closeLiveSession() {
+  persistActiveSession();
+  stopLiveSessionInternal();
+  state.sessionId = null;
+}
+
+function stopLiveSessionInternal() {
+  if (state.liveActive || sharedLive.isSessionActive) {
+    try { sharedLive.stopSession(); } catch (_) {}
+  }
+  state.liveActive = false;
+  state.livePhase = 'idle';
+  if (state.snapshotTimer) { clearInterval(state.snapshotTimer); state.snapshotTimer = null; }
+}
+
+function persistActiveSession() {
+  if (!state.sessionId) return;
+  const all = loadSessions();
+  const entry = {
+    id: state.sessionId,
+    subject: state.subject,
+    subjectColor: state.subjectColor,
+    topic: state.topic,
+    updatedAt: new Date().toISOString(),
+    pageIndex: state.pageIndex,
+    pages: state.pages,
+    sources: state.sources,
+    transcript: state.transcript
+  };
+  const idx = all.findIndex(s => s.id === state.sessionId);
+  if (idx >= 0) all[idx] = entry;
+  else all.unshift(entry);
+  saveSessions(all);
+}
 
 function currentPage() {
   if (!state.pages.length) state.pages.push(createBoardPage('Seite 1', 'grid'));
@@ -62,82 +193,208 @@ function currentPage() {
   return state.pages[state.pageIndex];
 }
 
-function saveStateLight() {
-  try {
-    const slim = {
-      topic: state.topic,
-      pageIndex: state.pageIndex,
-      pages: state.pages.slice(0, 12).map(p => ({
-        ...p,
-        blocks: (p.blocks || []).map(b => ({ ...b, progress: 1 })),
-        highlights: (p.highlights || []).map(hl => ({ ...hl, progress: 1 })),
-        strokes: (p.strokes || []).slice(-120)
-      }))
-    };
-    localStorage.setItem(STORE_KEY, JSON.stringify(slim));
-  } catch (_) {}
+function resolveColor(name) {
+  if (typeof name === 'string' && name.startsWith('#')) return name;
+  return BOARD_COLORS[name] || BOARD_COLORS.ink;
 }
 
-function loadStateLight() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    if (raw && Array.isArray(raw.pages) && raw.pages.length) {
-      state.pages = raw.pages;
-      state.pageIndex = Math.min(raw.pageIndex || 0, raw.pages.length - 1);
-      state.topic = String(raw.topic || '');
-    }
-  } catch (_) {}
-}
-loadStateLight();
-
-function isLightTheme() {
-  return document.documentElement.dataset.theme === 'light';
-}
-
-function resolveColor(name, paper) {
-  if (paper === 'board') {
-    if (name === 'ink') return '#f8fafc';
-    return BOARD_COLORS[name] || '#93c5fd';
-  }
-  if (name === 'ink') return isLightTheme() ? '#18181b' : '#eef2f6';
-  return BOARD_COLORS[name] || '#60a5fa';
-}
-
+// IMMER reines weißes Papier (#FFFFFF) mit feinen Schulheft-Linien – egal ob Dark- oder Light-Mode
 function drawPaperBackground(ctx, w, h, paper) {
-  const light = isLightTheme();
-  if (paper === 'board') {
-    ctx.fillStyle = '#14221d';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
-    ctx.lineWidth = 1;
-    for (let y = 40; y < h; y += 36) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
-    return;
-  }
-
-  ctx.fillStyle = light ? '#fcfbf7' : '#151820';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
 
+  if (paper === 'blank') return;
+
   if (paper === 'grid') {
-    ctx.strokeStyle = light ? 'rgba(59, 130, 246, 0.11)' : 'rgba(148, 163, 184, 0.08)';
-    ctx.lineWidth = 1;
     const step = 28;
+    ctx.strokeStyle = '#e5ebf4';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
     for (let x = step; x < w; x += step) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, h);
     }
     for (let y = step; y < h; y += step) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(w, y + 0.5);
     }
+    ctx.stroke();
+
+    // Feiner linker Schulheft-Rand
+    ctx.strokeStyle = 'rgba(225, 29, 72, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(42.5, 0);
+    ctx.lineTo(42.5, h);
+    ctx.stroke();
   } else if (paper === 'lined') {
-    ctx.strokeStyle = light ? 'rgba(59, 130, 246, 0.14)' : 'rgba(148, 163, 184, 0.10)';
+    const step = 34;
+    ctx.strokeStyle = '#dbe5f4';
     ctx.lineWidth = 1;
-    for (let y = 48; y < h; y += 34) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    ctx.beginPath();
+    for (let y = 52; y < h; y += step) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(w, y + 0.5);
     }
-    // Seitenrand
-    ctx.strokeStyle = light ? 'rgba(239, 68, 68, 0.22)' : 'rgba(248, 113, 113, 0.20)';
-    ctx.beginPath(); ctx.moveTo(42, 0); ctx.lineTo(42, h); ctx.stroke();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(225, 29, 72, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(46.5, 0);
+    ctx.lineTo(46.5, h);
+    ctx.stroke();
+  }
+}
+
+function drawHighlightItem(ctx, hl) {
+  const p = Math.max(0, Math.min(1, hl.progress ?? 1));
+  if (p <= 0) return;
+
+  ctx.save();
+  if (hl.style === 'highlight') {
+    // Leuchtender Pastell-Textmarker auf weißem Papier
+    const markerFill = hl.color === 'emerald' ? 'rgba(52, 211, 153, 0.34)'
+      : hl.color === 'rose' ? 'rgba(251, 113, 133, 0.30)'
+      : hl.color === 'blue' ? 'rgba(96, 165, 250, 0.30)'
+      : 'rgba(253, 224, 71, 0.52)';
+    ctx.fillStyle = markerFill;
+    const w = hl.width * p;
+    const r = 6;
+    ctx.beginPath();
+    ctx.roundRect?.(hl.x, hl.y, w, hl.height, r) || ctx.rect(hl.x, hl.y, w, hl.height);
+    ctx.fill();
+  } else if (hl.style === 'underline') {
+    ctx.strokeStyle = resolveColor(hl.color);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const y = hl.y + hl.height - 2;
+    const endX = hl.x + hl.width * p;
+    ctx.moveTo(hl.x, y);
+    for (let x = hl.x; x <= endX; x += 14) {
+      ctx.lineTo(x, y + Math.sin(x * 0.14) * 1.4);
+    }
+    ctx.stroke();
+  } else if (hl.style === 'circle') {
+    ctx.strokeStyle = resolveColor(hl.color);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(
+      hl.x + hl.width / 2,
+      hl.y + hl.height / 2,
+      hl.width / 2 + 8,
+      hl.height / 2 + 6,
+      -0.04,
+      0,
+      Math.PI * 2 * p
+    );
+    ctx.stroke();
+  } else if (hl.style === 'arrow') {
+    ctx.strokeStyle = resolveColor(hl.color);
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    const x1 = Math.max(16, hl.x - 34);
+    const y1 = hl.y + hl.height / 2;
+    const x2 = x1 + (hl.x - 6 - x1) * p;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y1);
+    if (p > 0.75) {
+      ctx.moveTo(x2 - 8, y1 - 5);
+      ctx.lineTo(x2, y1);
+      ctx.lineTo(x2 - 8, y1 + 5);
+    }
+    ctx.stroke();
+  }
+
+  if (hl.label && p >= 0.85) {
+    ctx.font = '600 11.5px "Inter", system-ui, sans-serif';
+    const padX = 8;
+    const tw = ctx.measureText(hl.label).width;
+    const bx = Math.min(hl.x + hl.width + 8, (ctx.canvas.width / (window.devicePixelRatio || 1)) - tw - 24);
+    const by = Math.max(14, hl.y + 2);
+    ctx.fillStyle = '#18181b';
+    ctx.beginPath();
+    ctx.roundRect?.(bx, by, tw + padX * 2, 21, 6) || ctx.rect(bx, by, tw + padX * 2, 21);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(hl.label, bx + padX, by + 14.5);
+  }
+  ctx.restore();
+}
+
+function drawBlockItem(ctx, block) {
+  const p = Math.max(0, Math.min(1, block.progress ?? 1));
+  const visibleChars = Math.round(p * (block.totalChars || 1));
+  if (visibleChars <= 0) return;
+
+  ctx.save();
+  // Dezente Karte auf weißem Papier für Formeln & Merksätze
+  if (block.kind === 'formula' || block.kind === 'note') {
+    ctx.fillStyle = block.kind === 'formula' ? 'rgba(4, 120, 87, 0.07)' : 'rgba(245, 158, 11, 0.11)';
+    ctx.strokeStyle = block.kind === 'formula' ? 'rgba(4, 120, 87, 0.30)' : 'rgba(217, 119, 6, 0.34)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.roundRect?.(block.x - 12, block.y - 8, block.width + 20, block.height + 6, 10)
+      || ctx.rect(block.x - 12, block.y - 8, block.width + 20, block.height + 6);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  const weight = block.kind === 'heading' ? '700' : block.kind === 'formula' ? '600' : '500';
+  const family = block.kind === 'formula'
+    ? '"JetBrains Mono", ui-monospace, monospace'
+    : '"Kalam", "Caveat", "Inter", system-ui, sans-serif';
+  ctx.font = `${weight} ${block.fontSize}px ${family}`;
+  ctx.fillStyle = resolveColor(block.color);
+  ctx.textBaseline = 'top';
+
+  let rem = visibleChars;
+  for (let i = 0; i < (block.lines || []).length; i++) {
+    if (rem <= 0) break;
+    const line = block.lines[i];
+    const slice = line.slice(0, rem);
+    ctx.fillText(slice, block.x, block.y + i * block.lineHeight);
+    rem -= line.length;
+  }
+
+  if (block.kind === 'heading' && p > 0.35) {
+    ctx.strokeStyle = 'rgba(29, 78, 216, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const uY = block.y + block.height - 2;
+    ctx.moveTo(block.x, uY);
+    ctx.lineTo(block.x + Math.min(340, block.width) * Math.min(1, p * 1.15), uY);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawUserStrokes(ctx, strokes) {
+  for (const st of strokes || []) {
+    if (!st.points || st.points.length < 2) continue;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (st.tool === 'eraser') {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 20;
+    } else if (st.tool === 'marker') {
+      ctx.strokeStyle = st.color || '#facc15';
+      ctx.globalAlpha = 0.34;
+      ctx.lineWidth = st.width || 16;
+    } else {
+      ctx.strokeStyle = st.color || '#18181b';
+      ctx.lineWidth = st.width || 2.6;
+    }
+    ctx.beginPath();
+    ctx.moveTo(st.points[0].x, st.points[0].y);
+    for (let i = 1; i < st.points.length; i++) {
+      const prev = st.points[i - 1];
+      const pt = st.points[i];
+      ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + pt.x) / 2, (prev.y + pt.y) / 2);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -153,243 +410,25 @@ function redrawCanvas() {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawPaperBackground(ctx, w, h, page.paper);
-
-  // Seitentitel oben dezent
-  ctx.font = '600 12px var(--font-main, Inter, system-ui, sans-serif)';
-  ctx.fillStyle = page.paper === 'board' ? 'rgba(248,250,252,0.48)' : (isLightTheme() ? 'rgba(24,24,27,0.42)' : 'rgba(226,232,240,0.4)');
-  ctx.fillText(page.title + (state.topic ? ` · ${state.topic}` : ''), 18, 24);
-
-  // 1) Markierungen von Coden (unter dem Text bei highlight)
-  for (const hl of page.highlights || []) {
-    const p = Math.max(0, Math.min(1, hl.progress ?? 1));
-    const col = resolveColor(hl.color, page.paper);
-    ctx.save();
-    if (hl.style === 'highlight') {
-      ctx.fillStyle = col;
-      ctx.globalAlpha = 0.24;
-      const rw = hl.width * p;
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(hl.x, hl.y, rw, hl.height, 6) : ctx.fillRect(hl.x, hl.y, rw, hl.height);
-      ctx.fill();
-    } else if (hl.style === 'underline') {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 3;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(hl.x, hl.y + hl.height - 2);
-      ctx.lineTo(hl.x + hl.width * p, hl.y + hl.height - 2);
-      ctx.stroke();
-    } else if (hl.style === 'circle') {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.ellipse(hl.x + hl.width / 2, hl.y + hl.height / 2, hl.width / 2 + 8, hl.height / 2 + 5, -0.04, 0, Math.PI * 2 * p);
-      ctx.stroke();
-    } else if (hl.style === 'arrow') {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 2.5;
-      ctx.lineCap = 'round';
-      const ax0 = Math.max(12, hl.x - 36);
-      const ay = hl.y + hl.height / 2;
-      const ax1 = ax0 + (hl.x - 6 - ax0) * p;
-      ctx.beginPath();
-      ctx.moveTo(ax0, ay);
-      ctx.lineTo(ax1, ay);
-      if (p > 0.85) {
-        ctx.lineTo(ax1 - 7, ay - 5);
-        ctx.moveTo(ax1, ay);
-        ctx.lineTo(ax1 - 7, ay + 5);
-      }
-      ctx.stroke();
-    }
-    if (hl.label && p > 0.75) {
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = col;
-      ctx.font = '600 12px var(--font-main, Inter, system-ui, sans-serif)';
-      ctx.fillText(hl.label, hl.x + hl.width + 10, hl.y + hl.height * 0.72);
-    }
-    ctx.restore();
-  }
-
-  // 2) Schreib-Blöcke (von Coden animiert oder getippt)
-  for (const b of page.blocks || []) {
-    const p = Math.max(0, Math.min(1, b.progress ?? 1));
-    const visibleChars = Math.round(p * (b.totalChars || 1));
-    const col = resolveColor(b.color, page.paper);
-
-    ctx.save();
-    if (b.kind === 'formula' || b.kind === 'note') {
-      ctx.fillStyle = page.paper === 'board'
-        ? 'rgba(255,255,255,0.06)'
-        : (isLightTheme() ? 'rgba(59,130,246,0.06)' : 'rgba(96,165,250,0.08)');
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.85;
-      ctx.lineWidth = 1.25;
-      const boxX = b.x - 12;
-      const boxY = b.y - 6;
-      const boxW = Math.min(w - boxX - 24, b.width + 20);
-      const boxH = b.height + 2;
-      if (ctx.roundRect) {
-        ctx.beginPath(); ctx.roundRect(boxX, boxY, boxW, boxH, 10); ctx.fill(); ctx.stroke();
-      } else {
-        ctx.fillRect(boxX, boxY, boxW, boxH);
-      }
-      ctx.globalAlpha = 1;
-    }
-
-    const weight = b.kind === 'heading' ? '700' : b.kind === 'formula' ? '600' : '500';
-    const fam = b.kind === 'formula'
-      ? 'ui-monospace, SFMono-Regular, Menlo, monospace'
-      : '"Caveat", "Segoe Print", "Bradley Hand", "Inter", system-ui, sans-serif';
-    ctx.font = `${weight} ${b.fontSize}px ${fam}`;
-    ctx.fillStyle = col;
-    ctx.textBaseline = 'top';
-
-    let rem = visibleChars;
-    for (let li = 0; li < (b.lines || []).length; li++) {
-      if (rem <= 0) break;
-      const slice = b.lines[li].slice(0, rem);
-      rem -= b.lines[li].length;
-      ctx.fillText(slice, b.x, b.y + li * b.lineHeight);
-    }
-    ctx.restore();
-  }
-
-  // 3) Nutzer-Freihandstriche
-  for (const st of page.strokes || []) {
-    if (!st.points || st.points.length < 2) continue;
-    ctx.save();
-    ctx.strokeStyle = st.tool === 'eraser'
-      ? (page.paper === 'board' ? '#14221d' : (isLightTheme() ? '#fcfbf7' : '#151820'))
-      : st.color;
-    ctx.lineWidth = st.tool === 'marker' ? 14 : st.tool === 'eraser' ? 20 : (st.width || 2.8);
-    ctx.globalAlpha = st.tool === 'marker' ? 0.28 : 1;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(st.points[0].x, st.points[0].y);
-    for (let i = 1; i < st.points.length; i++) {
-      ctx.lineTo(st.points[i].x, st.points[i].y);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Leere Tafel Einladung
-  if (!page.blocks.length && !page.strokes.length) {
-    ctx.save();
-    ctx.fillStyle = page.paper === 'board' ? 'rgba(248,250,252,0.42)' : (isLightTheme() ? 'rgba(24,24,27,0.38)' : 'rgba(226,232,240,0.34)');
-    ctx.font = '500 15px var(--font-main, Inter, system-ui, sans-serif)';
-    ctx.textAlign = 'center';
-    ctx.fillText('Zeichne hier selbst, lade Material hoch oder starte Live-Lernen – Coden schreibt live mit.', w / 2, h / 2 - 8);
-    ctx.restore();
-  }
-
+  for (const hl of page.highlights || []) drawHighlightItem(ctx, hl);
+  for (const blk of page.blocks || []) drawBlockItem(ctx, blk);
+  drawUserStrokes(ctx, page.strokes);
   ctx.restore();
-  syncPenOverlay();
 }
 
-function syncPenOverlay() {
+function updatePenOverlay() {
   const el = state.penEl;
-  const cv = state.canvasEl;
-  if (!el || !cv) return;
+  if (!el) return;
   if (!state.pen.visible) {
     el.classList.remove('active');
     return;
   }
-  const rect = cv.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const scaleX = rect.width / (cv.width / dpr || 1);
-  const scaleY = rect.height / (cv.height / dpr || 1);
-  el.style.transform = `translate3d(${Math.round(state.pen.x * scaleX)}px, ${Math.round(state.pen.y * scaleY)}px, 0)`;
-  el.style.setProperty('--pen-color', state.pen.color || '#60a5fa');
-  el.dataset.mode = state.pen.mode || 'write';
+  el.classList.add('active');
+  el.classList.toggle('is-highlight', state.pen.mode === 'highlight');
+  el.style.transform = `translate3d(${Math.round(state.pen.x)}px, ${Math.round(state.pen.y)}px, 0)`;
+  el.style.setProperty('--pen-color', state.pen.color || '#1d4ed8');
   const lbl = el.querySelector('.ll-pen-label');
   if (lbl) lbl.textContent = state.pen.label || 'Coden';
-  el.classList.add('active');
-}
-
-function enqueueBoardAnimation(job) {
-  state.queue.push(job);
-  if (!state.animRunning) runAnimationQueue();
-}
-
-function runAnimationQueue() {
-  if (!state.queue.length) {
-    state.animRunning = false;
-    setTimeout(() => {
-      if (!state.animRunning) {
-        state.pen.visible = false;
-        syncPenOverlay();
-      }
-    }, 900);
-    saveStateLight();
-    return;
-  }
-  state.animRunning = true;
-  const job = state.queue.shift();
-  const page = currentPage();
-
-  if (job.type === 'write') {
-    const cvWidth = state.canvasEl ? (state.canvasEl.width / Math.min(window.devicePixelRatio || 1, 2)) : 820;
-    const block = planHandwritingBlock(page, {
-      text: job.text,
-      kind: job.kind,
-      color: job.color,
-      canvasWidth: cvWidth
-    });
-    page.blocks.push(block);
-    const durationMs = Math.min(2600, Math.max(550, block.totalChars * 26));
-    const t0 = performance.now();
-    state.pen.visible = true;
-    state.pen.mode = 'write';
-    state.pen.label = 'Coden schreibt';
-    state.pen.color = resolveColor(block.color, page.paper);
-
-    const step = (now) => {
-      const p = Math.min(1, (now - t0) / durationMs);
-      block.progress = p;
-      const pos = interpolatePenPosition(block, p);
-      state.pen.x = pos.x;
-      state.pen.y = pos.y;
-      redrawCanvas();
-      if (p < 1) requestAnimationFrame(step);
-      else runAnimationQueue();
-    };
-    requestAnimationFrame(step);
-  } else if (job.type === 'highlight') {
-    const hl = findHighlightTarget(page, job);
-    page.highlights.push(hl);
-    const durationMs = 680;
-    const t0 = performance.now();
-    state.pen.visible = true;
-    state.pen.mode = 'highlight';
-    state.pen.label = 'Coden markiert';
-    state.pen.color = resolveColor(hl.color, page.paper);
-
-    const step = (now) => {
-      const p = Math.min(1, (now - t0) / durationMs);
-      hl.progress = p;
-      state.pen.x = hl.x + hl.width * p;
-      state.pen.y = hl.y + hl.height * 0.5;
-      redrawCanvas();
-      if (p < 1) requestAnimationFrame(step);
-      else runAnimationQueue();
-    };
-    requestAnimationFrame(step);
-  } else {
-    runAnimationQueue();
-  }
-}
-
-function captureCanvasJpeg() {
-  const cv = state.canvasEl;
-  if (!cv) return '';
-  try {
-    return cv.toDataURL('image/jpeg', 0.78);
-  } catch (_) {
-    return '';
-  }
 }
 
 function triggerPageScanVisual() {
@@ -402,50 +441,171 @@ function triggerPageScanVisual() {
   setTimeout(() => {
     state.readingPage = false;
     state.scanEl?.classList.remove('scanning');
-  }, 1250);
+  }, 1500);
+}
+
+function animateBlockWrite(block) {
+  return new Promise((resolve) => {
+    const duration = Math.min(2400, Math.max(600, block.totalChars * 26));
+    const t0 = performance.now();
+    state.pen.visible = true;
+    state.pen.mode = 'write';
+    state.pen.color = resolveColor(block.color);
+    state.pen.label = 'Coden schreibt …';
+
+    function frame(now) {
+      const p = Math.min(1, (now - t0) / duration);
+      block.progress = p;
+      const pos = interpolatePenPosition(block, p);
+      state.pen.x = pos.x;
+      state.pen.y = pos.y;
+      redrawCanvas();
+      updatePenOverlay();
+      if (p < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        resolve();
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+function animateHighlightDraw(hl) {
+  return new Promise((resolve) => {
+    const duration = 560;
+    const t0 = performance.now();
+    state.pen.visible = true;
+    state.pen.mode = 'highlight';
+    state.pen.color = '#d97706';
+    state.pen.label = 'Coden markiert …';
+
+    function frame(now) {
+      const p = Math.min(1, (now - t0) / duration);
+      hl.progress = p;
+      state.pen.x = hl.x + hl.width * p;
+      state.pen.y = hl.y + hl.height * 0.55;
+      redrawCanvas();
+      updatePenOverlay();
+      if (p < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        resolve();
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+async function drainAnimationQueue() {
+  if (state.animRunning) return;
+  state.animRunning = true;
+  while (state.queue.length) {
+    const job = state.queue.shift();
+    const page = currentPage();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const canvasW = state.canvasEl ? (state.canvasEl.width / dpr) : 920;
+
+    if (job.type === 'write') {
+      const block = planHandwritingBlock(page, {
+        text: job.text,
+        kind: job.kind,
+        color: job.color,
+        by: 'coden',
+        canvasWidth: canvasW
+      });
+      const canvasH = state.canvasEl ? (state.canvasEl.height / dpr) : 640;
+      if (block.y + block.height > canvasH - 36) {
+        const nextIdx = state.pages.length + 1;
+        state.pages.push(createBoardPage(`Seite ${nextIdx}`, page.paper));
+        state.pageIndex = state.pages.length - 1;
+        const fresh = currentPage();
+        const freshBlock = planHandwritingBlock(fresh, {
+          text: job.text, kind: job.kind, color: job.color, by: 'coden', canvasWidth: canvasW
+        });
+        fresh.blocks.push(freshBlock);
+        state.rerenderHost?.();
+        await animateBlockWrite(freshBlock);
+      } else {
+        page.blocks.push(block);
+        await animateBlockWrite(block);
+      }
+      persistActiveSession();
+    } else if (job.type === 'highlight') {
+      const hl = findHighlightTarget(page, job);
+      page.highlights.push(hl);
+      await animateHighlightDraw(hl);
+      persistActiveSession();
+    }
+  }
+  setTimeout(() => {
+    if (!state.animRunning && !state.queue.length) {
+      state.pen.visible = false;
+      updatePenOverlay();
+    }
+  }, 1100);
+  state.animRunning = false;
+}
+
+function enqueueBoardAnimation(job) {
+  state.queue.push(job);
+  drainAnimationQueue();
+}
+
+function captureCanvasJpeg() {
+  if (!state.canvasEl) return null;
+  try {
+    return state.canvasEl.toDataURL('image/jpeg', 0.78);
+  } catch (_) {
+    return null;
+  }
 }
 
 function addTranscript(role, text) {
   const clean = String(text || '').trim();
   if (!clean) return;
   const last = state.transcript[state.transcript.length - 1];
-  if (last && last.role === role && Date.now() - last.ts < 3500 && last.text.length < 280) {
-    last.text = (last.text + ' ' + clean).trim();
+  if (last && last.role === role && Date.now() - last.ts < 5500 && role === 'ai') {
+    last.text += (last.text.endsWith(' ') ? '' : ' ') + clean;
     last.ts = Date.now();
   } else {
     state.transcript.push({ role, text: clean, ts: Date.now() });
     if (state.transcript.length > 40) state.transcript.shift();
   }
+  persistActiveSession();
   updateTranscriptDom();
 }
 
 function updateTranscriptDom() {
-  const box = document.getElementById('ll-transcript');
-  if (!box) return;
-  box.replaceChildren();
+  const list = document.getElementById('ll-transcript-list');
+  if (!list) return;
+  list.replaceChildren();
   if (!state.transcript.length) {
-    box.append(h('div', { class: 'll-empty-tx', text: 'Sobald du sprichst oder ein Thema erklärst, erscheint hier das Live-Protokoll.' }));
+    list.append(h('div', { class: 'll-empty-feed', text: 'Erkläre ein Thema, lade ein Arbeitsblatt hoch oder starte Gemini 4 Live – Coden schreibt live auf dein weißes Blatt.' }));
     return;
   }
   for (const item of state.transcript) {
-    box.append(h('div', { class: `ll-tx-row ${item.role}` },
-      h('span', { class: 'll-tx-who', text: item.role === 'ai' ? 'Coden' : item.role === 'user' ? 'Du' : 'Tafel' }),
-      h('span', { class: 'll-tx-txt', text: item.text })
+    list.append(h('div', { class: `ll-msg is-${item.role}` },
+      h('span', { class: 'll-msg-who', text: item.role === 'user' ? 'Du' : item.role === 'ai' ? 'Coden' : 'Blatt' }),
+      h('p', { text: item.text })
     ));
   }
-  box.scrollTop = box.scrollHeight;
+  list.scrollTop = list.scrollHeight;
 }
 
 function updateLiveStatusDom() {
-  const pill = document.getElementById('ll-status-text');
-  if (pill) pill.textContent = state.liveStatus;
+  const badge = document.getElementById('ll-live-status');
+  if (badge) {
+    badge.textContent = state.liveStatus;
+    badge.className = `ll-status-pill${state.liveActive ? ' is-live' : state.codenBusy ? ' is-busy' : ''}`;
+  }
   const btn = document.getElementById('ll-live-toggle');
   if (btn) {
     btn.classList.toggle('live-on', state.liveActive);
-    const label = btn.querySelector('.ll-live-label');
-    const icon = btn.querySelector('.material-symbols-outlined');
-    if (label) label.textContent = state.liveActive ? 'Live beenden' : 'Live-Lernen starten';
-    if (icon) icon.textContent = state.liveActive ? 'call_end' : 'graphic_eq';
+    const lbl = btn.querySelector('.ll-live-label');
+    if (lbl) lbl.textContent = state.liveActive ? 'Live beenden' : 'Live sprechen';
+    const ico = btn.querySelector('.material-symbols-outlined');
+    if (ico) ico.textContent = state.liveActive ? 'call_end' : 'graphic_eq';
   }
 }
 
@@ -456,28 +616,26 @@ function buildLiveTutorSystem() {
     : '';
   const page = currentPage();
   const boardText = page.blocks.length
-    ? '\nAKTUELL AUF DER TAFEL:\n' + page.blocks.map(b => b.text).join('\n')
+    ? '\nAKTUELL AUF DEM BLATT:\n' + page.blocks.map(b => b.text).join('\n')
     : '';
 
-  return `Du bist "Coden", ein warmherziger, hochkompetenter Live-Lernbegleiter (powered by Gemini 4 Live).
-Du teilst dir mit ${name} eine interaktive Tafel / ein Notizbuch.
+  return `Du bist "Coden", ein warmherziger, kompetenter Live-Lernbegleiter (Gemini 4 Live).
+Ihr seid in einer Vollbild-Lernsession im Fach "${state.subject}" und teilt euch ein weißes Notizbuchblatt.
 SO ARBEITEST DU LIVE:
-1. Sprich in klaren, freundlichen, gut verständlichen deutschen Sätzen (nie zu lang am Stück).
-2. WÄHREND DU ERKLÄRST, nutze aktiv deine Tafel-Werkzeuge:
-   - Rufe "tafel_schreiben" auf, um Überschriften (kind: "heading"), Rechenschritte ("step"), Formeln ("formula") oder Merksätze ("note") live mit deinem animierten Stift auf die Seite zu schreiben.
-   - Rufe "tafel_markieren" auf, um einen wichtigen Begriff auf der Tafel hervorzuheben, zu unterstreichen oder einzukreisen.
-   - Rufe "seite_lesen" auf, wenn du die Handschrift oder das aktuelle Tafelbild frisch sehen möchtest.
-   - Rufe "tafel_loeschen" mit mode: "new_page" auf, wenn ihr ein neues Kapitel beginnt.
-3. Stelle kurze Verständnisfragen und lobe echte Fortschritte.
-${state.topic ? `AKTUELLES THEMA: ${state.topic}\n` : ''}${srcContext}${boardText}`;
+1. Sprich in klaren, freundlichen, gut verständlichen deutschen Sätzen.
+2. WÄHREND DU ERKLÄRST, nutze aktiv deine Blatt-Werkzeuge:
+   - Rufe "tafel_schreiben" auf, um Überschriften (kind: "heading"), Schritte ("step"), Formeln ("formula") oder Merksätze ("note") live mit deinem Stift auf das Papier zu schreiben.
+   - Rufe "tafel_markieren" auf, um wichtige Begriffe gelb hervorzuheben, zu unterstreichen oder einzukreisen.
+   - Rufe "seite_lesen" auf, wenn du die aktuelle Seite frisch lesen willst.
+   - Rufe "tafel_loeschen" mit mode: "new_page" auf, wenn ihr eine neue Seite anfangt.
+3. Stelle kurze Verständnisfragen und geh auf ${name}s Tempo ein.
+${state.topic ? `THEMA DER SESSION: ${state.topic}\n` : ''}${srcContext}${boardText}`;
 }
 
 async function toggleGeminiLiveSession() {
   if (state.liveActive || sharedLive.isSessionActive) {
-    sharedLive.stopSession();
-    state.liveActive = false;
-    state.liveStatus = 'Live-Sitzung beendet';
-    if (state.snapshotTimer) { clearInterval(state.snapshotTimer); state.snapshotTimer = null; }
+    stopLiveSessionInternal();
+    state.liveStatus = 'Beendet';
     updateLiveStatusDom();
     return;
   }
@@ -492,16 +650,14 @@ async function toggleGeminiLiveSession() {
     voice: state.voice,
     system: buildLiveTutorSystem(),
     greeting: state.topic
-      ? `Hallo Coden! Wir starten jetzt Live-Lernen zum Thema „${state.topic}“. Begrüße mich kurz, schreib die Überschrift mit tafel_schreiben auf unsere Tafel und starte mit dem ersten klaren Schritt.`
-      : 'Hallo Coden! Ich bin auf unserer gemeinsamen Live-Lernen-Tafel. Begrüße mich kurz auf Deutsch und frag mich, welches Thema oder welche Datei wir heute zusammen durchgehen wollen.',
+      ? `Hallo Coden! Wir starten unsere Lernsession im Fach ${state.subject} zum Thema „${state.topic}“. Begrüße mich kurz, schreib die Überschrift mit tafel_schreiben auf unser Blatt und erkläre den ersten Schritt.`
+      : `Hallo Coden! Wir sind in unserer Lernsession für ${state.subject}. Begrüße mich kurz auf Deutsch und frag mich, welches Thema oder Arbeitsblatt wir heute angehen wollen.`,
     onStatus: (text, phase) => {
       state.liveStatus = text;
       state.livePhase = phase;
       updateLiveStatusDom();
     },
-    onTranscript: ({ role, text }) => {
-      addTranscript(role, text);
-    },
+    onTranscript: ({ role, text }) => addTranscript(role, text),
     onToolCall: async (fc) => {
       const args = fc.args || {};
       if (fc.name === 'tafel_schreiben' && args.text) {
@@ -509,9 +665,9 @@ async function toggleGeminiLiveSession() {
           type: 'write',
           text: String(args.text),
           kind: args.kind || 'body',
-          color: args.color || 'blue'
+          color: args.color || 'ink'
         });
-        addTranscript('system', `Schreibt auf Tafel: ${args.text}`);
+        addTranscript('system', `Schreibt: ${args.text}`);
         return { ok: true, written: true };
       }
       if (fc.name === 'tafel_markieren' && args.targetText) {
@@ -537,6 +693,7 @@ async function toggleGeminiLiveSession() {
           p.strokes = [];
         }
         redrawCanvas();
+        persistActiveSession();
         state.rerenderHost?.();
         return { ok: true };
       }
@@ -544,20 +701,17 @@ async function toggleGeminiLiveSession() {
         triggerPageScanVisual();
         const img = captureCanvasJpeg();
         if (img) sharedLive.sendImage(img);
-        addTranscript('system', 'Coden liest die aktuelle Seite …');
+        addTranscript('system', 'Coden liest deine Seite …');
         return { ok: true, snapshotSent: !!img };
       }
       return { ok: false };
     },
     onReady: (live) => {
-      state.liveStatus = 'Gemini 4 Live aktiv · Sprich einfach los';
+      state.liveStatus = 'Gemini 4 Live aktiv';
       updateLiveStatusDom();
-      // Erste Seite und ggf. hochgeladene Bilder direkt mitsenden
       const snap = captureCanvasJpeg();
       if (snap) live.sendImage(snap);
-      for (const s of state.sources.filter(x => x.dataUrl)) {
-        live.sendImage(s.dataUrl);
-      }
+      for (const s of state.sources.filter(x => x.dataUrl)) live.sendImage(s.dataUrl);
       if (state.snapshotTimer) clearInterval(state.snapshotTimer);
       state.snapshotTimer = setInterval(() => {
         if (!state.liveActive || !sharedLive.isSessionActive) return;
@@ -568,37 +722,38 @@ async function toggleGeminiLiveSession() {
     onEnd: () => {
       state.liveActive = false;
       state.livePhase = 'idle';
-      state.liveStatus = 'Bereit für Live-Lernen';
+      state.liveStatus = 'Bereit';
       if (state.snapshotTimer) { clearInterval(state.snapshotTimer); state.snapshotTimer = null; }
       updateLiveStatusDom();
     }
   });
 }
 
-// Text-/Tafel-Erklärung mit Coden (funktioniert auch ohne Mikrofon – Coden schreibt live Schritt für Schritt an die Tafel!)
 async function askCodenOnBoard(promptText) {
   const q = String(promptText || state.topic || '').trim();
   if (!q) {
-    toast('Gib zuerst ein Thema oder eine Frage ein.', { type: 'info' });
+    toast('Gib kurz ein Thema oder eine Frage ein.', { type: 'info' });
     return;
   }
-  state.topic = q.slice(0, 120);
+  if (!state.topic) {
+    state.topic = q.slice(0, 120);
+    persistActiveSession();
+  }
   if (state.liveActive && sharedLive.isSessionActive) {
-    sharedLive.sendNote(`Bitte erkläre mir jetzt auf unserer Tafel: ${q}`, true);
+    sharedLive.sendNote(`Bitte erkläre mir jetzt auf unserem Blatt: ${q}`, true);
     addTranscript('user', q);
     return;
   }
 
   state.codenBusy = true;
-  state.liveStatus = 'Coden schreibt an der Tafel …';
+  state.liveStatus = 'Coden schreibt …';
   updateLiveStatusDom();
   addTranscript('user', q);
 
-  // Sofortiges visuelles Feedback: Coden setzt den Stift an und schreibt die Überschrift
   enqueueBoardAnimation({ type: 'write', kind: 'heading', color: 'blue', text: q });
 
   const srcSummary = state.sources.map(s => `${s.name}: ${(s.text || '').slice(0, 2000)}`).join('\n\n');
-  const sys = `Du bist Coden auf einer geteilten Lern-Tafel. Die Überschrift steht bereits oben. Erstelle jetzt 3–5 klare, schrittweise Tafel-Einträge auf Deutsch.
+  const sys = `Du bist Coden auf einem geteilten weißen Notizbuchblatt im Fach ${state.subject}. Die Überschrift steht bereits oben. Erstelle jetzt 3–5 klare, schrittweise Notizbuch-Einträge auf Deutsch.
 Antworte AUSSCHLIESSLICH mit gültigem JSON:
 {
   "spoken": "Kurze, warme Erklärung in 2–3 Sätzen",
@@ -613,7 +768,7 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
   try {
     const aiPromise = generateAiResponse([
       { role: 'system', content: sys },
-      { role: 'user', content: `THEMA / FRAGE: ${q}${srcSummary ? `\n\nHOCHGELADENES MATERIAL:\n${srcSummary}` : ''}` }
+      { role: 'user', content: `FACH: ${state.subject}\nTHEMA / FRAGE: ${q}${srcSummary ? `\n\nMATERIAL:\n${srcSummary}` : ''}` }
     ], 'flash');
     const timeoutPromise = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000));
     const raw = await Promise.race([aiPromise, timeoutPromise]);
@@ -645,18 +800,17 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
         });
       }
     }
-  } catch (err) {
-    // Themenbewusster lokaler Tafel-Aufbau, falls API nicht erreichbar / ohne Login
+  } catch (_) {
     const isPythagoras = /pythagoras/i.test(q);
     const stepText = isPythagoras
       ? '1. Gilt in jedem rechtwinkligen Dreieck (rechter Winkel = 90°)'
-      : `1. Grundidee von „${q}“ in eigenen Worten strukturieren`;
+      : `1. Grundidee von „${q}“ im Fach ${state.subject} klar festhalten`;
     const formulaText = isPythagoras
       ? 'a² + b² = c²   (Kathete² + Kathete² = Hypotenuse²)'
       : 'Prinzip → Beispiel → Anwendung prüfen';
     const noteText = isPythagoras
       ? 'Merksatz: c ist immer die längste Seite gegenüber vom 90°-Winkel.'
-      : 'Tipp: Zeichne direkt mit dem Stift dazu oder starte Live-Lernen per Stimme.';
+      : 'Schreibe oder zeichne direkt dazu – oder starte Live sprechen.';
     enqueueBoardAnimation({ type: 'write', kind: 'step', color: 'ink', text: stepText });
     enqueueBoardAnimation({ type: 'write', kind: 'formula', color: 'emerald', text: formulaText });
     enqueueBoardAnimation({ type: 'write', kind: 'note', color: 'amber', text: noteText });
@@ -668,11 +822,11 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
       label: 'Wichtig!'
     });
     addTranscript('ai', isPythagoras
-      ? 'Ich habe den Satz des Pythagoras Schritt für Schritt an die Tafel geschrieben und die Kernformel a² + b² = c² markiert. Sollen wir zusammen ein Zahlenbeispiel rechnen?'
-      : `Ich habe „${q}“ schon an die Tafel geschrieben und den Fokus markiert. Du kannst direkt mitzeichnen oder per Stimme weiterfragen.`);
+      ? 'Ich habe den Satz des Pythagoras auf dein Blatt geschrieben und a² + b² = c² markiert. Wollen wir zusammen ein Rechenbeispiel machen?'
+      : `Ich habe „${q}“ übersichtlich auf dein Blatt geschrieben und das Wichtigste markiert.`);
   } finally {
     state.codenBusy = false;
-    state.liveStatus = state.liveActive ? 'Gemini 4 Live aktiv' : 'Bereit für Live-Lernen';
+    state.liveStatus = state.liveActive ? 'Gemini 4 Live aktiv' : 'Bereit';
     updateLiveStatusDom();
   }
 }
@@ -701,6 +855,7 @@ async function handleFileUpload(files, rerender) {
       toast(`Datei „${file.name}“ hinzugefügt.`, { type: 'ok' });
     }
   }
+  persistActiveSession();
   rerender();
 }
 
@@ -726,8 +881,8 @@ function attachCanvasPointerEvents(cv) {
     const pt = posOf(ev);
     activeStroke = {
       tool: state.tool,
-      color: state.penColor,
-      width: state.tool === 'marker' ? 14 : 2.8,
+      color: state.tool === 'marker' ? '#facc15' : state.penColor,
+      width: state.tool === 'marker' ? 16 : 2.6,
       points: [pt]
     };
     currentPage().strokes.push(activeStroke);
@@ -744,7 +899,7 @@ function attachCanvasPointerEvents(cv) {
     if (!drawing) return;
     drawing = false;
     activeStroke = null;
-    saveStateLight();
+    persistActiveSession();
   };
   cv.addEventListener('pointerup', finish);
   cv.addEventListener('pointercancel', finish);
@@ -760,81 +915,52 @@ function resizeCanvasToStage(cv, stage) {
   cv.height = Math.floor(h * dpr);
   cv.style.width = `${w}px`;
   cv.style.height = `${h}px`;
-  state.ctx = cv.getContext('2d');
   redrawCanvas();
 }
 
-export function renderLiveLearnTab(onRerender) {
+export function renderLiveSessionFullscreen(onRerender, onExit) {
   state.rerenderHost = onRerender;
+  state.onExit = onExit;
   const page = currentPage();
-  const root = h('div', { class: 'll-root' });
 
-  // 1) Kompakte Aktionsleiste oben
   const fileInput = h('input', {
     type: 'file',
-    multiple: true,
     accept: 'image/*,.txt,.md,.csv,.json,.pdf',
+    multiple: true,
     style: 'display:none',
-    onchange: (e) => { handleFileUpload(e.target.files, onRerender); e.target.value = ''; }
+    onchange: (e) => handleFileUpload(e.target.files, onRerender)
   });
 
-  const topicInput = h('input', {
+  const titleInput = h('input', {
     type: 'text',
-    class: 'll-topic-input',
-    placeholder: 'Thema erklären oder Frage an Coden auf der Tafel …',
+    class: 'll-fs-title-input',
+    placeholder: 'Session-Thema benennen …',
     value: state.topic,
-    oninput: (e) => { state.topic = e.target.value; }
+    'aria-label': 'Session-Thema',
+    oninput: (e) => {
+      state.topic = e.target.value.slice(0, 120);
+      persistActiveSession();
+    }
   });
 
-  const topicForm = h('form', {
-    class: 'll-topic-form',
-    onsubmit: (e) => { e.preventDefault(); askCodenOnBoard(topicInput.value); }
-  },
-    topicInput,
-    h('button', { type: 'submit', class: 'll-btn', title: 'Coden schreibt die Erklärung live an die Tafel' },
-      ic('draw'), h('span', { text: 'An die Tafel' })
-    )
-  );
-
-  const voiceSel = h('select', {
-    class: 'll-select',
-    'aria-label': 'Stimme für Gemini 4 Live',
-    onchange: (e) => { state.voice = e.target.value; }
-  }, ...[
-    ['Aoede', 'Aoede'],
-    ['Kore', 'Kore'],
-    ['Puck', 'Puck'],
-    ['Charon', 'Charon'],
-    ['Fenrir', 'Fenrir']
-  ].map(([v, l]) => h('option', { value: v, text: l, ...(state.voice === v ? { selected: true } : {}) })));
-
-  const liveBtn = h('button', {
-    type: 'button',
-    id: 'll-live-toggle',
-    class: `ll-btn primary${state.liveActive ? ' live-on' : ''}`,
-    onclick: () => toggleGeminiLiveSession()
-  }, ic(state.liveActive ? 'call_end' : 'graphic_eq'), h('span', { class: 'll-live-label', text: state.liveActive ? 'Live beenden' : 'Live-Lernen starten' }));
-
-  const topBar = h('div', { class: 'll-topbar' },
-    topicForm,
-    h('div', { class: 'll-top-actions' },
-      fileInput,
-      h('button', { type: 'button', class: 'll-btn', onclick: () => fileInput.click(), title: 'Datei, Foto oder Notizen hochladen' },
-        ic('upload_file'), h('span', { text: 'Datei' })
-      ),
-      voiceSel,
-      liveBtn
-    )
-  );
-
-  // 2) Hauptbereich: Tafel + ruhige Seitenleiste
-  const body = h('div', { class: 'll-body' });
-
-  // Tafel-Bereich
-  const boardCol = h('div', { class: 'll-board-col' });
-
-  const toolbar = h('div', { class: 'll-toolbar' },
-    h('div', { class: 'll-tool-group' },
+  // 1) Eine einzige schlanke Vollbild-Kopfzeile (52px)
+  const topBar = h('header', { class: 'll-fs-bar' },
+    h('div', { class: 'll-fs-left' },
+      h('button', {
+        type: 'button',
+        class: 'll-fs-back',
+        title: 'Session schließen und zurück zu Lernen',
+        onclick: () => {
+          closeLiveSession();
+          onExit?.();
+        }
+      }, ic('arrow_back'), h('span', { text: 'Zurück' })),
+      h('span', { class: 'll-fs-subject-dot', style: `--sub:${state.subjectColor}` }),
+      h('span', { class: 'll-fs-subject', text: state.subject }),
+      h('span', { class: 'll-fs-sep', text: '/' }),
+      titleInput
+    ),
+    h('div', { class: 'll-fs-tools' },
       ...[
         ['pen', 'edit', 'Stift'],
         ['marker', 'ink_highlighter', 'Marker'],
@@ -845,56 +971,42 @@ export function renderLiveLearnTab(onRerender) {
         title,
         onclick: () => { state.tool = id; onRerender(); }
       }, ic(icon))),
+      h('span', { class: 'll-fs-divider' }),
       h('div', { class: 'll-colors' },
-        ...['#60a5fa', '#34d399', '#fbbf24', '#fb7185', '#e5e7eb'].map(col => h('button', {
+        ...WHITE_PAPER_SWATCHES.map(sw => h('button', {
           type: 'button',
-          class: `ll-swatch${state.penColor === col ? ' active' : ''}`,
-          style: `--sw:${col}`,
-          'aria-label': `Farbe ${col}`,
-          onclick: () => { state.penColor = col; if (state.tool === 'eraser') state.tool = 'pen'; onRerender(); }
+          class: `ll-swatch${state.penColor === sw.hex ? ' active' : ''}`,
+          style: `--sw:${sw.hex}`,
+          title: sw.label,
+          'aria-label': `Farbe ${sw.label}`,
+          onclick: () => { state.penColor = sw.hex; if (state.tool === 'eraser') state.tool = 'pen'; onRerender(); }
         }))
-      )
-    ),
-    h('div', { class: 'll-tool-group' },
-      ...[
-        ['grid', 'Karo'],
-        ['lined', 'Liniert'],
-        ['board', 'Tafel'],
-        ['blank', 'Blanko']
-      ].map(([p, lbl]) => h('button', {
-        type: 'button',
-        class: `ll-paper-btn${page.paper === p ? ' active' : ''}`,
-        onclick: () => { page.paper = p; redrawCanvas(); saveStateLight(); onRerender(); }
-      }, lbl))
-    ),
-    h('div', { class: 'll-tool-group' },
+      ),
+      h('span', { class: 'll-fs-divider' }),
+      h('div', { class: 'll-paper-seg' },
+        ...[['grid', 'Karo'], ['lined', 'Liniert'], ['blank', 'Blanko']].map(([p, lbl]) => h('button', {
+          type: 'button',
+          class: `ll-paper-btn${page.paper === p ? ' active' : ''}`,
+          onclick: () => { page.paper = p; redrawCanvas(); persistActiveSession(); onRerender(); }
+        }, lbl))
+      ),
+      h('span', { class: 'll-fs-divider' }),
       h('button', {
         type: 'button',
         class: 'll-tool-btn',
-        title: 'Coden liest deine aktuelle Seite',
+        title: 'Coden liest deine Seite',
         onclick: () => {
           triggerPageScanVisual();
           const img = captureCanvasJpeg();
           if (state.liveActive && sharedLive.isSessionActive && img) {
             sharedLive.sendImage(img);
-            sharedLive.sendNote('Bitte lies meine aktuelle Tafel-Seite und gib mir kurz Feedback.', true);
+            sharedLive.sendNote('Bitte lies meine aktuelle Seite und gib mir kurz Feedback.', true);
             addTranscript('system', 'Seite an Gemini 4 Live gesendet.');
           } else {
-            toast('Tafel-Seite gescannt. Starte Live-Lernen, damit Coden sie direkt kommentiert.', { type: 'info' });
+            toast('Seite gescannt. Starte „Live sprechen“, damit Coden sie direkt kommentiert.', { type: 'info' });
           }
         }
-      }, ic('visibility'), h('span', { class: 'll-tool-lbl', text: 'Seite lesen' })),
-      h('button', {
-        type: 'button',
-        class: 'll-tool-btn',
-        title: 'Neue Seite anlegen',
-        onclick: () => {
-          state.pages.push(createBoardPage(`Seite ${state.pages.length + 1}`, page.paper));
-          state.pageIndex = state.pages.length - 1;
-          saveStateLight();
-          onRerender();
-        }
-      }, ic('note_add')),
+      }, ic('visibility')),
       h('button', {
         type: 'button',
         class: 'll-tool-btn',
@@ -904,81 +1016,168 @@ export function renderLiveLearnTab(onRerender) {
           page.highlights = [];
           page.strokes = [];
           redrawCanvas();
-          saveStateLight();
+          persistActiveSession();
         }
       }, ic('delete_sweep'))
+    ),
+    h('div', { class: 'll-fs-right' },
+      fileInput,
+      h('button', {
+        type: 'button',
+        class: 'll-btn',
+        title: 'Arbeitsblatt, Foto oder Notiz hochladen',
+        onclick: () => fileInput.click()
+      }, ic('upload_file'), h('span', { class: 'll-btn-txt', text: 'Datei' })),
+      h('button', {
+        type: 'button',
+        id: 'll-live-toggle',
+        class: `ll-btn primary${state.liveActive ? ' live-on' : ''}`,
+        onclick: () => toggleGeminiLiveSession()
+      }, ic(state.liveActive ? 'call_end' : 'graphic_eq'), h('span', { class: 'll-live-label', text: state.liveActive ? 'Live beenden' : 'Live sprechen' })),
+      h('button', {
+        type: 'button',
+        class: `ll-tool-btn${state.companionOpen ? ' active' : ''}`,
+        title: state.companionOpen ? 'Coden-Begleitung ausblenden (100% Blatt)' : 'Coden-Begleitung einblenden',
+        'aria-label': 'Begleitung umschalten',
+        onclick: () => { state.companionOpen = !state.companionOpen; onRerender(); }
+      }, ic('dock_to_left'))
     )
   );
 
-  const stage = h('div', { class: 'll-stage' });
-  const canvas = h('canvas', { class: 'll-canvas', 'aria-label': 'Geteiltes Live-Lernen Notizbuch' });
+  // 2) Schreibtisch + reines weißes Papier-Blatt (Canvas)
+  const stage = h('div', { class: 'll-paper-sheet' });
+  const canvas = h('canvas', { class: 'll-canvas', 'aria-label': 'Weißes Notizbuchblatt' });
   const penEl = h('div', { class: 'll-coden-pen', 'aria-hidden': 'true' },
     h('span', { class: 'll-pen-dot' }),
     h('span', { class: 'll-pen-label', text: 'Coden' })
   );
   const scanEl = h('div', { class: 'll-scan-line', 'aria-hidden': 'true' });
-
-  state.canvasEl = canvas;
-  state.penEl = penEl;
-  state.scanEl = scanEl;
-  attachCanvasPointerEvents(canvas);
   stage.append(canvas, penEl, scanEl);
 
-  // Seiten-Leiste unten (nur wenn > 1 Seite)
-  const pageStrip = h('div', { class: 'll-pages-bar' },
-    h('div', { class: 'll-pages-list' },
+  const pageStrip = h('div', { class: 'll-page-dock' },
+    h('div', { class: 'll-page-tabs' },
       ...state.pages.map((p, idx) => h('button', {
         type: 'button',
         class: `ll-page-tab${idx === state.pageIndex ? ' active' : ''}`,
-        onclick: () => { state.pageIndex = idx; redrawCanvas(); onRerender(); }
-      }, p.title))
+        onclick: () => { state.pageIndex = idx; persistActiveSession(); onRerender(); }
+      }, p.title || `Seite ${idx + 1}`)),
+      h('button', {
+        type: 'button',
+        class: 'll-page-add',
+        title: 'Neue weiße Seite hinzufügen',
+        onclick: () => {
+          state.pages.push(createBoardPage(`Seite ${state.pages.length + 1}`, page.paper));
+          state.pageIndex = state.pages.length - 1;
+          persistActiveSession();
+          onRerender();
+        }
+      }, ic('add'), h('span', { text: 'Seite' }))
     ),
-    h('span', { class: 'll-live-pill-note', id: 'll-status-text', text: state.liveStatus })
+    h('span', { id: 'll-live-status', class: `ll-status-pill${state.liveActive ? ' is-live' : ''}`, text: state.liveStatus })
   );
 
-  boardCol.append(toolbar, stage, pageStrip);
+  const desk = h('div', { class: 'll-desk' }, stage, pageStrip);
 
-  // Rechte Begleitspalte: Material + Live-Protokoll + Podcast-Handover
-  const sideCol = h('aside', { class: 'll-side' },
-    h('div', { class: 'll-side-head' },
-      h('strong', { text: 'Live-Begleitung' }),
-      h('span', { class: 'll-model-tag', text: 'Gemini 4 Live' })
-    ),
+  // 3) Einklappbare rechte Coden-Begleitung
+  const promptInput = h('input', {
+    type: 'text',
+    class: 'll-ask-input',
+    placeholder: `Thema in ${state.subject} erklären oder Frage …`,
+    'aria-label': 'Thema oder Frage für Coden'
+  });
+
+  const askForm = h('form', {
+    class: 'll-ask-form',
+    onsubmit: (e) => {
+      e.preventDefault();
+      const val = promptInput.value.trim();
+      if (!val) return;
+      promptInput.value = '';
+      askCodenOnBoard(val);
+    }
+  },
+    promptInput,
+    h('button', { type: 'submit', class: 'll-btn primary sm', title: 'Coden schreibt es live aufs Blatt' },
+      ic('draw'), h('span', { text: 'Aufs Blatt' })
+    )
+  );
+
+  const voiceSel = h('select', {
+    class: 'll-voice-select',
+    title: 'Stimme von Coden (Gemini 4 Live)',
+    onchange: (e) => { state.voice = e.target.value; }
+  },
+    ...['Aoede', 'Kore', 'Puck', 'Charon', 'Fenrir'].map(v => h('option', { value: v, selected: state.voice === v, text: `Stimme: ${v}` }))
+  );
+
+  const sourcesBox = h('div', { class: 'll-sources' },
     state.sources.length
-      ? h('div', { class: 'll-sources' },
-          ...state.sources.map(s => h('div', { class: 'll-source-chip' },
+      ? h('div', { class: 'll-src-chips' },
+          ...state.sources.map(s => h('span', { class: 'll-src-chip' },
             ic(s.kind === 'image' ? 'image' : 'description'),
             h('span', { text: s.name }),
             h('button', {
               type: 'button',
               'aria-label': 'Entfernen',
-              onclick: () => { state.sources = state.sources.filter(x => x.id !== s.id); onRerender(); }
-            }, ic('close'))
+              onclick: () => { state.sources = state.sources.filter(x => x.id !== s.id); persistActiveSession(); onRerender(); }
+            }, '×')
           ))
         )
-      : null,
-    h('div', { class: 'll-transcript', id: 'll-transcript' }),
-    h('div', { class: 'll-side-foot' },
+      : null
+  );
+
+  const companion = h('aside', { class: `ll-companion${state.companionOpen ? ' is-open' : ''}` },
+    h('div', { class: 'll-companion-head' },
+      h('strong', { text: 'Coden Begleitung' }),
+      voiceSel
+    ),
+    askForm,
+    sourcesBox,
+    h('div', { class: 'll-transcript', id: 'll-transcript-list' }),
+    h('div', { class: 'll-companion-foot' },
       h('button', {
         type: 'button',
-        class: 'll-btn full',
+        class: 'll-btn subtle',
         onclick: () => {
-          const text = [state.topic, ...currentPage().blocks.map(b => b.text), ...state.sources.map(s => s.text)].filter(Boolean).join('\n\n');
-          document.dispatchEvent(new CustomEvent('coden:openPodcast', { detail: { topic: state.topic || page.title, sourceText: text } }));
+          const allText = state.pages.flatMap(p => (p.blocks || []).map(b => b.text)).join('\n');
+          closeLiveSession();
+          document.dispatchEvent(new CustomEvent('coden:openPodcast', {
+            detail: { topic: state.topic || state.subject, sourceText: allText || state.sources.map(s => s.text).join('\n') }
+          }));
         }
-      }, ic('podcasts'), h('span', { text: 'Daraus Lern-Podcast erstellen' }))
+      }, ic('podcasts'), h('span', { text: 'Als Lern-Podcast speichern' }))
     )
   );
 
-  body.append(boardCol, sideCol);
-  root.append(topBar, body);
+  const body = h('div', { class: `ll-fs-body${state.companionOpen ? ' with-companion' : ''}` }, desk, companion);
+  const shell = h('div', { class: 'll-fs-shell' }, topBar, body);
+
+  state.canvasEl = canvas;
+  state.ctx = canvas.getContext('2d');
+  state.penEl = penEl;
+  state.scanEl = scanEl;
+  attachCanvasPointerEvents(canvas);
 
   requestAnimationFrame(() => {
     resizeCanvasToStage(canvas, stage);
     updateTranscriptDom();
-    const ro = new ResizeObserver(() => resizeCanvasToStage(canvas, stage));
-    ro.observe(stage);
+    updateLiveStatusDom();
+    updatePenOverlay();
   });
 
-  return root;
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      if (!canvas.isConnected) { ro.disconnect(); return; }
+      resizeCanvasToStage(canvas, stage);
+    });
+    ro.observe(stage);
+  }
+
+  return shell;
+}
+
+// Kompatibilitäts-Export falls ältere Stellen renderLiveLearnTab importieren
+export function renderLiveLearnTab(onRerender) {
+  if (!state.sessionId) openLiveSession({ subject: 'Allgemein' });
+  return renderLiveSessionFullscreen(onRerender, () => {});
 }

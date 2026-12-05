@@ -94,3 +94,27 @@ test('server/audio.js and server/gemini-live.js export exact user-requested mode
   assert.equal(pod.ttsModel, 'fish-audio/s3-pro:free');
   assert.equal(pod.segments.length, 1);
 });
+
+test('regression: OpenRouter audio strictly uses /audio/transcriptions and /audio/speech (never chat/completions)', () => {
+  const fs = require('node:fs');
+  const src = fs.readFileSync(path.resolve(__dirname, '../server/audio.js'), 'utf8');
+  assert.match(src, /\/audio\/transcriptions/);
+  assert.match(src, /\/audio\/speech/);
+  assert.doesNotMatch(src, /chat\/completions/, 'fish-audio audio models must never call chat/completions');
+});
+
+test('regression: create-workspace.css never collides with think-panel .cw-stage', () => {
+  const fs = require('node:fs');
+  const css = fs.readFileSync(path.resolve(__dirname, '../css/create-workspace.css'), 'utf8');
+  assert.doesNotMatch(css, /\.cw-stage\b/, 'create-workspace.css must use .erw-* prefix so chat think-panel stays compact');
+  assert.match(css, /\.erw-stage\b/);
+});
+
+test('regression: live-board-core enforces crisp white-paper ink and white paper styles only', async () => {
+  const { BOARD_COLORS, PAPER_TYPES, createBoardPage } = await loadEsm('js/live-board-core.js');
+  assert.equal(BOARD_COLORS.ink, '#18181b');
+  assert.deepEqual(PAPER_TYPES, ['grid', 'lined', 'blank']);
+  const pg = createBoardPage('Test', 'board');
+  assert.equal(pg.paper, 'grid', 'Legacy dark blackboard paper must fall back to white grid paper');
+});
+
