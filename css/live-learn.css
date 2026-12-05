@@ -638,6 +638,15 @@
   box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.26);
 }
 
+.ll-coden-pen.is-eraser .ll-pen-dot {
+  border-radius: 5px;
+  width: 16px;
+  height: 11px;
+  background: linear-gradient(90deg, #f472b6 45%, #f8fafc 45%);
+  border: 1.5px solid #cbd5e1;
+  box-shadow: 0 0 0 4px rgba(244, 114, 182, 0.22), 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
 .ll-pen-label {
   padding: 3px 8px;
   border-radius: 6px;

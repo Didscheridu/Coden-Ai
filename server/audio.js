@@ -1,13 +1,18 @@
-// server/audio.js – OpenRouter Audio-Dienste für Coden AI:
-// - Speech-to-Text (Diktat / Mikrofon-Aufnahme) via fish-audio/transcribe-2-pro:free
-// - Text-to-Speech (Vorlesen & Podcast-Stimmen) via fish-audio/s3-pro:free
-// - Podcast-Studio Skript-Generator (Lern-Podcasts & beliebige Themen)
+// server/audio.js – 100% kostenlose Audio-Dienste für Coden AI:
+// - Speech-to-Text (Diktat / Mikrofon): Free-Kaskade:
+//   1) OpenRouter fish-audio/transcribe-2-pro:free (/api/v1/audio/transcriptions)
+//   2) Groq Free whisper-large-v3-turbo (/openai/v1/audio/transcriptions)
+//   3) Google Gemini Free (gemini-2.5-flash / gemini-3.5-flash-lite inline audio)
+// - Text-to-Speech (Vorlesen & Podcast): OpenRouter fish-audio/s3-pro:free (/api/v1/audio/speech)
+// - Podcast-Studio Skript-Generator
 const express = require('express');
 const { rateLimit } = require('./rateLimit');
 const { generate } = require('./ai');
 const { wrapRouter } = require('./util');
 
 const OPENROUTER_STT_MODEL = 'fish-audio/transcribe-2-pro:free';
+const GROQ_FREE_STT_MODEL = 'whisper-large-v3-turbo';
+const GEMINI_FREE_STT_MODELS = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
 const OPENROUTER_TTS_MODEL = 'fish-audio/s3-pro:free';
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 
@@ -17,6 +22,7 @@ function openRouterHeaders(extra = {}) {
     Authorization: `Bearer ${key}`,
     'HTTP-Referer': process.env.APP_URL || 'https://coden-ai.vercel.app',
     'X-Title': 'Coden AI',
+    'X-OpenRouter-Title': 'Coden AI',
     ...extra
   };
 }
@@ -36,32 +42,22 @@ function stripDataUrlPrefix(b64 = '') {
   return s.startsWith('data:') && idx !== -1 ? s.slice(idx + 1) : s;
 }
 
-async function transcribeWithOpenRouter({ audioBase64, mimeType, language = 'de' }) {
+function parseErrorMessage(raw, status) {
+  try {
+    const j = JSON.parse(raw);
+    return j?.error?.message || j?.message || `HTTP ${status}`;
+  } catch (_) {
+    return `HTTP ${status}`;
+  }
+}
+
+async function transcribeViaOpenRouter(cleanB64, buf, info, language) {
   const key = String(process.env.OPENROUTER_API_KEY || '').trim();
-  if (!key) {
-    const err = new Error('OpenRouter API-Schlüssel ist auf dem Server nicht konfiguriert.');
-    err.status = 503;
-    err.code = 'AUDIO_NOT_CONFIGURED';
-    throw err;
-  }
+  if (!key) return { ok: false, error: 'OPENROUTER_API_KEY fehlt' };
 
-  const cleanB64 = stripDataUrlPrefix(audioBase64);
-  if (!cleanB64 || cleanB64.length < 32) {
-    const err = new Error('Die Audio-Aufnahme ist leer.');
-    err.status = 400;
-    throw err;
-  }
-  const buf = Buffer.from(cleanB64, 'base64');
-  if (buf.length > 12 * 1024 * 1024) {
-    const err = new Error('Die Audio-Aufnahme ist zu groß (maximal 12 MB).');
-    err.status = 413;
-    throw err;
-  }
+  let lastError = 'OpenRouter STT fehlgeschlagen';
 
-  const info = guessAudioExt(mimeType);
-  let lastError = 'Transkription fehlgeschlagen.';
-
-  // 1) Dokumentierter OpenRouter STT-Endpunkt (/api/v1/audio/transcriptions) mit JSON + Base64 input_audio
+  // 1a) Dokumentierter OpenRouter JSON-Endpunkt (/api/v1/audio/transcriptions)
   try {
     const r = await fetch(`${OPENROUTER_BASE}/audio/transcriptions`, {
       method: 'POST',
@@ -81,20 +77,15 @@ async function transcribeWithOpenRouter({ audioBase64, mimeType, language = 'de'
         const parsed = JSON.parse(raw);
         text = String(parsed.text || parsed.transcript || '').trim();
       } catch (_) {}
-      if (text) return { text, model: OPENROUTER_STT_MODEL };
+      if (text) return { ok: true, text, model: OPENROUTER_STT_MODEL, provider: 'openrouter' };
     } else {
-      try {
-        const j = JSON.parse(raw);
-        lastError = j?.error?.message || j?.message || `HTTP ${r.status}`;
-      } catch (_) {
-        lastError = `HTTP ${r.status}`;
-      }
+      lastError = parseErrorMessage(raw, r.status);
     }
   } catch (e) {
     lastError = e?.message || lastError;
   }
 
-  // 2) Zweiter Versuch über denselben Endpunkt (/api/v1/audio/transcriptions) als multipart/form-data
+  // 1b) Multipart-Upload auf denselben Endpunkt (/api/v1/audio/transcriptions)
   try {
     const form = new FormData();
     form.append('model', OPENROUTER_STT_MODEL);
@@ -114,20 +105,132 @@ async function transcribeWithOpenRouter({ audioBase64, mimeType, language = 'de'
         const parsed = JSON.parse(raw);
         text = String(parsed.text || parsed.transcript || '').trim();
       } catch (_) {}
-      if (text) return { text, model: OPENROUTER_STT_MODEL };
+      if (text) return { ok: true, text, model: OPENROUTER_STT_MODEL, provider: 'openrouter' };
     } else {
-      try {
-        const j = JSON.parse(raw);
-        lastError = j?.error?.message || j?.message || lastError;
-      } catch (_) {
-        lastError = `HTTP ${r.status}`;
-      }
+      lastError = parseErrorMessage(raw, r.status);
     }
   } catch (e) {
     lastError = e?.message || lastError;
   }
 
-  const err = new Error(lastError || 'Spracherkennung über OpenRouter fehlgeschlagen.');
+  return { ok: false, error: lastError };
+}
+
+async function transcribeViaGroqFree(buf, info, language) {
+  const key = String(process.env.GROQ_API_KEY || '').trim();
+  if (!key) return { ok: false, error: 'GROQ_API_KEY fehlt' };
+
+  try {
+    const form = new FormData();
+    form.append('model', GROQ_FREE_STT_MODEL);
+    form.append('response_format', 'json');
+    form.append('temperature', '0');
+    if (language) form.append('language', String(language).slice(0, 8));
+    form.append('file', new Blob([buf], { type: info.mime }), `aufnahme.${info.ext}`);
+
+    const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}` },
+      body: form
+    });
+    const raw = await r.text();
+    if (r.ok) {
+      const parsed = JSON.parse(raw);
+      const text = String(parsed.text || '').trim();
+      if (text) return { ok: true, text, model: GROQ_FREE_STT_MODEL, provider: 'groq-free' };
+    }
+    return { ok: false, error: parseErrorMessage(raw, r.status) };
+  } catch (e) {
+    return { ok: false, error: e?.message || 'Groq STT Fehler' };
+  }
+}
+
+async function transcribeViaGeminiFree(cleanB64, info, language) {
+  const key = String(process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || '').trim();
+  if (!key) return { ok: false, error: 'GEMINI_API_KEY fehlt' };
+
+  const langHint = language === 'en' ? 'Englisch' : 'Deutsch';
+  let lastError = 'Gemini STT fehlgeschlagen';
+
+  for (const model of GEMINI_FREE_STT_MODELS) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: `Transkribiere diese Sprachaufnahme exakt wortwörtlich auf ${langHint}. Gib AUSSCHLIESSLICH den gesprochenen Text zurück, ohne Anführungszeichen oder Kommentare.` },
+              { inlineData: { mimeType: info.mime, data: cleanB64 } }
+            ]
+          }],
+          generationConfig: { temperature: 0, maxOutputTokens: 1024 }
+        })
+      });
+      const raw = await r.text();
+      if (r.ok) {
+        const parsed = JSON.parse(raw);
+        const text = (parsed?.candidates?.[0]?.content?.parts || [])
+          .map(p => p.text || '')
+          .join('')
+          .trim();
+        if (text) return { ok: true, text, model, provider: 'gemini-free' };
+      } else {
+        lastError = parseErrorMessage(raw, r.status);
+      }
+    } catch (e) {
+      lastError = e?.message || lastError;
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
+async function transcribeWithOpenRouter({ audioBase64, mimeType, language = 'de' }) {
+  const cleanB64 = stripDataUrlPrefix(audioBase64);
+  if (!cleanB64 || cleanB64.length < 32) {
+    const err = new Error('Die Audio-Aufnahme ist leer.');
+    err.status = 400;
+    throw err;
+  }
+  const buf = Buffer.from(cleanB64, 'base64');
+  if (buf.length > 12 * 1024 * 1024) {
+    const err = new Error('Die Audio-Aufnahme ist zu groß (maximal 12 MB).');
+    err.status = 413;
+    throw err;
+  }
+
+  const hasAnyProvider = !!(
+    String(process.env.OPENROUTER_API_KEY || '').trim() ||
+    String(process.env.GROQ_API_KEY || '').trim() ||
+    String(process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || '').trim()
+  );
+  if (!hasAnyProvider) {
+    const err = new Error('Kein Free-Transkriptions-Anbieter auf dem Server konfiguriert.');
+    err.status = 503;
+    err.code = 'AUDIO_NOT_CONFIGURED';
+    throw err;
+  }
+
+  const info = guessAudioExt(mimeType);
+  const errors = [];
+
+  // 1) OpenRouter Free: fish-audio/transcribe-2-pro:free
+  const r1 = await transcribeViaOpenRouter(cleanB64, buf, info, language);
+  if (r1.ok) return { text: r1.text, model: r1.model, provider: r1.provider };
+  errors.push(`OpenRouter: ${r1.error}`);
+
+  // 2) Groq Free: whisper-large-v3-turbo (sehr schnell & kostenlos)
+  const r2 = await transcribeViaGroqFree(buf, info, language);
+  if (r2.ok) return { text: r2.text, model: r2.model, provider: r2.provider };
+  errors.push(`Groq: ${r2.error}`);
+
+  // 3) Google Gemini Free Tier Audio-Transkription
+  const r3 = await transcribeViaGeminiFree(cleanB64, info, language);
+  if (r3.ok) return { text: r3.text, model: r3.model, provider: r3.provider };
+  errors.push(`Gemini: ${r3.error}`);
+
+  const err = new Error(errors.join(' · ') || 'Spracherkennung fehlgeschlagen.');
   err.status = 502;
   throw err;
 }
@@ -150,8 +253,6 @@ async function synthesizeWithOpenRouter({ text, voice = '' }) {
 
   let lastError = 'Sprachausgabe fehlgeschlagen.';
 
-  // Dokumentierter OpenRouter TTS-Endpunkt (/api/v1/audio/speech) für fish-audio/s3-pro:free
-  // Keine OpenAI-spezifischen Voice-Namen wie "alloy"/"nova" senden, da Fish Audio eigene Standard-Stimmen nutzt.
   const payload = {
     model: OPENROUTER_TTS_MODEL,
     input: cleanText,
@@ -199,12 +300,7 @@ async function synthesizeWithOpenRouter({ text, voice = '' }) {
       }
     } else {
       const raw = await r.text().catch(() => '');
-      try {
-        const j = JSON.parse(raw);
-        lastError = j?.error?.message || j?.message || `HTTP ${r.status}`;
-      } catch (_) {
-        lastError = `HTTP ${r.status}`;
-      }
+      lastError = parseErrorMessage(raw, r.status);
     }
   } catch (e) {
     lastError = e?.message || lastError;
@@ -270,8 +366,13 @@ function audioRouter(requireAuth) {
 
   r.get('/status', requireAuth, (req, res) => {
     res.json({
-      configured: !!String(process.env.OPENROUTER_API_KEY || '').trim(),
+      configured: !!(
+        String(process.env.OPENROUTER_API_KEY || '').trim() ||
+        String(process.env.GROQ_API_KEY || '').trim() ||
+        String(process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || '').trim()
+      ),
       sttModel: OPENROUTER_STT_MODEL,
+      sttFallbacks: [GROQ_FREE_STT_MODEL, ...GEMINI_FREE_STT_MODELS],
       ttsModel: OPENROUTER_TTS_MODEL
     });
   });
@@ -354,6 +455,7 @@ REGELN:
 module.exports = {
   audioRouter,
   OPENROUTER_STT_MODEL,
+  GROQ_FREE_STT_MODEL,
   OPENROUTER_TTS_MODEL,
   normalizePodcastPayload
 };

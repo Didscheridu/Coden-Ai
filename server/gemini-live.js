@@ -56,21 +56,35 @@ function buildToolDeclarations(mode = 'chat') {
       },
       {
         name: 'tafel_markieren',
-        description: 'Markiert, unterstreicht oder umkreist live eine wichtige Stelle oder einen Begriff auf der Tafel mit Codens Stift.',
+        description: 'Markiert, unterstreicht oder umkreist live eine wichtige Stelle auf dem Blatt – entweder eigenen Text (targetText) ODER handgeschriebene Stellen des Nutzers (target: "user" mit optionalen Prozent-Koordinaten xPercent, yPercent, widthPercent, heightPercent). Zeichnet eine saubere Marker-Linie ohne Kasten.',
         parameters: {
           type: Type.OBJECT,
           properties: {
-            targetText: { type: Type.STRING, description: 'Ein kurzes Schlüsselwort oder Textstück aus der Tafel, das hervorgehoben werden soll.' },
-            style: { type: Type.STRING, description: 'highlight (Textmarker), underline (Unterstreichen), circle (Einkreisen) oder arrow (Pfeil-Hinweis).' },
+            targetText: { type: Type.STRING, description: 'Kurzes Schlüsselwort aus Codens Text auf dem Blatt (optional wenn target="user").' },
+            target: { type: Type.STRING, description: 'text (Standard) oder user (markiert direkt die Handschrift/Zeichnung des Nutzers).' },
+            style: { type: Type.STRING, description: 'highlight (Textmarker), underline (Unterstreichen), circle (Einkreisen) oder arrow (Pfeil).' },
             color: { type: Type.STRING, description: 'amber, blue, emerald oder rose.' },
-            label: { type: Type.STRING, description: 'Kurzer Randkommentar neben der Markierung (optional, max. 40 Zeichen).' }
+            xPercent: { type: Type.NUMBER, description: 'Optional: X-Position 0..100 für Nutzer-Handschrift.' },
+            yPercent: { type: Type.NUMBER, description: 'Optional: Y-Position 0..100 für Nutzer-Handschrift.' },
+            widthPercent: { type: Type.NUMBER, description: 'Optional: Breite 5..60 für Nutzer-Handschrift.' },
+            heightPercent: { type: Type.NUMBER, description: 'Optional: Höhe 4..30 für Nutzer-Handschrift.' }
+          }
+        }
+      },
+      {
+        name: 'tafel_radieren',
+        description: 'Radiert einen eigenen, von Coden geschriebenen Eintrag sauber vom Blatt aus (die Handschrift des Nutzers bleibt unberührt). Ideal bei Korrekturen oder wenn Platz gebraucht wird.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            targetText: { type: Type.STRING, description: 'Textteil des eigenen Eintrags, "last" für den letzten Eintrag oder "all_coden" für alle eigenen Einträge.' }
           },
           required: ['targetText']
         }
       },
       {
         name: 'tafel_loeschen',
-        description: 'Beginnt eine neue saubere Seite im Notizbuch oder wischt die Tafel für ein neues Thema frei.',
+        description: 'Beginnt eine neue saubere weiße Seite im Notizbuch oder leert die Seite für ein neues Thema.',
         parameters: {
           type: Type.OBJECT,
           properties: {
@@ -81,7 +95,7 @@ function buildToolDeclarations(mode = 'chat') {
       },
       {
         name: 'seite_lesen',
-        description: 'Fordert sofort ein frisches Bild der aktuellen Tafel- oder Notizbuchseite vom Nutzer an, um handschriftliche Notizen oder hochgeladene Dateien genau zu prüfen.',
+        description: 'Fordert sofort ein frisches Bild der aktuellen weißen Notizbuchseite an, um die Handschrift des Nutzers genau zu sehen und markieren zu können.',
         parameters: {
           type: Type.OBJECT,
           properties: {

@@ -245,18 +245,40 @@ export function mountDictation(btn, input, toast, toggleBtn = document.getElemen
             base = input.value ? input.value.replace(/\s*$/, '') : '';
             recSecs = 0;
 
+            // Parallel leichtgewichtige Live-Vorschau via Browser-STT als kostenlose Sofort-Sicherung
+            let liveBackupText = '';
+            let backupSr = null;
+            if (SR) {
+                try {
+                    backupSr = new SR();
+                    backupSr.lang = 'de-DE';
+                    backupSr.interimResults = true;
+                    backupSr.continuous = true;
+                    backupSr.onresult = (e) => {
+                        let t = '';
+                        for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+                        liveBackupText = t.trim();
+                    };
+                    backupSr.onerror = () => {};
+                    backupSr.start();
+                } catch (_) {
+                    backupSr = null;
+                }
+            }
+
             mediaRecorder.ondataavailable = (ev) => {
                 if (ev.data && ev.data.size > 0) chunks.push(ev.data);
             };
 
             mediaRecorder.onstop = async () => {
+                if (backupSr) { try { backupSr.stop(); } catch (_) {} backupSr = null; }
                 const usedMime = mediaRecorder?.mimeType || mimeType || 'audio/webm';
                 const blob = new Blob(chunks, { type: usedMime });
                 if (recTimer) { clearInterval(recTimer); recTimer = null; }
                 if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
                 mediaRecorder = null;
 
-                if (blob.size < 400) {
+                if (blob.size < 300 && !liveBackupText) {
                     cleanupMedia();
                     toast?.('Aufnahme war zu kurz. Bitte kurz länger sprechen.', { type: 'info' });
                     return;
@@ -264,7 +286,7 @@ export function mountDictation(btn, input, toast, toggleBtn = document.getElemen
 
                 btn.classList.remove('recording');
                 btn.classList.add('transcribing');
-                setMicIcon('hourglass_top', 'Transkribiere mit OpenRouter …');
+                setMicIcon('hourglass_top', 'Transkribiere (Free-Modell) …');
                 try {
                     const prepared = await convertBlobToWavForStt(blob, usedMime);
                     const { apiJson } = await import('./backend.js');
@@ -275,11 +297,19 @@ export function mountDictation(btn, input, toast, toggleBtn = document.getElemen
                     if (res?.text) {
                         applyTranscribedText(res.text, base);
                         toast?.('Sprachaufnahme transkribiert.', { type: 'ok' });
+                    } else if (liveBackupText) {
+                        applyTranscribedText(liveBackupText, base);
+                        toast?.('Sprachaufnahme übernommen.', { type: 'ok' });
                     } else {
                         throw new Error('Kein Text erkannt.');
                     }
                 } catch (err) {
-                    toast?.(err?.message || 'Transkription über OpenRouter fehlgeschlagen.', { type: 'warn' });
+                    if (liveBackupText) {
+                        applyTranscribedText(liveBackupText, base);
+                        toast?.('Sprachaufnahme direkt übernommen.', { type: 'ok' });
+                    } else {
+                        toast?.(err?.message || 'Transkription fehlgeschlagen – bitte erneut versuchen.', { type: 'warn' });
+                    }
                 } finally {
                     cleanupMedia();
                 }
@@ -294,7 +324,7 @@ export function mountDictation(btn, input, toast, toggleBtn = document.getElemen
                 if (recSecs >= 90 && mediaRecorder?.state === 'recording') mediaRecorder.stop();
             }, 1000);
             mediaRecorder.start(250);
-            toast?.('Aufnahme läuft … Nochmal klicken zum Transkribieren.', { type: 'info', ms: 2600 });
+            toast?.('Aufnahme läuft … Nochmal klicken zum Beenden.', { type: 'info', ms: 2400 });
         } catch (err) {
             cleanupMedia();
             if (err?.name === 'NotAllowedError') {

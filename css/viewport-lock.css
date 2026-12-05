@@ -201,18 +201,25 @@ body {
 }
 
 /* =========================================================================
-   Vollbild-Modus für aktive Live-Lernen-Sessions (Seitenleiste fährt komplett ein)
+   Vollbild-Modus für aktive Live-Lernen-Sessions & Erstellen-Studio
    ========================================================================= */
 body.ll-fullscreen #main-sidebar,
 body.ll-fullscreen #open-sidebar-btn,
-body.ll-fullscreen #view-host > .hub-tabs {
+body.ll-fullscreen #view-host > .hub-tabs,
+body.erw-fullscreen #main-sidebar,
+body.erw-fullscreen #open-sidebar-btn,
+body.erw-fullscreen #view-host > .hub-tabs {
   display: none !important;
 }
 
 body.ll-fullscreen .main-content,
 body.ll-fullscreen #view-host,
 body.ll-fullscreen #view-host.has-hub,
-body.ll-fullscreen #view-host > .hub-body {
+body.ll-fullscreen #view-host > .hub-body,
+body.erw-fullscreen .main-content,
+body.erw-fullscreen #view-host,
+body.erw-fullscreen #view-host.has-hub,
+body.erw-fullscreen #view-host > .hub-body {
   width: 100% !important;
   max-width: 100% !important;
   height: var(--app-h, 100dvh) !important;
@@ -220,4 +227,5 @@ body.ll-fullscreen #view-host > .hub-body {
   margin: 0 !important;
   overflow: hidden !important;
 }
+
 

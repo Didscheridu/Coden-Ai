@@ -1,6 +1,6 @@
 // js/live-board-core.js – Reine Logik für die geteilte Live-Lernen-Seite auf reinem weißem Papier.
-// Berechnet Layout, Zeilenumbrüche, Schreib-Animationen für Codens Stift und Markierungs-Koordinaten.
-// Alle Schreibfarben sind kontraststark für weißes Papier (#FFFFFF) ausgelegt – unabhängig vom App-Theme.
+// Berechnet Layout, Zeilenumbrüche, Schreib-Animationen für Codens Stift, sauberes Markieren
+// (sowohl eigener Text als auch Handschrift des Nutzers – OHNE Kasten) und Ausradieren eigener Einträge.
 
 export const PAPER_TYPES = ['grid', 'lined', 'blank'];
 
@@ -28,7 +28,7 @@ export function createBoardPage(title = 'Seite 1', paper = 'grid') {
     title: String(title || 'Seite 1').slice(0, 80),
     paper: safePaper,
     blocks: [],      // { id, kind, text, lines, x, y, width, height, fontSize, lineHeight, color, progress, by }
-    highlights: [],  // { id, targetText, style, color, label, x, y, width, height, progress }
+    highlights: [],  // { id, targetText, target, style, color, x, y, width, height, progress }
     strokes: [],     // Nutzer-Freihandstriche: { color, width, tool, points: [{x,y}] }
     attachments: []  // Hochgeladene Dateien/Bilder als Referenz
   };
@@ -132,12 +132,105 @@ export function interpolatePenPosition(block, progress = 0) {
   return { x, y, visibleChars: targetChars, lineIndex };
 }
 
-export function findHighlightTarget(page, { targetText = '', style = 'highlight', color = 'amber', label = '' } = {}) {
+// Berechnet die Bounding-Box der neuesten zusammenhängenden Nutzer-Striche (z. B. handschriftliche Formel/Skizze)
+export function computeUserStrokeBounds(page, lastN = 6) {
+  const strokes = (Array.isArray(page?.strokes) ? page.strokes : []).filter(s => s && s.tool !== 'eraser' && Array.isArray(s.points) && s.points.length >= 2);
+  if (!strokes.length) return null;
+  const slice = strokes.slice(-Math.max(1, lastN));
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const st of slice) {
+    for (const pt of st.points) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+  }
+  if (!Number.isFinite(minX)) return null;
+  return {
+    x: Math.max(12, minX - 10),
+    y: Math.max(12, minY - 8),
+    width: Math.max(54, maxX - minX + 20),
+    height: Math.max(28, maxY - minY + 16)
+  };
+}
+
+// Findet eigene Coden-Einträge zum Ausradieren (lässt Nutzer-Handschrift komplett unberührt)
+export function findCodenBlocksToErase(page, targetText = 'last') {
+  const blocks = (Array.isArray(page?.blocks) ? page.blocks : []).filter(b => b && b.by !== 'user');
+  if (!blocks.length) return [];
+  const needle = String(targetText || 'last').trim().toLowerCase();
+  if (needle === 'all' || needle === 'all_coden' || needle === 'alles') {
+    return blocks.slice();
+  }
+  if (needle === 'last' || needle === 'letzte' || needle === 'letztes' || !needle) {
+    return [blocks[blocks.length - 1]];
+  }
+  const matched = blocks.filter(b =>
+    String(b.text || '').toLowerCase().includes(needle) ||
+    (b.lines || []).some(l => l.toLowerCase().includes(needle))
+  );
+  return matched.length ? [matched[matched.length - 1]] : [blocks[blocks.length - 1]];
+}
+
+export function findHighlightTarget(page, {
+  targetText = '',
+  target = 'text',
+  style = 'highlight',
+  color = 'amber',
+  xPercent = null,
+  yPercent = null,
+  widthPercent = null,
+  heightPercent = null,
+  canvasWidth = 860,
+  canvasHeight = 640
+} = {}) {
   const needle = String(targetText || '').trim().toLowerCase();
   const safeStyle = ['highlight', 'underline', 'circle', 'arrow'].includes(style) ? style : 'highlight';
   const safeColor = BOARD_COLORS[color] ? color : 'amber';
   const blocks = Array.isArray(page?.blocks) ? page.blocks : [];
 
+  // 1) Explizite Koordinaten (z. B. nachdem Coden die Seite gelesen hat und Nutzer-Handschrift markiert)
+  if (
+    xPercent !== null && xPercent !== undefined && xPercent !== '' &&
+    yPercent !== null && yPercent !== undefined && yPercent !== '' &&
+    Number.isFinite(Number(xPercent)) && Number.isFinite(Number(yPercent))
+  ) {
+    const xp = Math.max(2, Math.min(92, Number(xPercent)));
+    const yp = Math.max(2, Math.min(92, Number(yPercent)));
+    const wp = Math.max(6, Math.min(70, Number(widthPercent) || 24));
+    const hp = Math.max(4, Math.min(35, Number(heightPercent) || 8));
+    return {
+      id: 'hl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      targetText: String(targetText || ''),
+      target: 'user',
+      style: safeStyle,
+      color: safeColor,
+      x: Math.round((xp / 100) * canvasWidth),
+      y: Math.round((yp / 100) * canvasHeight),
+      width: Math.round((wp / 100) * canvasWidth),
+      height: Math.round((hp / 100) * canvasHeight),
+      progress: 0
+    };
+  }
+
+  // 2) Nutzer-Handschrift / Zeichnung direkt markieren
+  if (target === 'user') {
+    const userBox = computeUserStrokeBounds(page);
+    if (userBox) {
+      return {
+        id: 'hl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        targetText: String(targetText || ''),
+        target: 'user',
+        style: safeStyle,
+        color: safeColor,
+        ...userBox,
+        progress: 0
+      };
+    }
+  }
+
+  // 3) Text-Treffer in Codens Blöcken
   let matchedBlock = null;
   let matchedLineIdx = 0;
   let matchStartCol = 0;
@@ -158,6 +251,23 @@ export function findHighlightTarget(page, { targetText = '', style = 'highlight'
       if (matchedBlock) break;
     }
   }
+
+  // Falls kein Coden-Text passt, aber Nutzer selbst gezeichnet hat -> Nutzer-Striche markieren!
+  if (!matchedBlock) {
+    const userBox = computeUserStrokeBounds(page);
+    if (userBox) {
+      return {
+        id: 'hl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        targetText: String(targetText || ''),
+        target: 'user',
+        style: safeStyle,
+        color: safeColor,
+        ...userBox,
+        progress: 0
+      };
+    }
+  }
+
   if (!matchedBlock && blocks.length) {
     matchedBlock = blocks[blocks.length - 1];
     matchedLineIdx = 0;
@@ -169,9 +279,9 @@ export function findHighlightTarget(page, { targetText = '', style = 'highlight'
     return {
       id: 'hl_' + Date.now().toString(36),
       targetText: String(targetText || ''),
+      target: 'text',
       style: safeStyle,
       color: safeColor,
-      label: String(label || '').slice(0, 42),
       x: 56,
       y: 72,
       width: 220,
@@ -189,9 +299,9 @@ export function findHighlightTarget(page, { targetText = '', style = 'highlight'
   return {
     id: 'hl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     targetText: String(targetText || ''),
+    target: 'text',
     style: safeStyle,
     color: safeColor,
-    label: String(label || '').slice(0, 42),
     x,
     y,
     width,

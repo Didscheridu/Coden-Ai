@@ -1,13 +1,100 @@
-// js/multimodal-live-prototype.js – Gemini 4 Live Client über serverseitige WebSocket-Brücke (/ws/live)
-// Nutzt getrennte 16kHz-Input- und 24kHz-Output-AudioContexts, Barge-In-Unterbrechung,
-// Live-Transkription, Canvas-Frames (video) und Whiteboard-Werkzeugaufrufe.
+// js/multimodal-live-prototype.js – Gemini Live Client mit Dual-Transport:
+// 1) Serverseitige WebSocket-Brücke (/ws/live) für Node/Cloud Run
+// 2) Direkter Google Bidi-WebSocket via Ephemeral Token (POST /api/live-token) für Vercel Serverless
+// 3) Sauberer Hands-Free Voice-Fallback (opts.onFallbackVoice), falls kein Live-Key verfügbar ist.
 import { Storage } from './storage.js';
 import { auth } from './auth.js';
 import { LiveWaves } from './live-waves.js';
 
+const DIRECT_LIVE_MODELS = [
+    'models/gemini-2.5-flash-native-audio-preview-12-2025',
+    'models/gemini-2.0-flash-exp'
+];
+
+function buildDirectToolDeclarations(mode) {
+    if (mode === 'whiteboard') {
+        return [{
+            functionDeclarations: [
+                {
+                    name: 'tafel_schreiben',
+                    description: 'Schreibt einen strukturierten Eintrag mit animiertem Stift live auf das gemeinsame weiße Notizbuchblatt.',
+                    parameters: {
+                        type: 'OBJECT',
+                        properties: {
+                            text: { type: 'STRING', description: 'Kurzer, klarer Text oder Formel (max. 240 Zeichen).' },
+                            kind: { type: 'STRING', enum: ['heading', 'step', 'formula', 'note', 'body'] },
+                            color: { type: 'STRING', enum: ['ink', 'blue', 'emerald', 'amber', 'rose'] }
+                        },
+                        required: ['text']
+                    }
+                },
+                {
+                    name: 'tafel_markieren',
+                    description: 'Markiert eine wichtige Stelle (eigenen Text oder Handschrift des Nutzers) sauber ohne Kasten.',
+                    parameters: {
+                        type: 'OBJECT',
+                        properties: {
+                            targetText: { type: 'STRING', description: 'Wort/Formel oder kurze Beschreibung der Stelle.' },
+                            target: { type: 'STRING', enum: ['text', 'user'] },
+                            style: { type: 'STRING', enum: ['highlight', 'underline', 'circle', 'arrow'] },
+                            color: { type: 'STRING', enum: ['amber', 'emerald', 'rose', 'blue'] },
+                            xPercent: { type: 'NUMBER' },
+                            yPercent: { type: 'NUMBER' },
+                            widthPercent: { type: 'NUMBER' },
+                            heightPercent: { type: 'NUMBER' }
+                        }
+                    }
+                },
+                {
+                    name: 'tafel_radieren',
+                    description: 'Radiert einen eigenen vorherigen Eintrag von Coden wieder aus. Handschrift des Nutzers bleibt erhalten.',
+                    parameters: {
+                        type: 'OBJECT',
+                        properties: {
+                            targetText: { type: 'STRING', description: '"last", "all" oder ein Suchwort aus Codens Eintrag.' }
+                        }
+                    }
+                },
+                {
+                    name: 'tafel_loeschen',
+                    description: 'Legt eine neue weiße Seite an (mode: "new_page") oder leert die aktuelle Seite (mode: "clear").',
+                    parameters: {
+                        type: 'OBJECT',
+                        properties: {
+                            mode: { type: 'STRING', enum: ['clear', 'new_page'] },
+                            title: { type: 'STRING' }
+                        },
+                        required: ['mode']
+                    }
+                },
+                {
+                    name: 'seite_lesen',
+                    description: 'Fordert einen frischen Snapshot der aktuellen Notizbuchseite an.',
+                    parameters: { type: 'OBJECT', properties: {} }
+                }
+            ]
+        }];
+    }
+    return [{
+        functionDeclarations: [{
+            name: 'idee_festhalten',
+            description: 'Hält eine gute Idee auf dem gemeinsamen Brainstorm-Board fest.',
+            parameters: {
+                type: 'OBJECT',
+                properties: {
+                    text: { type: 'STRING', description: 'Kurzer Satz (max. 15 Wörter).' }
+                },
+                required: ['text']
+            }
+        }]
+    }];
+}
+
 export class MultimodalLivePrototype {
     constructor() {
         this.websocket = null;
+        this.transportMode = 'proxy'; // 'proxy' (/ws/live) | 'direct' (Google Bidi via /api/live-token)
+        this.connectTimer = null;
         this.inputAudioContext = null;
         this.outputAudioContext = null;
         this.mediaStream = null;
@@ -32,20 +119,31 @@ export class MultimodalLivePrototype {
         this.ideas = [];
         this.waves = null;
         this.userLevel = 0;
-        this.opts = {}; // { mode, headless, system, greeting, voice, boardTitle, compact, onReady, onEnd, onToolCall, onTranscript, onStatus }
+        this.opts = {};
+        this._authToken = '';
+        this._directAttemptIdx = 0;
+        this._fallbackTriggered = false;
     }
 
-    // Bild an Gemini 4 Live schicken (Canvas/Tafel/Heftseite) via `video`-Feld
+    // Bild an Gemini Live schicken (Canvas/Tafel/Heftseite)
     sendImage(dataUrl) {
         if (!this.isSessionActive || !this.setupCompleteReceived || !this.websocket || this.websocket.readyState !== 1) return false;
         const m = String(dataUrl || '').match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
         if (!m) return false;
         try {
-            this.websocket.send(JSON.stringify({
-                type: 'video',
-                mimeType: m[1],
-                data: m[2]
-            }));
+            if (this.transportMode === 'direct') {
+                this.websocket.send(JSON.stringify({
+                    realtimeInput: {
+                        mediaChunks: [{ mimeType: m[1], data: m[2] }]
+                    }
+                }));
+            } else {
+                this.websocket.send(JSON.stringify({
+                    type: 'video',
+                    mimeType: m[1],
+                    data: m[2]
+                }));
+            }
             return true;
         } catch (_) {
             return false;
@@ -56,11 +154,19 @@ export class MultimodalLivePrototype {
     sendNote(text, turnComplete = false) {
         if (!this.isSessionActive || !this.setupCompleteReceived || !this.websocket || this.websocket.readyState !== 1) return false;
         try {
-            this.websocket.send(JSON.stringify({
-                type: 'clientContent',
-                turns: [{ role: 'user', parts: [{ text: String(text).slice(0, 4000) }] }],
-                turnComplete: !!turnComplete
-            }));
+            const payload = this.transportMode === 'direct'
+                ? {
+                    clientContent: {
+                        turns: [{ role: 'user', parts: [{ text: String(text).slice(0, 4000) }] }],
+                        turnComplete: !!turnComplete
+                    }
+                }
+                : {
+                    type: 'clientContent',
+                    turns: [{ role: 'user', parts: [{ text: String(text).slice(0, 4000) }] }],
+                    turnComplete: !!turnComplete
+                };
+            this.websocket.send(JSON.stringify(payload));
             return true;
         } catch (_) {
             return false;
@@ -124,15 +230,48 @@ export class MultimodalLivePrototype {
         }
     }
 
+    _buildSystemPrompt() {
+        const settings = Storage.getSettings() || {};
+        const userName = settings.userName || 'Gast';
+        let historyString = '';
+        if (this.chatHistory && this.chatHistory.length > 0) {
+            historyString = '\n\n--- DEIN GEDÄCHTNIS (BISHERIGER CHAT) ---\n';
+            const recentHistory = this.chatHistory.slice(-15);
+            recentHistory.forEach(msg => {
+                let cleanText = String(msg.text || '').replace('📞 *KI im Live-Call:* ', '');
+                cleanText = cleanText.replace(/BILD_WURDE_AUSGEBLENDET/g, '');
+                cleanText = cleanText.replace(/data:image\/[^"'\)\]]+/g, '');
+                cleanText = cleanText.replace(/<div style="position: relative;[\s\S]*?<\/div>/g, '[Ein Bild wurde generiert]');
+                historyString += `${msg.isUser ? 'Nutzer' : 'Du'}: ${cleanText}\n`;
+            });
+            historyString += '-----------------------------------\nNutze dieses Wissen sinnvoll!';
+        }
+
+        if (this.opts.system) return this.opts.system + historyString;
+        return `Du bist "Coden", eine kluge, ruhige und empathische KI (wie ein echtes zweites Hirn).
+Sprich den Nutzer "${userName}" persönlich an.
+WICHTIGE REGELN:
+1. Du sprichst per Stimme mit Gemini Live. Antworte in kurzen, natürlichen, lebendigen Sätzen auf Deutsch.
+2. Erkläre Konzepte anschaulich und stelle hilfreiche Rückfragen.
+3. Wenn eine gute Idee entsteht oder etwas festgehalten werden soll, rufe idee_festhalten mit einem kurzen Satz auf (max. 15 Wörter).${historyString}`;
+    }
+
+    _selectedVoice() {
+        const voiceSelect = document.getElementById('live-voice-selector');
+        return this.opts.voice || (voiceSelect ? voiceSelect.value : 'Aoede');
+    }
+
     async initSession(liveCallBtn, liveStatusIndicator, chatHistory = [], opts = {}) {
         if (this.isSessionActive) return;
         this.opts = opts || {};
-
         this.chatHistory = chatHistory;
         this.currentScreenText = '';
         this.isNewAITurn = true;
         this.ideas = [];
         this.userLevel = 0;
+        this._directAttemptIdx = 0;
+        this._fallbackTriggered = false;
+        this.setupCompleteReceived = false;
         this.renderIdeas();
 
         const headless = !!this.opts.headless;
@@ -168,7 +307,7 @@ export class MultimodalLivePrototype {
             if (endCallBtn) endCallBtn.onclick = () => this.stopSession(liveCallBtn, liveStatusIndicator);
         }
 
-        this.updateCallUI('Verbinde mit Gemini 4 Live …', false, 'connecting');
+        this.updateCallUI('Verbinde mit Gemini Live …', false, 'connecting');
 
         let authToken = '';
         try {
@@ -176,75 +315,216 @@ export class MultimodalLivePrototype {
                 authToken = await auth.currentUser.getIdToken();
             }
         } catch (_) {}
+        this._authToken = authToken;
 
         if (!authToken) {
+            if (typeof this.opts.onFallbackVoice === 'function') {
+                this._triggerFallbackVoice('Kein Live-Token – wechsle in direkten Sprachmodus.', liveCallBtn, liveStatusIndicator);
+                return;
+            }
             this.updateCallUI('Bitte melde dich an, um Live zu starten.', false, 'error');
             setTimeout(() => this.stopSession(liveCallBtn, liveStatusIndicator), 2500);
             return;
         }
 
-        const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const endpoint = `${wsProto}//${location.host}/ws/live`;
+        // Schritt 1: Versuche lokalen / Cloud Run WebSocket-Proxy (/ws/live) mit schnellem 2,5s-Timeout
+        this._connectViaProxy(authToken, liveCallBtn, liveStatusIndicator);
+    }
 
-        try {
-            this.websocket = new WebSocket(endpoint);
-            this.websocket.onopen = (e) => this.handleOpen(e, authToken, liveCallBtn, liveStatusIndicator);
-            this.websocket.onmessage = (e) => this.handleMessage(e, liveCallBtn, liveStatusIndicator);
-            this.websocket.onerror = (e) => this.handleError(e, liveCallBtn, liveStatusIndicator);
-            this.websocket.onclose = (e) => this.handleClose(e, liveCallBtn, liveStatusIndicator);
-        } catch (error) {
-            this.handleError(error, liveCallBtn, liveStatusIndicator);
+    _clearConnectTimer() {
+        if (this.connectTimer) {
+            clearTimeout(this.connectTimer);
+            this.connectTimer = null;
         }
     }
 
-    async handleOpen(event, authToken, liveCallBtn, liveStatusIndicator) {
+    _connectViaProxy(authToken, liveCallBtn, liveStatusIndicator) {
+        this.transportMode = 'proxy';
+        this.isSessionActive = true;
+        this.setupCompleteReceived = false;
+        const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const endpoint = `${wsProto}//${location.host}/ws/live`;
+
+        let switched = false;
+        const escalateToDirect = () => {
+            if (switched || this.setupCompleteReceived || !this.isSessionActive) return;
+            switched = true;
+            this._clearConnectTimer();
+            try { this.websocket?.close(); } catch (_) {}
+            this.websocket = null;
+            this._connectViaEphemeralToken(authToken, liveCallBtn, liveStatusIndicator);
+        };
+
+        this._clearConnectTimer();
+        this.connectTimer = setTimeout(escalateToDirect, 2500);
+
+        try {
+            const ws = new WebSocket(endpoint);
+            this.websocket = ws;
+            ws.onopen = (e) => {
+                if (this.websocket !== ws) return;
+                this.handleOpenProxy(e, authToken, liveCallBtn, liveStatusIndicator);
+            };
+            ws.onmessage = (e) => {
+                if (this.websocket !== ws) return;
+                this.handleMessage(e, liveCallBtn, liveStatusIndicator, escalateToDirect);
+            };
+            ws.onerror = () => {
+                if (this.websocket !== ws) return;
+                if (!this.setupCompleteReceived) escalateToDirect();
+                else this.handleError(null, liveCallBtn, liveStatusIndicator);
+            };
+            ws.onclose = (e) => {
+                if (this.websocket !== ws) return;
+                if (!this.setupCompleteReceived) escalateToDirect();
+                else this.handleClose(e, liveCallBtn, liveStatusIndicator);
+            };
+        } catch (_) {
+            escalateToDirect();
+        }
+    }
+
+    async _connectViaEphemeralToken(authToken, liveCallBtn, liveStatusIndicator) {
+        if (!this.isSessionActive) return;
+        this.transportMode = 'direct';
+        this.updateCallUI('Starte direkte Gemini-Live-Verbindung …', false, 'connecting');
+
+        let token = '';
+        try {
+            const res = await fetch('/api/live-token', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${authToken}`
+                },
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.token) {
+                token = String(data.token);
+            }
+        } catch (_) {}
+
+        if (!token) {
+            this._triggerFallbackVoice('Direktes Sprach-Lernen aktiv', liveCallBtn, liveStatusIndicator);
+            return;
+        }
+
+        const model = DIRECT_LIVE_MODELS[this._directAttemptIdx] || DIRECT_LIVE_MODELS[0];
+        const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`;
+
+        let failed = false;
+        const onDirectFail = () => {
+            if (failed || this.setupCompleteReceived || !this.isSessionActive) return;
+            failed = true;
+            this._clearConnectTimer();
+            try { this.websocket?.close(); } catch (_) {}
+            this.websocket = null;
+            if (this._directAttemptIdx + 1 < DIRECT_LIVE_MODELS.length) {
+                this._directAttemptIdx++;
+                this._connectViaEphemeralToken(authToken, liveCallBtn, liveStatusIndicator);
+            } else {
+                this._triggerFallbackVoice('Sprach-Lernen aktiv', liveCallBtn, liveStatusIndicator);
+            }
+        };
+
+        this._clearConnectTimer();
+        this.connectTimer = setTimeout(onDirectFail, 4500);
+
+        try {
+            const ws = new WebSocket(url);
+            this.websocket = ws;
+            ws.onopen = async () => {
+                if (this.websocket !== ws) return;
+                this.currentStatus = 'Handshake';
+                this.setupCompleteReceived = false;
+                this.lastSpeakTime = null;
+                this.nextPlaybackTime = 0;
+
+                const setupFrame = {
+                    setup: {
+                        model,
+                        generationConfig: {
+                            responseModalities: ['AUDIO'],
+                            speechConfig: {
+                                voiceConfig: {
+                                    prebuiltVoiceConfig: { voiceName: this._selectedVoice() }
+                                }
+                            }
+                        },
+                        systemInstruction: {
+                            parts: [{ text: this._buildSystemPrompt() }]
+                        },
+                        tools: buildDirectToolDeclarations(this.opts.mode || 'chat'),
+                        inputAudioTranscription: {},
+                        outputAudioTranscription: {}
+                    }
+                };
+                try { ws.send(JSON.stringify(setupFrame)); } catch (_) { onDirectFail(); return; }
+                await this._setupAudioPipeline(liveCallBtn, liveStatusIndicator);
+            };
+            ws.onmessage = (e) => {
+                if (this.websocket !== ws) return;
+                this.handleMessage(e, liveCallBtn, liveStatusIndicator, onDirectFail);
+            };
+            ws.onerror = () => {
+                if (this.websocket !== ws) return;
+                if (!this.setupCompleteReceived) onDirectFail();
+                else this.handleError(null, liveCallBtn, liveStatusIndicator);
+            };
+            ws.onclose = (e) => {
+                if (this.websocket !== ws) return;
+                if (!this.setupCompleteReceived) onDirectFail();
+                else this.handleClose(e, liveCallBtn, liveStatusIndicator);
+            };
+        } catch (_) {
+            onDirectFail();
+        }
+    }
+
+    _triggerFallbackVoice(reason, liveCallBtn, liveStatusIndicator) {
+        if (this._fallbackTriggered) return;
+        this._fallbackTriggered = true;
+        const cb = this.opts.onFallbackVoice;
+        // Stop WS/Audio resources cleanly without firing onEnd if caller takes over with voice loop
+        this._clearConnectTimer();
+        if (this.websocket) { try { this.websocket.close(); } catch (_) {} this.websocket = null; }
+        this._releaseAudio();
+        this.isSessionActive = false;
+        this.setupCompleteReceived = false;
+
+        if (typeof cb === 'function') {
+            try { cb(reason); } catch (_) {}
+            return;
+        }
+        this.updateCallUI(reason || 'Live-Verbindung nicht erreichbar.', false, 'error');
+        setTimeout(() => this.stopSession(liveCallBtn, liveStatusIndicator), 2600);
+    }
+
+    async handleOpenProxy(event, authToken, liveCallBtn, liveStatusIndicator) {
         this.isSessionActive = true;
         this.currentStatus = 'Handshake';
         this.setupCompleteReceived = false;
         this.lastSpeakTime = null;
         this.nextPlaybackTime = 0;
 
-        this.updateCallUI('Starte Gemini 4 Live …', false, 'connecting');
-
-        const settings = Storage.getSettings() || {};
-        const userName = settings.userName || 'Gast';
-        const voiceSelect = document.getElementById('live-voice-selector');
-        const selectedVoice = this.opts.voice || (voiceSelect ? voiceSelect.value : 'Aoede');
-
-        let historyString = '';
-        if (this.chatHistory && this.chatHistory.length > 0) {
-            historyString = '\n\n--- DEIN GEDÄCHTNIS (BISHERIGER CHAT) ---\n';
-            const recentHistory = this.chatHistory.slice(-15);
-            recentHistory.forEach(msg => {
-                let cleanText = String(msg.text || '').replace('📞 *KI im Live-Call:* ', '');
-                cleanText = cleanText.replace(/BILD_WURDE_AUSGEBLENDET/g, '');
-                cleanText = cleanText.replace(/data:image\/[^"'\)\]]+/g, '');
-                cleanText = cleanText.replace(/<div style="position: relative;[\s\S]*?<\/div>/g, '[Ein Bild wurde generiert]');
-                historyString += `${msg.isUser ? 'Nutzer' : 'Du'}: ${cleanText}\n`;
-            });
-            historyString += '-----------------------------------\nNutze dieses Wissen sinnvoll!';
-        }
-
-        const systemPrompt = this.opts.system
-            ? this.opts.system + historyString
-            : `Du bist "Coden", eine kluge, ruhige und empathische KI (wie ein echtes zweites Hirn).
-Sprich den Nutzer "${userName}" persönlich an.
-WICHTIGE REGELN:
-1. Du sprichst per Stimme mit Gemini 4 Live. Antworte in kurzen, natürlichen, lebendigen Sätzen auf Deutsch.
-2. Erkläre Konzepte anschaulich und stelle hilfreiche Rückfragen.
-3. Wenn eine gute Idee entsteht oder etwas festgehalten werden soll, rufe idee_festhalten mit einem kurzen Satz auf (max. 15 Wörter).${historyString}`;
+        this.updateCallUI('Starte Gemini Live …', false, 'connecting');
 
         try {
             this.websocket.send(JSON.stringify({
                 type: 'init',
                 authToken,
-                voice: selectedVoice,
+                voice: this._selectedVoice(),
                 mode: this.opts.mode || 'chat',
-                systemInstruction: systemPrompt
+                systemInstruction: this._buildSystemPrompt()
             }));
         } catch (_) {}
 
-        // Mikrofon (16kHz) + Output (24kHz) vorbereiten
+        await this._setupAudioPipeline(liveCallBtn, liveStatusIndicator);
+    }
+
+    async _setupAudioPipeline(liveCallBtn, liveStatusIndicator) {
+        if (this.mediaStream && this.inputAudioContext && this.outputAudioContext) return;
         try {
             this.mediaStream = await navigator.mediaDevices.getUserMedia({
                 audio: {
@@ -300,16 +580,15 @@ WICHTIGE REGELN:
             const source = this.inputAudioContext.createMediaStreamSource(this.mediaStream);
             source.connect(this.analyser);
             this.analyser.connect(this.audioProcessor);
-            // Nicht an destination anschließen, damit kein lokales Echo entsteht!
 
             this.visualizeUserAudio();
-        } catch (error) {
-            this.updateCallUI('Mikrofon blockiert – bitte Mikrofon erlauben.', false, 'error');
-            setTimeout(() => this.stopSession(liveCallBtn, liveStatusIndicator), 3500);
+        } catch (_) {
+            // Mikrofon nicht erlaubt oder nicht vorhanden – Session trotzdem nicht hart abbrechen, falls Fallback existiert
+            this.updateCallUI('Mikrofon nicht verfügbar – Text/Fallback aktiv', false, 'listening');
         }
     }
 
-    async handleMessage(event, liveCallBtn, liveStatusIndicator) {
+    async handleMessage(event, liveCallBtn, liveStatusIndicator, onPreSetupError) {
         let envelope;
         try {
             let rawData = event.data;
@@ -320,17 +599,27 @@ WICHTIGE REGELN:
         }
 
         if (envelope.type === 'error') {
+            if (!this.setupCompleteReceived && typeof onPreSetupError === 'function') {
+                onPreSetupError();
+                return;
+            }
             this.updateCallUI(envelope.error || 'Live-Verbindung fehlgeschlagen.', false, 'error');
-            setTimeout(() => this.stopSession(liveCallBtn, liveStatusIndicator), 3800);
+            setTimeout(() => this.stopSession(liveCallBtn, liveStatusIndicator), 3200);
             return;
         }
 
         if (envelope.type === 'closed') {
+            if (!this.setupCompleteReceived && typeof onPreSetupError === 'function') {
+                onPreSetupError();
+                return;
+            }
             this.stopSession(liveCallBtn, liveStatusIndicator);
             return;
         }
 
-        if (envelope.type === 'setupComplete') {
+        // Sowohl Proxy (`type: 'setupComplete'`) als auch direktes Google Bidi (`setupComplete: {}`)
+        if (envelope.type === 'setupComplete' || envelope.setupComplete !== undefined) {
+            this._clearConnectTimer();
             this.setupCompleteReceived = true;
             this.currentStatus = 'Listening';
             this.updateCallUI('Höre zu …', false, 'listening');
@@ -361,7 +650,7 @@ WICHTIGE REGELN:
             try { this.opts.onTranscript?.({ role: 'ai', text: outTx.trim() }); } catch (_) {}
         }
 
-        // Werkzeugaufrufe (Whiteboard: tafel_schreiben, tafel_markieren, seite_lesen, idee_festhalten)
+        // Werkzeugaufrufe (Whiteboard: tafel_schreiben, tafel_markieren, tafel_radieren, seite_lesen, idee_festhalten)
         if (data.toolCall?.functionCalls) {
             const responses = [];
             for (const fc of data.toolCall.functionCalls) {
@@ -382,12 +671,15 @@ WICHTIGE REGELN:
                 responses.push({ id: fc.id, name: fc.name, response: result });
             }
             try {
-                this.websocket.send(JSON.stringify({ type: 'toolResponse', functionResponses: responses }));
+                const payload = this.transportMode === 'direct'
+                    ? { toolResponse: { functionResponses: responses } }
+                    : { type: 'toolResponse', functionResponses: responses };
+                this.websocket.send(JSON.stringify(payload));
             } catch (_) {}
             return;
         }
 
-        // Audio- und Text-Teile von Gemini 4 Live
+        // Audio- und Text-Teile von Gemini Live
         if (data.serverContent?.modelTurn?.parts) {
             for (const part of data.serverContent.modelTurn.parts) {
                 if (part.text && !part.thought) {
@@ -460,11 +752,22 @@ WICHTIGE REGELN:
         if (!this.isSessionActive || !this.websocket || this.websocket.readyState !== WebSocket.OPEN || !this.setupCompleteReceived) return;
         const base64Audio = this.uint8ArrayToBase64(new Uint8Array(pcmBuffer));
         try {
-            this.websocket.send(JSON.stringify({
-                type: 'audio',
-                mimeType: 'audio/pcm;rate=16000',
-                data: base64Audio
-            }));
+            if (this.transportMode === 'direct') {
+                this.websocket.send(JSON.stringify({
+                    realtimeInput: {
+                        mediaChunks: [{
+                            mimeType: 'audio/pcm;rate=16000',
+                            data: base64Audio
+                        }]
+                    }
+                }));
+            } else {
+                this.websocket.send(JSON.stringify({
+                    type: 'audio',
+                    mimeType: 'audio/pcm;rate=16000',
+                    data: base64Audio
+                }));
+            }
         } catch (_) {}
     }
 
@@ -538,7 +841,24 @@ WICHTIGE REGELN:
         setTimeout(() => this.stopSession(liveCallBtn, liveStatusIndicator), 2800);
     }
 
+    _releaseAudio() {
+        this.stopAudioPlayback();
+        if (this.mediaStream) this.mediaStream.getTracks().forEach(track => track.stop());
+        if (this.audioProcessor) { try { this.audioProcessor.disconnect(); } catch (_) {} }
+        if (this.analyser) { try { this.analyser.disconnect(); } catch (_) {} }
+        if (this.inputAudioContext) { try { this.inputAudioContext.close(); } catch (_) {} }
+        if (this.outputAudioContext) { try { this.outputAudioContext.close(); } catch (_) {} }
+        this.inputAudioContext = null;
+        this.outputAudioContext = null;
+        this.mediaStream = null;
+        this.audioProcessor = null;
+        this.analyser = null;
+        this.outAnalyser = null;
+        this.outData = null;
+    }
+
     stopSession(liveCallBtn, liveStatusIndicator) {
+        this._clearConnectTimer();
         const callModal0 = document.getElementById('live-call-modal');
         const wasHeadless = !!this.opts.headless;
         if (!this.isSessionActive) {
@@ -550,31 +870,18 @@ WICHTIGE REGELN:
             return;
         }
         this.updateCallUI('Beendet', false, 'idle');
-        this.stopAudioPlayback();
         const ideas = this.ideas.slice();
         this.waves?.stop();
         this.waves = null;
-        this.outAnalyser = null;
-        this.outData = null;
 
         if (ideas.length && !this.opts.system) {
             document.dispatchEvent(new CustomEvent('liveBrainstormDone', { detail: ideas }));
         }
         try { this.opts.onEnd?.(ideas); } catch (_) {}
 
-        if (this.mediaStream) this.mediaStream.getTracks().forEach(track => track.stop());
-        if (this.audioProcessor) { try { this.audioProcessor.disconnect(); } catch (_) {} }
-        if (this.analyser) { try { this.analyser.disconnect(); } catch (_) {} }
-        if (this.inputAudioContext) { try { this.inputAudioContext.close(); } catch (_) {} }
-        if (this.outputAudioContext) { try { this.outputAudioContext.close(); } catch (_) {} }
+        this._releaseAudio();
         if (this.websocket) { try { this.websocket.close(1000, 'User ended'); } catch (_) {} }
-
         this.websocket = null;
-        this.inputAudioContext = null;
-        this.outputAudioContext = null;
-        this.mediaStream = null;
-        this.audioProcessor = null;
-        this.analyser = null;
         this.isSessionActive = false;
         this.setupCompleteReceived = false;
         this.currentStatus = 'Disconnected';
@@ -591,5 +898,5 @@ WICHTIGE REGELN:
     }
 }
 
-// Gemeinsame Gemini 4 Live-Instanz für Chat, Lern-Studio und Live-Lernen Tafel
+// Gemeinsame Gemini Live-Instanz für Chat, Lern-Studio und Live-Lernen Tafel
 export const sharedLive = new MultimodalLivePrototype();
