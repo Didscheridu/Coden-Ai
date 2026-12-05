@@ -205,9 +205,11 @@ body {
    ========================================================================= */
 body.ll-fullscreen #main-sidebar,
 body.ll-fullscreen #open-sidebar-btn,
+body.ll-fullscreen #spotify-mini-player,
 body.ll-fullscreen #view-host > .hub-tabs,
 body.erw-fullscreen #main-sidebar,
 body.erw-fullscreen #open-sidebar-btn,
+body.erw-fullscreen #spotify-mini-player,
 body.erw-fullscreen #view-host > .hub-tabs {
   display: none !important;
 }
@@ -216,16 +218,21 @@ body.ll-fullscreen .main-content,
 body.ll-fullscreen #view-host,
 body.ll-fullscreen #view-host.has-hub,
 body.ll-fullscreen #view-host > .hub-body,
+body.ll-fullscreen #view-host > *,
+body.ll-fullscreen #view-host.has-hub > .hub-body > *,
 body.erw-fullscreen .main-content,
 body.erw-fullscreen #view-host,
 body.erw-fullscreen #view-host.has-hub,
-body.erw-fullscreen #view-host > .hub-body {
+body.erw-fullscreen #view-host > .hub-body,
+body.erw-fullscreen #view-host > *,
+body.erw-fullscreen #view-host.has-hub > .hub-body > * {
   width: 100% !important;
-  max-width: 100% !important;
+  max-width: none !important;
   height: var(--app-h, 100dvh) !important;
   padding: 0 !important;
   margin: 0 !important;
   overflow: hidden !important;
 }
+
 
 

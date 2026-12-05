@@ -43,7 +43,7 @@ function buildToolDeclarations(mode = 'chat') {
     base.push(
       {
         name: 'tafel_schreiben',
-        description: 'Schreibt live mit Codens animiertem Stift in das geteilte Lern-Notizbuch / auf die Tafel, während du erklärst. Nutze dieses Werkzeug aktiv für Überschriften, Rechenschritte, Formeln, Stichpunkte und Merksätze.',
+        description: 'PFLICHT-WERKZEUG: Schreibt live mit Codens animiertem Stift auf das gemeinsame weiße Notizbuchblatt. Rufe dieses Werkzeug SOFORT im selben Zug auf, sobald du sagst „Jetzt schreibe ich …“, „Ich notiere …“ oder einen Schritt, eine Formel oder einen Merksatz erklärst. Sag niemals, dass du etwas aufschreibst, ohne tafel_schreiben aufzurufen!',
         parameters: {
           type: Type.OBJECT,
           properties: {

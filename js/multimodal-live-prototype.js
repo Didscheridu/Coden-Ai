@@ -17,7 +17,7 @@ function buildDirectToolDeclarations(mode) {
             functionDeclarations: [
                 {
                     name: 'tafel_schreiben',
-                    description: 'Schreibt einen strukturierten Eintrag mit animiertem Stift live auf das gemeinsame weiße Notizbuchblatt.',
+                    description: 'PFLICHT-WERKZEUG: Schreibt mit animiertem Stift live auf das gemeinsame weiße Blatt. Immer SOFORT aufrufen, sobald du sagst „Jetzt schreibe ich …“, „Ich notiere …“ oder einen Schritt/Merksatz erklärst.',
                     parameters: {
                         type: 'OBJECT',
                         properties: {
@@ -700,6 +700,7 @@ WICHTIGE REGELN:
                 document.dispatchEvent(new CustomEvent('liveAITurnComplete', { detail: this.currentScreenText.trim() }));
                 this.currentScreenText = '';
             }
+            try { this.opts.onTurnComplete?.(); } catch (_) {}
             this.isNewAITurn = true;
             if (this.currentStatus !== 'Speaking') {
                 this.currentStatus = 'Listening';

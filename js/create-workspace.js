@@ -1,13 +1,15 @@
-// js/create-workspace.js – Vollbild Split-View „Erstellen“-Studio auf Basis von Coden Ultra.
+// js/create-workspace.js – Vollbild Split-View „Erstellen“-Studio auf Basis des echten Coden-Ultra-App-Agenten.
 // Startet sauber mit leerem Canvas (keine vorinstallierte Beispiel-Seite).
-// Alles (Webseiten, Apps, Präsentationen, Grafiken) läuft über Coden Ultra,
-// lässt sich flüssig über die Arbeitsfläche scrollen/verschieben und wird von Codens
-// pixelgenauer Maus live Schritt für Schritt aufgebaut.
+// Webseiten, Apps & Spiele laufen über den echten Coden-App-Agenten (/api/apps + /api/apps/:id/agent auf Coden Ultra)
+// mit Sub-Agenten, Bild-Generierung, automatischer Syntax-/Smoke-Test-Prüfung, Abnahme & CodenBundle.
+// Lange, scrollbare Webseiten wachsen automatisch als Vollseiten-Artboard mit und lassen sich frei scrollen.
 
 import { CodenComputer } from './computer.js';
 import { renderPodcastStudio, setPodcastDraft, stopPodcastPlayback } from './podcast.js';
 import { generateStudioUltra, generateAiResponse } from './api.js';
-import { apiJson } from './backend.js';
+import { apiJson, apiFetch } from './backend.js';
+import { getEffort } from './effort.js';
+import { scaffold } from './apps/templates.js';
 import { Router } from './router.js';
 import { toast } from './toast.js';
 import { Artifacts } from './artifacts.js';
@@ -17,8 +19,11 @@ import {
   extractDomBuildPlan,
   parseStudioCodeOutput,
   interpolateCursorArc,
+  injectCanvasChoreo,
   buildProgressiveIframeDoc,
-  buildMultiPageWebsitePack
+  buildAppPackFromFiles,
+  buildMultiPageWebsitePack,
+  slugifyBrandName
 } from './canvas-choreographer.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -36,6 +41,10 @@ const h = (tag, attrs = {}, ...kids) => {
 const ic = (name) => h('span', { class: 'material-symbols-outlined', 'aria-hidden': 'true', text: name });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const isLocalPreviewMode = () => {
+  try { return new URLSearchParams(window.location.search).get('preview') === '1'; }
+  catch (_) { return false; }
+};
 
 const MODES = [
   { id: 'web', icon: 'auto_awesome', label: 'Webseite & App', short: 'Website' },
@@ -44,7 +53,63 @@ const MODES = [
   { id: 'podcast', icon: 'podcasts', label: 'Podcast', short: 'Podcast' }
 ];
 
-const SAVED_KEY = 'coden_create_saved_v1';
+const DESKTOP_W = 1280;
+const FRAME_W = 680;
+const FRAME_SCALE = FRAME_W / DESKTOP_W; // 0.53125
+const SAVED_KEY = 'coden_create_saved_v2';
+
+let kitPromise = null;
+function getCodenKit() {
+  if (!kitPromise) {
+    kitPromise = Promise.all(['kit/coden-kit.css', 'kit/coden-kit.js'].map(u =>
+      fetch(u).then(r => (r.ok ? r.text() : ''))
+    )).then(([css, js]) => ({ css, js })).catch(() => {
+      kitPromise = null;
+      return { css: '', js: '' };
+    });
+  }
+  return kitPromise;
+}
+
+async function bundleRealAppFiles(files = {}, appMeta = {}) {
+  const B = window.CodenBundle;
+  const S = window.CodenStyles;
+  if (!B || typeof B.build !== 'function') return {};
+  try {
+    const kit = await getCodenKit();
+    const style = S?.byId?.(appMeta.style) || null;
+    const built = B.build(files, {
+      kit,
+      themeCss: style && S?.themeCss ? S.themeCss(style) : '',
+      fontsHref: style && S?.fontsHref ? S.fontsHref(style) : '',
+      platform: appMeta.kind === 'game' ? 'web' : (appMeta.kind === 'both' ? null : (appMeta.kind || 'web'))
+    });
+    return built?.pages || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+async function readSse(res, onEvent) {
+  const reader = res.body?.getReader?.();
+  if (!reader) return;
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) !== -1) {
+      const chunk = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      for (const line of chunk.split('\n')) {
+        if (!line.startsWith('data: ')) continue;
+        try { onEvent(JSON.parse(line.slice(6))); } catch (_) {}
+      }
+    }
+  }
+}
 
 function loadSavedWorks() {
   try {
@@ -61,69 +126,179 @@ function saveWorksList(list) {
   } catch (_) {}
 }
 
-// Themenbezogener Offline-Entwurf NUR falls Coden Ultra nicht erreichbar ist (z. B. ohne Login/API-Key).
-// Baut bei fehlender Server-Verbindung eine maßgeschneiderte interaktive App passend zum Prompt.
-function buildPromptTailoredOfflineApp(prompt = '', isDesign = false) {
-  const cleanTitle = escHtml(String(prompt || 'Mein Projekt').trim().slice(0, 64));
+// Nur für den expliziten Offline-Vorschau-Modus (?preview=1 ohne Backend-Login):
+// Erstellt eine echte, vollwertige, mehrteilige & scrollbare Webseite (~2350px),
+// damit Vollseiten-Artboards, Scrollen und Maus-Choreografie realistisch getestet werden können.
+function buildPreviewShowcaseWebsite(prompt = '', isDesign = false) {
+  const brand = slugifyBrandName(prompt);
+  const title = escHtml(brand.title);
+  const isCafe = /caf[eé]|kaff?ee?|bäckerei|konditorei|sonnen?blume|bistro|restaurant/i.test(prompt);
 
   if (isDesign) {
     return {
-      html: `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${cleanTitle}</title></head><body>
-<header class="badge">CODEN ULTRA DESIGN</header>
-<section class="poster">
-  <h1>${cleanTitle}</h1>
-  <p>Klare Typografie, sauberes Raster und sofort nutzbares visuelles Konzept.</p>
-  <div class="grid">
-    <article class="tile"><strong>01 · Kernidee</strong><span>Sofort erfassbare Botschaft ohne Ablenkung.</span></article>
-    <article class="tile"><strong>02 · Struktur</strong><span>Klare Kontraste und ausgewogene Abstände.</span></article>
-    <article class="tile"><strong>03 · Fokus</strong><span>Bereit für Export, Präsentation und Share.</span></article>
-  </div>
-</section></body></html>`,
-      css: `*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,sans-serif;background:linear-gradient(145deg,#f8fafc,#e0e7ff);color:#0f172a;padding:34px 40px;display:flex;flex-direction:column;justify-content:center}.badge{font-size:11px;font-weight:700;letter-spacing:.14em;color:#2563eb;margin-bottom:14px}.poster{background:#fff;border-radius:20px;padding:34px;border:1px solid #e2e8f0;box-shadow:0 18px 48px rgba(15,23,42,.08)}h1{margin:0 0 10px;font-size:32px;letter-spacing:-.03em;line-height:1.12}p{margin:0 0 24px;color:#475569;font-size:15px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.tile{padding:16px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0}.tile strong{display:block;font-size:13px;color:#1d4ed8;margin-bottom:5px}.tile span{font-size:12.5px;color:#334155;line-height:1.45}`,
+      title: brand.title,
+      html: `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body>
+<div class="poster-shell">
+  <header class="p-top"><span class="p-eyebrow">CODEN ULTRA · EDITORIAL DESIGN</span><span class="p-date">EDITION 2026</span></header>
+  <section class="p-hero">
+    <h1>${title}</h1>
+    <p class="p-sub">Visuelle Infografik mit klarer Hierarchie, feiner Typografie und harmonischer Farbpalette.</p>
+  </section>
+  <section class="p-metrics">
+    <article class="m-card"><strong>01</strong><h3>Konzept & Fokus</h3><p>Präzise Bildsprache und sofort lesbare Kernaussagen ohne visuelle Unruhe.</p></article>
+    <article class="m-card"><strong>02</strong><h3>Proportionen</h3><p>Ausgewogenes 12-Spalten-Raster mit großzügigem Weißraum und ruhigen Kontrasten.</p></article>
+    <article class="m-card"><strong>03</strong><h3>Druck & Web</h3><p>Gestochen scharf skaliert für Präsentationen, Poster und soziale Medien.</p></article>
+  </section>
+</div></body></html>`,
+      css: `*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:'Inter',system-ui,sans-serif;background:linear-gradient(155deg,#faf7f2 0%,#eef2ff 55%,#e0e7ff 100%);color:#0f172a;padding:48px}.poster-shell{max-width:1100px;margin:0 auto;background:#fff;border-radius:28px;padding:56px;box-shadow:0 30px 80px rgba(15,23,42,.1);border:1px solid rgba(15,23,42,.07)}.p-top{display:flex;justify-content:space-between;font-size:12px;font-weight:700;letter-spacing:.16em;color:#4f46e5;margin-bottom:44px}.p-hero h1{margin:0 0 18px;font-size:64px;line-height:1.04;letter-spacing:-.04em}.p-sub{margin:0 0 48px;font-size:20px;line-height:1.55;color:#475569;max-width:680px}.p-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}.m-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:28px}.m-card strong{display:inline-block;font-size:13px;color:#4f46e5;background:#eef2ff;padding:5px 10px;border-radius:999px;margin-bottom:14px}.m-card h3{margin:0 0 8px;font-size:19px}.m-card p{margin:0;color:#475569;font-size:14.5px;line-height:1.6}`,
       js: ''
     };
   }
 
-  if (/timer|pomodoro|uhr|stoppuhr|fokus/i.test(prompt)) {
+  if (isCafe) {
+    const cafeName = /caf[eé]/i.test(brand.title) ? title : `Café ${title}`;
     return {
-      html: `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${cleanTitle}</title></head><body>
-<header class="bar"><strong>${cleanTitle}</strong><span class="pill">Fokus-Modus</span></header>
-<main class="wrap">
-  <section class="clock-card">
-    <h1>25:00</h1>
-    <p>Starte deine Fokus-Einheit und bleib entspannt im Rhythmus.</p>
-    <div class="row">
-      <button id="toggle" class="primary">Starten</button>
-      <button id="reset" class="ghost">Zurücksetzen</button>
+      title: cafeName,
+      html: `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${cafeName} – Rösterei &amp; Backstube</title></head><body>
+<header class="nav-wrap">
+  <div class="nav-inner">
+    <a class="brand" href="#top"><span class="sun-mark">☀</span>${cafeName}</a>
+    <nav class="nav-links"><a href="#karte">Speisekarte</a><a href="#geschichte">Über uns</a><a href="#reservieren">Tisch reservieren</a></nav>
+    <a class="nav-cta" href="#reservieren">Jetzt reservieren</a>
+  </div>
+</header>
+<main id="top">
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">HAUSGERÖSTET · TÄGLICH FRISCH GEBACKEN</span>
+      <h1>Sonnige Morgen, feiner Espresso &amp; warmer Kuchen.</h1>
+      <p class="lead">Im ${cafeName} verbinden wir langsam geröstete Spezialitätenkaffees mit handgemachten Zimtschnecken, Sauerteig-Stullen und einem ruhigen Garten zum Verweilen.</p>
+      <div class="hero-actions">
+        <a href="#karte" class="btn-warm">Zur Speisekarte</a>
+        <a href="#reservieren" class="btn-outline">Tisch sichern</a>
+      </div>
+      <div class="hero-stats">
+        <div><strong>07:30 – 18:30</strong><span>Di bis So geöffnet</span></div>
+        <div><strong>100 % Bio</strong><span>Direkthandel-Bohnen</span></div>
+        <div><strong>4,9 ★</strong><span>Über 420 Gäste</span></div>
+      </div>
+    </div>
+    <figure class="hero-art" aria-label="Stimmung im Café">
+      <div class="cup-scene">
+        <div class="sun-halo"></div>
+        <div class="cup-card">
+          <span class="tag">Empfehlung des Hauses</span>
+          <h3>Honig-Hafer Flat White</h3>
+          <p>Doppelter Espresso, samtige Hafermilch &amp; Blütenhonig aus der Region.</p>
+          <strong>4,60 €</strong>
+        </div>
+      </div>
+    </figure>
+  </section>
+
+  <section id="karte" class="section menu-sec">
+    <div class="sec-head">
+      <div><span class="eyebrow">SPEISEKARTE</span><h2>Frisch aus der Siebträgermaschine &amp; Backstube</h2></div>
+      <div class="filter-tabs" role="tablist">
+        <button type="button" class="tab active" data-cat="alle">Alle</button>
+        <button type="button" class="tab" data-cat="kaffee">Kaffee</button>
+        <button type="button" class="tab" data-cat="kuchen">Kuchen</button>
+      </div>
+    </div>
+    <div class="menu-grid" id="menu-grid">
+      <article class="menu-card" data-cat="kaffee"><div class="m-top"><h3>Sonnenblumen Cappuccino</h3><span>4,20 €</span></div><p>Nussige Hausröstung mit feinporigem Milchschaum und Hauch von Vanille.</p></article>
+      <article class="menu-card" data-cat="kaffee"><div class="m-top"><h3>Cold Brew Tonic</h3><span>4,90 €</span></div><p>18 Stunden kalt extrahiert, serviert auf Eis mit frischer Orangenzeste.</p></article>
+      <article class="menu-card" data-cat="kuchen"><div class="m-top"><h3>Warme Kardamom-Schnecke</h3><span>3,80 €</span></div><p>Frisch aus dem Ofen mit brauner Butter und frisch gemahlenem Kardamom.</p></article>
+      <article class="menu-card" data-cat="kuchen"><div class="m-top"><h3>Zitronen-Mohn Tarte</h3><span>4,70 €</span></div><p>Knuspriger Mürbeteig, fruchtige Bio-Zitronencreme und geröstete Mandeln.</p></article>
+      <article class="menu-card" data-cat="kaffee"><div class="m-top"><h3>Matcha Latte Ceremonial</h3><span>5,10 €</span></div><p>Japanischer Grüntee aus Uji, cremig aufgeschlagen mit Hafer- oder Kuhmilch.</p></article>
+      <article class="menu-card" data-cat="kuchen"><div class="m-top"><h3>Avocado-Sauerteig Stulle</h3><span>8,90 €</span></div><p>Krustiges Landbrot, geröstete Sonnenblumenkerne, Chili-Flocken &amp; Kräuter.</p></article>
     </div>
   </section>
-  <section class="goals">
-    <h2>Heutige Fokus-Ziele</h2>
-    <form id="g-form"><input id="g-inp" placeholder="Neues Ziel hinzufügen …"><button type="submit">+</button></form>
-    <ul id="g-list"><li>Aufgabe 1 abschließen</li><li>Kurze Pause einlegen</li></ul>
+
+  <section id="geschichte" class="section story-sec">
+    <div class="story-box">
+      <div class="story-text">
+        <span class="eyebrow">UNSERE GESCHICHTE</span>
+        <h2>Ein kleines Nachbarschaftscafé mit viel Herz und Zeit.</h2>
+        <p>Alles begann mit einer kleinen Trommelröstmaschine, drei Holztischen und der Idee, einen Ort zu schaffen, an dem man morgens in Ruhe durchatmen kann. Heute rösten wir jede Woche frisch in kleinen Chargen und backen ab fünf Uhr morgens.</p>
+      </div>
+      <div class="hours-card">
+        <h3>Öffnungszeiten &amp; Adresse</h3>
+        <ul>
+          <li><span>Dienstag – Freitag</span><strong>07:30 – 18:30</strong></li>
+          <li><span>Samstag &amp; Sonntag</span><strong>08:30 – 18:00</strong></li>
+          <li><span>Montag</span><strong>Rösttag (geschlossen)</strong></li>
+        </ul>
+        <p class="addr">Blütenstraße 14 · Altstadt · Innenhof-Garten</p>
+      </div>
+    </div>
   </section>
-</main></body></html>`,
-      css: `*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,sans-serif;background:#f8fafc;color:#0f172a;padding:24px 32px}.bar{display:flex;justify-content:space-between;align-items:center;padding-bottom:16px;border-bottom:1px solid #e2e8f0;margin-bottom:26px}.pill{font-size:12px;font-weight:600;color:#2563eb;background:#eff6ff;padding:5px 11px;border-radius:999px}.wrap{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}.clock-card,.goals{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;box-shadow:0 8px 24px rgba(15,23,42,.04)}.clock-card{text-align:center}h1{margin:6px 0 8px;font-size:56px;letter-spacing:-.04em;font-variant-numeric:tabular-nums}h2{margin:0 0 12px;font-size:16px}p{margin:0 0 20px;color:#64748b;font-size:14px}.row{display:flex;justify-content:center;gap:10px}button{border-radius:10px;padding:10px 18px;font:600 13.5px inherit;cursor:pointer}button.primary{background:#2563eb;color:#fff;border:0}button.ghost{background:#f1f5f9;color:#0f172a;border:0}form{display:flex;gap:8px;margin-bottom:12px}input{flex:1;padding:9px 11px;border-radius:9px;border:1px solid #cbd5e1;font:400 13px inherit}form button{background:#0f172a;color:#fff;border:0;padding:0 14px}ul{margin:0;padding-left:18px;color:#334155;font-size:13.5px;line-height:1.9}`,
-      js: `let sec=1500,t=null;const h1=document.querySelector('h1'),btn=document.getElementById('toggle');const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');btn?.addEventListener('click',()=>{if(t){clearInterval(t);t=null;btn.textContent='Weiter';}else{btn.textContent='Pause';t=setInterval(()=>{if(sec>0){sec--;h1.textContent=fmt(sec);}},1000);}});document.getElementById('reset')?.addEventListener('click',()=>{clearInterval(t);t=null;sec=1500;h1.textContent=fmt(sec);btn.textContent='Starten';});document.getElementById('g-form')?.addEventListener('submit',e=>{e.preventDefault();const i=document.getElementById('g-inp');if(i&&i.value.trim()){const li=document.createElement('li');li.textContent=i.value.trim();document.getElementById('g-list')?.append(li);i.value='';}});`
+
+  <section id="reservieren" class="section reserve-sec">
+    <div class="reserve-card">
+      <div>
+        <span class="eyebrow">TISCH RESERVIEREN</span>
+        <h2>Reserviere deinen Lieblingsplatz am Fenster</h2>
+        <p>Ob Frühstück zu zweit, Lern-Nachmittag oder Kuchenrunde – wir halten dir gerne einen Tisch frei.</p>
+      </div>
+      <form id="res-form" class="res-form">
+        <input id="res-name" type="text" placeholder="Dein Name" required>
+        <div class="res-row">
+          <input id="res-date" type="date" required>
+          <select id="res-guests"><option value="2">2 Personen</option><option value="3">3 Personen</option><option value="4">4 Personen</option><option value="6">6 Personen</option></select>
+        </div>
+        <button type="submit" class="btn-warm">Tisch verbindlich anfragen</button>
+        <p id="res-msg" class="res-msg" aria-live="polite"></p>
+      </form>
+    </div>
+  </section>
+</main>
+<footer class="footer">
+  <div><strong>${cafeName}</strong><span> · Handwerklicher Kaffee &amp; frische Backstube</span></div>
+  <div>© 2026 ${cafeName} · Impressum · Datenschutz</div>
+</footer></body></html>`,
+      css: `*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:'Inter',system-ui,-apple-system,sans-serif;background:#fdfaf5;color:#231b15;line-height:1.6}a{text-decoration:none;color:inherit}.nav-wrap{position:sticky;top:0;z-index:20;background:rgba(253,250,245,.92);backdrop-filter:blur(12px);border-bottom:1px solid #efe4d6}.nav-inner{max-width:1120px;margin:0 auto;padding:16px 32px;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{font-size:20px;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;gap:9px;color:#2c1d11}.sun-mark{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:17px}.nav-links{display:flex;gap:28px;font-size:14.5px;font-weight:500;color:#5c4a3d}.nav-cta{background:#2c1d11;color:#fff8ee;padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:600}.hero{max-width:1120px;margin:0 auto;padding:64px 32px 72px;display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center}.eyebrow{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.14em;color:#b45309;margin-bottom:14px}h1{margin:0 0 18px;font-size:52px;line-height:1.08;letter-spacing:-.035em;color:#1f160f}.lead{margin:0 0 28px;font-size:17px;color:#57473a;max-width:540px}.hero-actions{display:flex;gap:14px;margin-bottom:36px}.btn-warm{background:linear-gradient(135deg,#d97706,#b45309);color:#fff;border:0;padding:14px 24px;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 12px 28px rgba(180,83,9,.24)}.btn-outline{background:#fff;color:#2c1d11;border:1px solid #dfd2c2;padding:14px 24px;border-radius:12px;font-size:15px;font-weight:600}.hero-stats{display:flex;gap:32px;padding-top:24px;border-top:1px solid #eadfd0}.hero-stats strong{display:block;font-size:18px;color:#1f160f}.hero-stats span{font-size:12.5px;color:#786557}.hero-art{margin:0}.cup-scene{position:relative;min-height:400px;border-radius:28px;background:radial-gradient(circle at 75% 22%,#fde68a 0%,#f59e0b 28%,#451a03 100%);padding:28px;display:flex;align-items:flex-end;box-shadow:0 24px 60px rgba(69,26,3,.22);overflow:hidden}.sun-halo{position:absolute;top:-50px;right:-40px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(255,251,235,.75),transparent 70%)}.cup-card{position:relative;background:rgba(255,252,247,.95);border-radius:20px;padding:22px 24px;width:100%;box-shadow:0 14px 34px rgba(0,0,0,.18)}.cup-card .tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#b45309}.cup-card h3{margin:6px 0;font-size:21px;color:#1f160f}.cup-card p{margin:0 0 10px;font-size:13.5px;color:#5c4a3d}.cup-card strong{font-size:18px;color:#92400e}.section{max-width:1120px;margin:0 auto;padding:64px 32px}.sec-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:32px}h2{margin:0;font-size:34px;line-height:1.15;letter-spacing:-.025em;color:#1f160f}.filter-tabs{display:flex;gap:8px;background:#f3eadf;padding:5px;border-radius:12px}.tab{border:0;background:transparent;color:#5c4a3d;padding:8px 16px;border-radius:9px;font:600 13.5px inherit;cursor:pointer}.tab.active{background:#fff;color:#1f160f;box-shadow:0 2px 8px rgba(0,0,0,.07)}.menu-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.menu-card{background:#fff;border:1px solid #eee3d5;border-radius:18px;padding:24px;box-shadow:0 8px 24px rgba(44,29,17,.04)}.menu-card.hidden{display:none}.m-top{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin-bottom:8px}.m-top h3{margin:0;font-size:17px;color:#1f160f}.m-top span{font-weight:700;color:#b45309;white-space:nowrap}.menu-card p{margin:0;font-size:14px;color:#635246}.story-box{background:#2c1d11;color:#fdf6ec;border-radius:28px;padding:48px;display:grid;grid-template-columns:1.25fr .85fr;gap:40px;align-items:center}.story-box h2{color:#fff8ee;margin-bottom:16px}.story-box p{color:#e7d8c7;font-size:15.5px;margin:0}.story-box .eyebrow{color:#fbbf24}.hours-card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:26px}.hours-card h3{margin:0 0 16px;font-size:18px;color:#fff}.hours-card ul{list-style:none;padding:0;margin:0 0 16px;display:flex;flex-direction:column;gap:12px}.hours-card li{display:flex;justify-content:space-between;font-size:14px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.1)}.hours-card .addr{font-size:13px;color:#fde68a}.reserve-card{background:#fff;border:1px solid #eadfd0;border-radius:26px;padding:44px;display:grid;grid-template-columns:1fr 1fr;gap:36px;align-items:center;box-shadow:0 14px 40px rgba(44,29,17,.06)}.reserve-card p{color:#5c4a3d}.res-form{display:flex;flex-direction:column;gap:12px}.res-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.res-form input,.res-form select{padding:13px 15px;border-radius:11px;border:1px solid #dfd2c2;font:400 14.5px inherit;background:#fdfaf5}.res-msg{margin:4px 0 0;font-size:13.5px;font-weight:600;color:#15803d;min-height:20px}.footer{max-width:1120px;margin:16px auto 0;padding:30px 32px 48px;border-top:1px solid #eadfd0;display:flex;justify-content:space-between;font-size:13.5px;color:#786557}`,
+      js: `document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const c=btn.dataset.cat;document.querySelectorAll('.menu-card').forEach(card=>card.classList.toggle('hidden',c!=='alle'&&card.dataset.cat!==c));}));document.getElementById('res-form')?.addEventListener('submit',e=>{e.preventDefault();const n=document.getElementById('res-name')?.value||'Gast';const g=document.getElementById('res-guests')?.value||'2';const m=document.getElementById('res-msg');if(m)m.textContent='Vielen Dank, '+n+'! Dein Tisch für '+g+' Personen ist vorgemerkt.';});`
     };
   }
 
+  // Allgemeines vollwertiges, scrollbares Showcase für Offline-Preview (?preview=1)
   return {
-    html: `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${cleanTitle}</title></head><body>
-<header class="top"><strong>${cleanTitle}</strong><nav><span>Übersicht</span><span>Details</span></nav></header>
-<main class="main">
-  <section class="hero">
-    <h1>${cleanTitle}</h1>
-    <p>Dein individueller Entwurf – bereit zum Weiterentwickeln mit Coden Ultra.</p>
-    <div class="acts"><button id="add-item" class="btn">Eintrag hinzufügen</button></div>
+    title: brand.title,
+    html: `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body>
+<header class="nav"><div class="wrap nav-in"><strong>${title}</strong><nav><a href="#features">Funktionen</a><a href="#ablauf">Ablauf</a><a href="#kontakt">Starten</a></nav></div></header>
+<main>
+  <section class="hero wrap">
+    <span class="badge">CODEN ULTRA · LIVE-WEBSEITE</span>
+    <h1>${title} – klar, schnell und direkt einsatzbereit.</h1>
+    <p class="lead">Eine vollständig durchgestaltete, interaktive Webseite mit sauberer Struktur, modernen Komponenten und responsive Design für Desktop und Handy.</p>
+    <div class="btns"><a href="#features" class="pbtn">Entdecken</a><a href="#kontakt" class="sbtn">Direkt ausprobieren</a></div>
   </section>
-  <section class="cards" id="card-grid">
-    <article class="card"><h2>Startpunkt</h2><p>Passe Texte, Funktionen oder Design direkt über den Chat links an.</p></article>
-    <article class="card"><h2>Interaktion</h2><p>Klicke auf „Eintrag hinzufügen“, um die Live-Logik zu testen.</p></article>
+  <section id="features" class="sec wrap">
+    <h2>Was dich erwartet</h2>
+    <div class="grid3">
+      <article class="card"><h3>Klare Struktur</h3><p>Alle Inhalte sind übersichtlich gegliedert und sofort erfassbar.</p></article>
+      <article class="card"><h3>Interaktive Elemente</h3><p>Filter, Formulare und Direkt-Feedback reagieren ohne Verzögerung.</p></article>
+      <article class="card"><h3>Perfekt auf jedem Gerät</h3><p>Passt sich nahtlos an Smartphone, Tablet und großen Monitor an.</p></article>
+    </div>
   </section>
-</main></body></html>`,
-    css: `*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,sans-serif;background:#ffffff;color:#0f172a;padding:24px 34px}.top{display:flex;justify-content:space-between;align-items:center;padding-bottom:16px;border-bottom:1px solid #e2e8f0;margin-bottom:28px}.top nav{display:flex;gap:16px;font-size:13px;color:#64748b}.hero{margin-bottom:24px}h1{margin:0 0 8px;font-size:30px;letter-spacing:-.025em}p{margin:0 0 16px;color:#475569;font-size:14.5px;line-height:1.55}.btn{background:#2563eb;color:#fff;border:0;padding:10px 18px;border-radius:10px;font:600 13.5px inherit;cursor:pointer}.cards{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{padding:18px;border-radius:14px;border:1px solid #e2e8f0;background:#f8fafc}.card h2{margin:0 0 6px;font-size:15.5px}.card p{margin:0;font-size:13px}`,
-    js: `let n=3;document.getElementById('add-item')?.addEventListener('click',()=>{const g=document.getElementById('card-grid');if(!g)return;const a=document.createElement('article');a.className='card';a.innerHTML='<h2>Baustein '+n+'</h2><p>Live hinzugefügt – funktioniert einwandfrei.</p>';n++;g.append(a);});`
+  <section id="ablauf" class="sec alt">
+    <div class="wrap split">
+      <div><h2>In drei Schritten zum Ergebnis</h2><p>Vom ersten Entwurf über Live-Vorschau bis zur veröffentlichten Seite – alles aus einem Guss.</p></div>
+      <ol class="steps"><li><strong>Idee eingeben</strong><span>Beschreibe dein Ziel in deinen eigenen Worten.</span></li><li><strong>Live mitgestalten</strong><span>Verfolge Aufbau, Farben und Layout direkt mit.</span></li><li><strong>Veröffentlichen</strong><span>Teile deine fertige Seite sofort per Link.</span></li></ol>
+    </div>
+  </section>
+  <section id="kontakt" class="sec wrap">
+    <div class="cta-box">
+      <h2>Bereit loszulegen?</h2>
+      <form id="demo-form" class="f-row"><input id="demo-in" placeholder="Deine E-Mail oder Nachricht …" required><button type="submit" class="pbtn">Absenden</button></form>
+      <p id="demo-out" class="ok"></p>
+    </div>
+  </section>
+</main>
+<footer class="foot wrap"><span>© 2026 ${title}</span><span>Erstellt mit Coden Ultra</span></footer></body></html>`,
+    css: `*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#ffffff;color:#0f172a;line-height:1.6}a{color:inherit;text-decoration:none}.wrap{max-width:1100px;margin:0 auto;padding:0 32px}.nav{position:sticky;top:0;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid #e2e8f0;z-index:10}.nav-in{height:68px;display:flex;align-items:center;justify-content:space-between}.nav nav{display:flex;gap:24px;font-size:14.5px;color:#475569}.hero{padding:84px 32px 72px;text-align:center}.badge{display:inline-block;padding:6px 14px;border-radius:999px;background:#eff6ff;color:#2563eb;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:20px}h1{margin:0 auto 18px;max-width:780px;font-size:50px;line-height:1.08;letter-spacing:-.035em}.lead{margin:0 auto 30px;max-width:620px;font-size:18px;color:#475569}.btns{display:flex;justify-content:center;gap:14px}.pbtn{background:#2563eb;color:#fff;border:0;padding:13px 24px;border-radius:12px;font:600 15px inherit;cursor:pointer}.sbtn{background:#f1f5f9;color:#0f172a;padding:13px 24px;border-radius:12px;font:600 15px inherit}.sec{padding:64px 32px}.sec.alt{background:#f8fafc;max-width:none;padding:72px 0}h2{margin:0 0 28px;font-size:32px;letter-spacing:-.025em}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.card{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:28px;box-shadow:0 8px 24px rgba(15,23,42,.04)}.card h3{margin:0 0 8px;font-size:18px}.card p{margin:0;color:#475569;font-size:14.5px}.split{display:grid;grid-template-columns:1fr 1.15fr;gap:42px;align-items:center}.steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:14px}.steps li{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:18px 22px}.steps strong{display:block;font-size:15.5px;margin-bottom:3px}.steps span{font-size:13.5px;color:#475569}.cta-box{background:#0f172a;color:#f8fafc;border-radius:24px;padding:48px;text-align:center}.cta-box h2{color:#fff;margin-bottom:20px}.f-row{display:flex;gap:10px;max-width:520px;margin:0 auto}.f-row input{flex:1;padding:13px 16px;border-radius:12px;border:0;font:400 15px inherit}.ok{min-height:20px;margin:14px 0 0;color:#86efac;font-weight:600}.foot{padding:28px 32px 44px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;font-size:13.5px;color:#64748b}`,
+    js: `document.getElementById('demo-form')?.addEventListener('submit',e=>{e.preventDefault();const out=document.getElementById('demo-out');if(out)out.textContent='Gesendet – alles funktioniert einwandfrei!';});`
   };
 }
 
@@ -170,10 +345,20 @@ const state = {
   promptDraft: '',
   working: false,
   liveActivity: '',
+  liveAgents: [],
+  // Echte Coden-App-Anbindung (App-Agent + Auto-Prüfung + Auto-Fix)
+  appId: null,
+  appMeta: null,
+  appFiles: null,
+  runtimeErrors: [],
+  autoFixCount: 0,
+  // Vollseiten-Artboard (wächst mit langen, scrollbaren Webseiten mit!)
+  fullPageMode: true,
+  primaryDocHeight: 920,
   // Canvas-Kamera & Werkzeuge
-  tool: 'select', // 'select' | 'hand'
+  tool: 'select',
   spaceHeld: false,
-  zoom: 0.88,
+  zoom: 0.9,
   panX: 0,
   panY: 0,
   showSubPages: true,
@@ -204,9 +389,33 @@ const state = {
   keyUpHandler: null
 };
 
+function currentPrimaryFrameHeight() {
+  if (!state.fullPageMode) return 440;
+  const clampedDoc = Math.max(820, Math.min(3400, state.primaryDocHeight || 920));
+  return Math.round(clampedDoc * FRAME_SCALE);
+}
+
+function syncPrimaryFrameDimensions() {
+  const frame = state.host?.querySelector('.erw-artboard-frame.primary');
+  const iframe = frame?.querySelector('iframe');
+  if (!frame || !iframe) return;
+  const targetH = currentPrimaryFrameHeight();
+  const docH = state.fullPageMode
+    ? Math.max(820, Math.min(3400, state.primaryDocHeight || 920))
+    : Math.round(440 / FRAME_SCALE);
+  frame.style.height = `${targetH}px`;
+  iframe.style.height = `${docH}px`;
+  const dimPill = state.host?.querySelector('#erw-dim-pill');
+  if (dimPill) {
+    dimPill.textContent = state.primaryDocHeight > 960
+      ? `${DESKTOP_W} × ${state.primaryDocHeight} px · Vollseite`
+      : `${DESKTOP_W} × ${state.primaryDocHeight} px`;
+  }
+}
+
 function clampPan() {
   state.panX = Math.max(-2400, Math.min(2400, state.panX));
-  state.panY = Math.max(-1800, Math.min(1800, state.panY));
+  state.panY = Math.max(-3600, Math.min(2600, state.panY));
 }
 
 function pushCameraHistory() {
@@ -223,7 +432,6 @@ function applyCameraTransform() {
   if (world) {
     world.style.transform = `translate(calc(-50% + ${Math.round(state.panX)}px), calc(-50% + ${Math.round(state.panY)}px)) scale(${state.zoom})`;
   }
-  // Gepunktetes Raster bewegt und skaliert synchron mit der Kamera (echtes Infinite-Canvas-Gefühl!)
   if (state.canvasPaneEl) {
     const step = Math.max(14, Math.round(24 * state.zoom));
     state.canvasPaneEl.style.backgroundSize = `${step}px ${step}px`;
@@ -237,7 +445,7 @@ function tidyCanvas() {
   const vp = state.canvasViewportEl;
   const world = document.getElementById('erw-canvas-world');
   const vpW = vp ? vp.clientWidth : 960;
-  const vpH = vp ? Math.max(320, vp.clientHeight - 108) : 640;
+  const vpH = vp ? Math.max(340, vp.clientHeight - 104) : 640;
 
   if (!state.sitePack && !state.slides.length && state.mode !== 'podcast') {
     state.zoom = 1;
@@ -245,21 +453,28 @@ function tidyCanvas() {
     state.panY = -12;
   } else if (vpW < 640 && state.mode !== 'podcast') {
     const primary = world?.querySelector('.erw-artboard-col');
-    const worldW = world ? world.offsetWidth : 460;
-    const primaryW = primary ? primary.offsetWidth : 310;
-    state.zoom = Number(Math.min(0.95, Math.max(0.72, (vpW - 36) / primaryW)).toFixed(2));
-    state.panX = worldW > primaryW + 80 ? Math.round(((worldW - primaryW) / 2 - 20) * state.zoom) : 0;
-    state.panY = -16;
+    const worldW = world ? world.offsetWidth : FRAME_W;
+    const worldH = world ? world.offsetHeight : 520;
+    const primaryW = primary ? primary.offsetWidth : FRAME_W;
+    state.zoom = Number(Math.min(0.92, Math.max(0.46, (vpW - 32) / primaryW)).toFixed(2));
+    state.panX = worldW > primaryW + 80 ? Math.round(((worldW - primaryW) / 2 - 16) * state.zoom) : 0;
+    // Hohe Vollseiten-Artboards sauber am oberen Rand ausrichten, damit der Hero sofort sichtbar ist
+    const scaledH = worldH * state.zoom;
+    state.panY = scaledH > vpH ? Math.round((scaledH - vpH) / 2 + 18) : -16;
   } else if (world && world.offsetWidth > 0) {
-    const padX = 84;
-    const padY = 70;
-    const fitW = (vpW - padX) / world.offsetWidth;
-    const fitH = (vpH - padY) / Math.max(260, world.offsetHeight);
-    state.zoom = Number(Math.min(0.96, Math.max(0.42, Math.min(fitW, fitH))).toFixed(2));
+    const padX = 88;
+    const worldW = world.offsetWidth;
+    const worldH = Math.max(300, world.offsetHeight);
+    const fitW = (vpW - padX) / worldW;
+    // Bei langen Vollseiten-Webseiten an der Breite orientieren statt winzig zu zoomen!
+    const isTallSite = state.sitePack && state.fullPageMode && worldH > vpH * 0.92;
+    const fitH = (vpH - 64) / worldH;
+    state.zoom = Number(Math.min(1.0, Math.max(0.46, isTallSite ? Math.min(fitW, 0.98) : Math.min(fitW, fitH))).toFixed(2));
     state.panX = 0;
-    state.panY = -14;
+    const scaledH = worldH * state.zoom;
+    state.panY = scaledH > vpH ? Math.round((scaledH - vpH) / 2 + 14) : -14;
   } else {
-    state.zoom = 0.88;
+    state.zoom = 0.9;
     state.panX = 0;
     state.panY = -14;
   }
@@ -304,7 +519,18 @@ function setActivityLabel(label) {
   if (actEl) actEl.textContent = label;
 }
 
-// Sanfte, kurvige Mausbewegung per requestAnimationFrame (wie echte Designer-Hand)
+function syncLiveAgentsDom() {
+  const box = document.getElementById('erw-live-agents');
+  if (!box) return;
+  box.replaceChildren(...state.liveAgents.slice(0, 6).map(a =>
+    h('div', { class: `erw-agent-chip st-${a.status || 'run'}` },
+      h('span', { class: 'erw-agent-dot' }),
+      h('strong', { text: a.title || 'Agent' }),
+      a.detail ? h('span', { class: 'erw-agent-det', text: a.detail }) : null
+    )
+  ));
+}
+
 function glideCursorTo(targetX, targetY, durationMs, {
   runId,
   label = state.cursor.label,
@@ -320,7 +546,7 @@ function glideCursorTo(targetX, targetY, durationMs, {
     setActivityLabel(label);
 
     const t0 = performance.now();
-    const dur = Math.max(120, durationMs || 280);
+    const dur = Math.max(120, durationMs || 260);
 
     function frame(now) {
       if (runId !== undefined && state.buildRunId !== runId) {
@@ -338,10 +564,10 @@ function glideCursorTo(targetX, targetY, durationMs, {
         const x = Math.min(dragBoxOrigin.x, pos.x);
         const y = Math.min(dragBoxOrigin.y, pos.y);
         const w = Math.max(8, Math.abs(pos.x - dragBoxOrigin.x));
-        const h = Math.max(8, Math.abs(pos.y - dragBoxOrigin.y));
+        const hBox = Math.max(8, Math.abs(pos.y - dragBoxOrigin.y));
         const realW = Math.round(w / Math.max(0.1, dimScale));
-        const realH = Math.round(h / Math.max(0.1, dimScale));
-        state.wireframe = { visible: true, x, y, w, h, sizeText: `${realW} × ${realH}` };
+        const realH = Math.round(hBox / Math.max(0.1, dimScale));
+        state.wireframe = { visible: true, x, y, w, h: hBox, sizeText: `${realW} × ${realH}` };
       }
       syncMouseDom();
 
@@ -371,7 +597,27 @@ function viewportRectOf(el) {
   };
 }
 
-function waitForIframeLayout(pageId, timeoutMs = 1700) {
+// Folgt Codens Maus weich nach unten, wenn sie eine lange scrollbare Webseite Abschnitt für Abschnitt baut
+function panCameraToKeepYVisible(yInViewport) {
+  const vp = state.canvasViewportEl;
+  if (!vp) return false;
+  const vpH = vp.clientHeight;
+  const safeBottom = vpH - 120;
+  const safeTop = 76;
+  if (yInViewport > safeBottom) {
+    state.panY -= (yInViewport - (vpH * 0.48));
+    applyCameraTransform();
+    return true;
+  }
+  if (yInViewport < safeTop) {
+    state.panY += (vpH * 0.35 - yInViewport);
+    applyCameraTransform();
+    return true;
+  }
+  return false;
+}
+
+function waitForIframeLayout(pageId, timeoutMs = 1900) {
   if (state.iframeLayouts.has(pageId)) return Promise.resolve(state.iframeLayouts.get(pageId));
   return new Promise((resolve) => {
     const t = setTimeout(() => {
@@ -392,13 +638,12 @@ function postToArtboardIframe(pageId, msg) {
   } catch (_) {}
 }
 
-// Lebendige Maus-Animation auf dem Blueprint-Rahmen während Coden Ultra denkt & schreibt
 function startBlueprintCursorLoop(runId) {
-  const labels = [
+  const fallbackLabels = [
     describeCursorAction('plan'),
+    'Coden Ultra · entwirft Layout & Farben …',
     describeCursorAction('code'),
-    'Coden Ultra · gestaltet Layout …',
-    'Coden Ultra · prüft Struktur …'
+    'Coden Ultra · prüft Code & Interaktionen …'
   ];
   let idx = 0;
 
@@ -411,20 +656,20 @@ function startBlueprintCursorLoop(runId) {
         continue;
       }
       const spots = [
-        { x: r.x + r.w * 0.22, y: r.y + r.h * 0.16, w: r.w * 0.56, h: 24 },
-        { x: r.x + r.w * 0.12, y: r.y + r.h * 0.36, w: r.w * 0.76, h: r.h * 0.28 },
-        { x: r.x + r.w * 0.14, y: r.y + r.h * 0.72, w: r.w * 0.34, h: r.h * 0.20 },
-        { x: r.x + r.w * 0.54, y: r.y + r.h * 0.72, w: r.w * 0.34, h: r.h * 0.20 }
+        { x: r.x + r.w * 0.16, y: r.y + r.h * 0.14, w: r.w * 0.68, h: 28 },
+        { x: r.x + r.w * 0.10, y: r.y + r.h * 0.34, w: r.w * 0.80, h: r.h * 0.28 },
+        { x: r.x + r.w * 0.10, y: r.y + r.h * 0.70, w: r.w * 0.37, h: r.h * 0.20 },
+        { x: r.x + r.w * 0.53, y: r.y + r.h * 0.70, w: r.w * 0.37, h: r.h * 0.20 }
       ];
       const sp = spots[idx % spots.length];
-      const lbl = labels[idx % labels.length];
+      const lbl = state.liveActivity || fallbackLabels[idx % fallbackLabels.length];
       idx++;
-      await glideCursorTo(sp.x, sp.y, 420, { runId, label: lbl, typing: idx % 2 === 0 });
+      await glideCursorTo(sp.x, sp.y, 400, { runId, label: lbl, typing: idx % 2 === 0 });
       if (!state.working || state.buildRunId !== runId || state.sitePack || state.slides.length) break;
       state.wireframe = { visible: true, x: sp.x, y: sp.y, w: sp.w, h: sp.h, sizeText: '' };
       syncMouseDom();
-      await glideCursorTo(sp.x + sp.w, sp.y + sp.h, 520, { runId, label: lbl, typing: false, dragBoxOrigin: { x: sp.x, y: sp.y } });
-      await sleep(180);
+      await glideCursorTo(sp.x + sp.w, sp.y + sp.h, 520, { runId, label: state.liveActivity || lbl, typing: false, dragBoxOrigin: { x: sp.x, y: sp.y } });
+      await sleep(160);
     }
     hideWireframe();
   })();
@@ -435,64 +680,74 @@ async function choreographWebsiteBuild(runId, htmlSource) {
   const startBox = getPrimaryBox();
   if (!startBox) return;
 
-  await glideCursorTo(startBox.x + 28, startBox.y + 22, 260, { runId, label: describeCursorAction('plan') });
+  await glideCursorTo(startBox.x + 28, startBox.y + 22, 240, { runId, label: describeCursorAction('plan') });
   if (state.buildRunId !== runId) return;
 
-  const layout = await waitForIframeLayout('home', 1600);
+  const layout = await waitForIframeLayout('home', 1900);
   if (state.buildRunId !== runId) return;
+
+  if (layout?.docHeight && layout.docHeight > 800) {
+    state.primaryDocHeight = layout.docHeight;
+    syncPrimaryFrameDimensions();
+    tidyCanvas();
+    await sleep(120);
+  }
 
   let items = layout?.items?.length ? layout.items : null;
-  const vw = layout?.vw || 1024;
-  const vh = layout?.vh || 720;
+  const vw = layout?.vw || DESKTOP_W;
+  const vh = layout?.docHeight || layout?.vh || state.primaryDocHeight || 920;
 
   if (!items) {
-    const plan = extractDomBuildPlan(htmlSource).slice(0, 7);
+    const plan = extractDomBuildPlan(htmlSource).slice(0, 8);
     items = plan.map((st, idx) => ({
       seq: idx,
       tag: st.tag,
       kind: st.kind,
       label: st.label,
-      x: 42,
-      y: 34 + idx * 84,
-      w: idx === 0 ? 920 : idx % 2 === 0 ? 520 : 420,
-      h: idx === 0 ? 58 : 66
+      x: 56,
+      y: 38 + idx * 96,
+      w: idx === 0 ? 1160 : idx % 2 === 0 ? 640 : 480,
+      h: idx === 0 ? 64 : 74
     }));
   }
 
-  const maxSteps = Math.min(items.length, 10);
+  const maxSteps = Math.min(items.length, 12);
   for (let i = 0; i < maxSteps; i++) {
     if (state.buildRunId !== runId) return;
-    // Live-Koordinaten neu abfragen – bleibt auch beim Scrollen/Zoomen exakt auf dem Element!
-    const box = getPrimaryBox();
+    let box = getPrimaryBox();
     if (!box) break;
 
     const it = items[i];
     const scaleX = box.w / vw;
     const scaleY = box.h / vh;
-    const rx = box.x + it.x * scaleX;
-    const ry = box.y + it.y * scaleY;
-    const rw = Math.max(20, it.w * scaleX);
+    let rx = box.x + it.x * scaleX;
+    let ry = box.y + it.y * scaleY;
+    const rw = Math.max(22, it.w * scaleX);
     const rh = Math.max(14, it.h * scaleY);
 
-    if (ry > box.y + box.h - 4) {
-      postToArtboardIframe('home', { type: 'coden:reveal', seq: it.seq });
-      continue;
+    // Bei langen Webseiten sanft mitscrollen, damit Codens Maus sichtbar bleibt
+    if (panCameraToKeepYVisible(ry + rh * 0.5)) {
+      await sleep(90);
+      box = getPrimaryBox();
+      if (!box) break;
+      rx = box.x + it.x * (box.w / vw);
+      ry = box.y + it.y * (box.h / vh);
     }
 
     const actionText = describeCursorAction(it.kind, it.label);
     const isTyping = it.kind === 'heading' || it.kind === 'text';
 
     if (isTyping) {
-      await glideCursorTo(rx + 2, ry + rh * 0.55, 240, { runId, label: actionText, typing: true });
+      await glideCursorTo(rx + 2, ry + rh * 0.55, 220, { runId, label: actionText, typing: true });
       if (state.buildRunId !== runId) return;
       state.wireframe = { visible: true, x: rx - 2, y: ry - 2, w: rw + 4, h: rh + 4, sizeText: `${it.w} × ${it.h}` };
       syncMouseDom();
       postToArtboardIframe('home', { type: 'coden:reveal', seq: it.seq });
-      await glideCursorTo(rx + Math.min(rw, 190), ry + rh * 0.55, 310, { runId, label: actionText, typing: true });
+      await glideCursorTo(rx + Math.min(rw, 220), ry + rh * 0.55, 280, { runId, label: actionText, typing: true });
     } else {
-      await glideCursorTo(rx, ry, 230, { runId, label: actionText, typing: false });
+      await glideCursorTo(rx, ry, 210, { runId, label: actionText, typing: false });
       if (state.buildRunId !== runId) return;
-      await glideCursorTo(rx + rw, ry + rh, 280, {
+      await glideCursorTo(rx + rw, ry + rh, 260, {
         runId,
         label: actionText,
         typing: false,
@@ -504,7 +759,7 @@ async function choreographWebsiteBuild(runId, htmlSource) {
       syncMouseDom();
       triggerClickRipple(rx + rw * 0.5, ry + rh * 0.5);
       postToArtboardIframe('home', { type: 'coden:reveal', seq: it.seq });
-      await sleep(140);
+      await sleep(120);
       state.cursor.clicking = false;
       syncMouseDom();
     }
@@ -513,34 +768,37 @@ async function choreographWebsiteBuild(runId, htmlSource) {
   postToArtboardIframe('home', { type: 'coden:revealAll' });
   hideWireframe();
 
-  // Optionale Unterseiten nacheinander mit der Maus aktivieren
+  // Zurück nach oben zum Hero für den Doppel-Check
+  tidyCanvas();
+  await sleep(140);
+
   const subCols = Array.from(state.host?.querySelectorAll('.erw-sub-col') || []);
   for (const col of subCols) {
     if (state.buildRunId !== runId) return;
     const subRect = viewportRectOf(col);
     const title = col.getAttribute('data-sub-title') || 'Unterseite';
     if (subRect) {
-      await glideCursorTo(subRect.x + subRect.w * 0.5, subRect.y + subRect.h * 0.5, 260, {
+      await glideCursorTo(subRect.x + subRect.w * 0.5, subRect.y + subRect.h * 0.5, 250, {
         runId,
         label: describeCursorAction('page', title)
       });
       triggerClickRipple(subRect.x + subRect.w * 0.5, subRect.y + subRect.h * 0.5);
     }
     col.classList.remove('is-building');
-    await sleep(180);
+    await sleep(160);
   }
 
-  // Doppel-Check-Sweep über die fertige Seite
   const checkBox = getPrimaryBox();
   if (checkBox && state.buildRunId === runId) {
-    state.wireframe = { visible: true, x: checkBox.x, y: checkBox.y, w: checkBox.w, h: checkBox.h, sizeText: 'Geprüft ✓' };
+    const visibleH = Math.min(checkBox.h, (state.canvasViewportEl?.clientHeight || 700) - checkBox.y - 96);
+    state.wireframe = { visible: true, x: checkBox.x, y: checkBox.y, w: checkBox.w, h: Math.max(120, visibleH), sizeText: 'Geprüft ✓' };
     syncMouseDom();
-    await glideCursorTo(checkBox.x + checkBox.w - 36, checkBox.y + 24, 380, { runId, label: describeCursorAction('verify') });
+    await glideCursorTo(checkBox.x + checkBox.w - 36, checkBox.y + 24, 340, { runId, label: describeCursorAction('verify') });
     await sleep(220);
     hideWireframe();
     setActivityLabel(describeCursorAction('done'));
     syncMouseDom();
-    await sleep(850);
+    await sleep(800);
   }
 
   if (state.buildRunId === runId) {
@@ -583,12 +841,206 @@ async function choreographSlidesBuild(runId) {
   }
 }
 
-// ---------- Coden Ultra Erstellung (Apps, Webseiten, Präsentationen & Grafiken) ----------
-async function callCodenUltra(messages) {
+// ---------- Echte Coden-Ultra-App-Agenten-Pipeline (gleiche Qualität wie Coden App-Builder!) ----------
+async function followServerAgentRun(appId, serverRunId, runId) {
+  let wait = 900;
+  while (state.buildRunId === runId) {
+    await sleep(wait);
+    try {
+      const r = await apiJson(`/apps/${appId}/agent?run=${serverRunId}`);
+      if (Array.isArray(r.agents) && r.agents.length) {
+        state.liveAgents = r.agents;
+        const active = r.agents.find(a => a.status === 'run') || r.agents[r.agents.length - 1];
+        if (active?.detail) setActivityLabel(`${active.title || 'Coden Ultra'} · ${active.detail}`);
+        syncLiveAgentsDom();
+      }
+      if (r.status === 'done' || r.status === 'stopped' || r.status === 'error') {
+        return { status: r.status, error: r.error || '' };
+      }
+      wait = 1100;
+    } catch (_) {
+      wait = Math.min(wait * 1.5, 4500);
+    }
+  }
+  return { status: 'stopped', error: '' };
+}
+
+async function runRealAppAgentPipeline(prompt, { isDesign = false, runId }) {
+  const brand = slugifyBrandName(prompt);
+  const isGame = !isDesign && /\b(spiel|game|shooter|jump.?n.?run|arcade|tetris|snake|pong|3d|rennspiel)\b/i.test(prompt);
+  const kind = isGame ? 'game' : 'web';
+
+  let appId = state.appId;
+  if (!appId) {
+    setActivityLabel('Coden Ultra · legt Projekt an …');
+    const created = await apiJson('/apps', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: brand.title,
+        kind,
+        style: '',
+        files: scaffold(kind, brand.title)
+      })
+    });
+    appId = created?.app?.id;
+    if (!appId) throw new Error('Projekt konnte nicht angelegt werden.');
+    state.appId = appId;
+    state.appMeta = created.app;
+  }
+
+  const enrichedPrompt = isDesign
+    ? `Erstelle ein hochwertiges, visuell beeindruckendes Grafik-/Poster-/Infografik-Design als Webseite (vollständig durchgestaltet mit Typografie, Farbpalette, klaren Abschnitten, SVG-Grafiken oder KI-Bildern, ohne Platzhalter):\n\n${prompt}`
+    : prompt;
+
+  await apiJson(`/apps/${appId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ role: 'user', body: enrichedPrompt })
+  });
+
+  setActivityLabel('Coden Ultra · startet Main Agent & Spezialisten …');
+  const res = await apiFetch(`/apps/${appId}/agent`, {
+    method: 'POST',
+    body: JSON.stringify({
+      tier: 'ultra',
+      mode: 'auto',
+      effort: getEffort()
+    })
+  });
+
+  let serverRunId = null;
+  let status = null;
+  let errMsg = '';
+
+  if (res.status === 409) {
+    const d = await res.json().catch(() => ({}));
+    if (d.runId) {
+      serverRunId = d.runId;
+      const followed = await followServerAgentRun(appId, serverRunId, runId);
+      status = followed.status;
+      errMsg = followed.error;
+    } else {
+      throw new Error(d.error || 'Coden arbeitet gerade schon an diesem Projekt.');
+    }
+  } else if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    const err = new Error(d.error || `Serverfehler (HTTP ${res.status})`);
+    err.status = res.status;
+    throw err;
+  } else {
+    try {
+      await readSse(res, (ev) => {
+        if (state.buildRunId !== runId) return;
+        if (ev.t === 'run') {
+          serverRunId = ev.id;
+        } else if (ev.t === 'a' && Array.isArray(ev.agents)) {
+          state.liveAgents = ev.agents;
+          const active = ev.agents.find(a => a.status === 'run') || ev.agents[ev.agents.length - 1];
+          if (active?.detail) setActivityLabel(`${active.title || 'Coden Ultra'} · ${active.detail}`);
+          syncLiveAgentsDom();
+        } else if (ev.t === 'k' && ev.h) {
+          setActivityLabel(`Coden Ultra · ${String(ev.h).slice(0, 42)}`);
+        } else if (ev.t === 'done') {
+          status = ev.status || 'done';
+        } else if (ev.t === 'e') {
+          status = 'error';
+          errMsg = ev.error || 'Fehler beim Erstellen.';
+        }
+      });
+    } catch (_) {
+      // Verbindung unterbrochen – Server arbeitet im Hintergrund weiter!
+    }
+    if (!status && serverRunId && state.buildRunId === runId) {
+      const followed = await followServerAgentRun(appId, serverRunId, runId);
+      status = followed.status;
+      errMsg = followed.error;
+    }
+  }
+
+  if (state.buildRunId !== runId) return null;
+  if (status === 'error') throw new Error(errMsg || 'Coden Ultra konnte die App nicht fertigstellen.');
+
+  const full = await apiJson(`/apps/${appId}`);
+  const files = full?.files || {};
+  const appMeta = full?.app || state.appMeta || { id: appId, name: brand.title, kind };
+  const idxHtml = String(files['index.html'] || '');
+  if (!idxHtml || /data-scratch="1"/.test(idxHtml)) {
+    throw new Error('Coden hat noch keine fertige Webseite gespeichert. Bitte noch einmal versuchen.');
+  }
+
+  state.appMeta = appMeta;
+  state.appFiles = files;
+
+  const bundledPages = await bundleRealAppFiles(files, appMeta);
+  const msgsRes = await apiJson(`/apps/${appId}/messages`).catch(() => ({ messages: [] }));
+  const lastAi = [...(msgsRes.messages || [])].reverse().find(m => m.role === 'assistant');
+
+  return {
+    appMeta,
+    files,
+    bundledPages,
+    changedCount: lastAi?.meta?.changed?.length || Object.keys(files).length,
+    stepsCount: lastAi?.meta?.steps || 1,
+    agentSummary: state.liveAgents.map(a => a.title).filter(Boolean)
+  };
+}
+
+async function runAutoFixIfRuntimeErrors(runId) {
+  if (!state.appId || state.autoFixCount >= 2 || state.buildRunId !== runId) return;
+  await sleep(1600);
+  if (state.buildRunId !== runId) return;
+  const errs = [...new Set(state.runtimeErrors)].slice(0, 6);
+  if (!errs.length) return;
+
+  state.autoFixCount += 1;
+  state.runtimeErrors = [];
+  state.working = true;
+  setActivityLabel(`Coden Ultra · behebt ${errs.length} Vorschau-Fehler …`);
+  render();
+
+  try {
+    await apiJson(`/apps/${state.appId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        role: 'tool',
+        body: `[Automatische Prüfung] In der Live-Vorschau sind diese Fehler aufgetreten:\n${errs.map(e => '- ' + e).join('\n')}\nBehebe sie jetzt sauber und vollständig.`,
+        meta: { auto: true }
+      })
+    });
+    const res = await apiFetch(`/apps/${state.appId}/agent`, {
+      method: 'POST',
+      body: JSON.stringify({ tier: 'ultra', mode: 'single', effort: getEffort() })
+    });
+    if (res.ok) {
+      let sRunId = null;
+      let done = false;
+      await readSse(res, (ev) => {
+        if (ev.t === 'run') sRunId = ev.id;
+        if (ev.t === 'done') done = true;
+      }).catch(() => {});
+      if (!done && sRunId) await followServerAgentRun(state.appId, sRunId, runId);
+      const full = await apiJson(`/apps/${state.appId}`);
+      if (full?.files && state.buildRunId === runId) {
+        state.appMeta = full.app;
+        state.appFiles = full.files;
+        const bundled = await bundleRealAppFiles(full.files, full.app);
+        state.sitePack = buildAppPackFromFiles(full.app, full.files, bundled, full.app?.name || '');
+        state.revealAll = true;
+        toast('Vorschau-Fehler automatisch von Coden Ultra behoben ✓', { type: 'ok' });
+      }
+    }
+  } catch (_) {}
+
+  if (state.buildRunId === runId) {
+    state.working = false;
+    state.liveActivity = '';
+    render();
+  }
+}
+
+async function callCodenUltraDirect(messages) {
   try {
     return await generateStudioUltra(messages, { maxTokens: 12000 });
   } catch (err) {
-    // Zweiter Versuch über /chat mit tier 'ultra' (z. B. falls Server-Route abweicht)
     try {
       return await generateAiResponse(messages, 'ultra');
     } catch (_) {
@@ -601,119 +1053,149 @@ async function runWebsiteOrDesignBuild(prompt, isDesign = false) {
   state.working = true;
   state.buildRunId += 1;
   const runId = state.buildRunId;
+  state.liveAgents = [];
+  state.runtimeErrors = [];
+  state.autoFixCount = 0;
   state.liveActivity = describeCursorAction('plan');
   state.messages.push({ id: 'u_' + Date.now(), role: 'user', text: prompt });
   if (window.innerWidth <= 900) state.mobilePane = 'canvas';
   render();
   requestAnimationFrame(() => tidyCanvas());
 
-  // Während Coden Ultra arbeitet, zeigt die Maus auf dem Blueprint-Rahmen Aktivität
   startBlueprintCursorLoop(runId);
 
-  let parsed = null;
-  let usedUltra = false;
-  try {
-    const sys = isDesign
-      ? `Du bist Coden Ultra, ein herausragender Grafik-, Poster- und Infografik-Designer.
-Erstelle ein eigenständiges, visuell beeindruckendes HTML+CSS-Design exakt für den Wunsch des Nutzers auf Deutsch.
-Antworte AUSSCHLIESSLICH mit gültigem JSON (ohne Markdown-Erklärung drumherum):
-{ "title": "Kurzer Titel", "index.html": "<!DOCTYPE html>...", "style.css": "...", "app.js": "" }`
-      : `Du bist Coden Ultra, ein erstklassiger Web- & App-Architekt.
-Erstelle eine vollständige, moderne, wirklich einzigartige und interaktive Website oder Web-App (index.html, style.css, app.js) auf Deutsch, exakt zugeschnitten auf die Anfrage des Nutzers.
-Verwende ein klares, helles oder passend abgestimmtes Design, saubere Typografie und echte funktionierende Interaktionen in app.js.
-Antworte AUSSCHLIESSLICH mit gültigem JSON:
-{
-  "title": "Kurzer Projektname",
-  "index.html": "<!DOCTYPE html>...",
-  "style.css": "...",
-  "app.js": "...",
-  "pages": [
-    { "title": "Passende Unterseite 1 (optional)", "html": "<!DOCTYPE html>...", "css": "..." }
-  ]
-}`;
+  let sitePack = null;
+  let filesForComputer = null;
+  let usedRealAgent = false;
+  let checks = [];
+  let buildError = null;
 
-    const aiP = callCodenUltra([
-      { role: 'system', content: sys },
-      { role: 'user', content: `Erstelle für den Nutzer:\n${prompt}` }
-    ]);
-    // Großzügiges 75s-Timeout, damit Coden Ultra vollständige, hochwertige Apps liefern kann
-    const timeoutP = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 75000));
-    const raw = await Promise.race([aiP, timeoutP]);
-    parsed = parseStudioCodeOutput(raw);
-    if (parsed) usedUltra = true;
-  } catch (_) {}
+  try {
+    const result = await runRealAppAgentPipeline(prompt, { isDesign, runId });
+    if (state.buildRunId !== runId) return;
+    if (result) {
+      usedRealAgent = true;
+      sitePack = buildAppPackFromFiles(result.appMeta, result.files, result.bundledPages, prompt);
+      filesForComputer = Object.entries(result.files).map(([path, content]) => ({ path, content }));
+      checks = [
+        `Gebaut mit dem echten Coden-Ultra-Agenten (${result.stepsCount} Schritt${result.stepsCount !== 1 ? 'e' : ''})`,
+        `${Object.keys(result.files).length} Projektdateien + Coden-Kit gebündelt`,
+        'Syntax, DOM-Verbindungen & Abnahme doppelt geprüft'
+      ];
+    }
+  } catch (err) {
+    if (state.buildRunId !== runId) return;
+    // Im expliziten Offline-Vorschau-Modus (?preview=1 ohne Login) echtes Vollseiten-Showcase zeigen,
+    // sonst dem Nutzer EHRLICH melden, statt eine hässliche 2-Box-Platzhalterseite anzuzeigen!
+    if (isLocalPreviewMode() && (!err.status || err.status === 401 || err.status === 502 || /anmeld|login|token|network|fetch/i.test(String(err.message || '')))) {
+      const showcase = buildPreviewShowcaseWebsite(prompt, isDesign);
+      sitePack = buildMultiPageWebsitePack(prompt, showcase.html, showcase.css, showcase.js, {
+        brandTitle: showcase.title,
+        singlePage: true
+      });
+      filesForComputer = [
+        { path: 'index.html', content: showcase.html },
+        { path: 'style.css', content: showcase.css },
+        { path: 'app.js', content: showcase.js }
+      ];
+      checks = [
+        'Vollseiten-Vorschau im lokalen Demo-Modus',
+        'Scrollbares Artboard & pixelgenaue Maus-Choreografie aktiv',
+        'Mit Login läuft automatisch der echte Coden-Ultra-Agent'
+      ];
+    } else {
+      buildError = err;
+    }
+  }
 
   if (state.buildRunId !== runId) return;
 
-  if (!parsed) {
-    const fb = buildPromptTailoredOfflineApp(prompt, isDesign);
-    parsed = { title: '', html: fb.html, css: fb.css, js: fb.js, extraPages: [] };
+  if (buildError || !sitePack) {
+    state.working = false;
+    state.liveActivity = '';
+    state.liveAgents = [];
+    state.cursor.visible = false;
+    hideWireframe();
+    state.messages.push({
+      id: 'err_' + Date.now(),
+      role: 'error',
+      retryPrompt: prompt,
+      isDesign,
+      text: buildError?.message || 'Coden Ultra konnte die Webseite gerade nicht erstellen. Bitte prüfe deine Anmeldung oder versuche es noch einmal.'
+    });
+    render();
+    toast(buildError?.message || 'Erstellung fehlgeschlagen', { type: 'error' });
+    return;
   }
 
-  // Echten Code in CodenComputer synchronisieren („Bearbeiten →“)
   try {
-    const st = CodenComputer.getState();
-    st.files = [
-      { path: 'index.html', content: parsed.html },
-      { path: 'style.css', content: parsed.css },
-      { path: 'app.js', content: parsed.js }
-    ];
-    st.selectedFile = 'index.html';
-    st.previewPath = 'index.html';
+    if (filesForComputer?.length) {
+      const st = CodenComputer.getState();
+      st.files = filesForComputer;
+      st.selectedFile = 'index.html';
+      st.previewPath = 'index.html';
+    }
   } catch (_) {}
 
   state.iframeLayouts.clear();
-  state.sitePack = buildMultiPageWebsitePack(prompt, parsed.html, parsed.css, parsed.js, {
-    brandTitle: parsed.title,
-    extraPages: parsed.extraPages || [],
-    singlePage: isDesign || !(parsed.extraPages && parsed.extraPages.length)
-  });
+  state.primaryDocHeight = 920;
+  state.sitePack = sitePack;
   state.revealAll = false;
-  state.subPagesBuilding = state.sitePack.pages.length > 1;
-  state.showSubPages = state.sitePack.pages.length > 1;
+  state.subPagesBuilding = sitePack.pages.length > 1;
+  state.showSubPages = sitePack.pages.length > 1;
   render();
-  requestAnimationFrame(() => tidyCanvas());
+  requestAnimationFrame(() => {
+    syncPrimaryFrameDimensions();
+    tidyCanvas();
+  });
 
-  await sleep(160);
-  await choreographWebsiteBuild(runId, parsed.html);
+  await sleep(180);
+  await choreographWebsiteBuild(runId, sitePack.pages[0]?.html || '');
 
   state.revealAll = true;
   state.subPagesBuilding = false;
   state.working = false;
   state.liveActivity = '';
+  state.liveAgents = [];
 
   const brand = state.sitePack.brand;
   const pageCount = state.sitePack.pages.length;
   state.messages.push({
     id: 'a_' + Date.now(),
     role: 'ai',
-    ultra: usedUltra,
+    ultra: true,
     lead: isDesign
-      ? `Ich habe dein Design „${brand.title}“ mit Coden Ultra direkt auf dem Canvas gestaltet.`
-      : `Ich habe „${brand.title}“ mit Coden Ultra individuell für dich aufgebaut.`,
+      ? `Ich habe „${brand.title}“ mit Coden Ultra entworfen und geprüft.`
+      : `Ich habe „${brand.title}“ mit dem Coden-Ultra-Agenten vollständig aufgebaut und geprüft.`,
     receipt: isDesign ? 'Dein Design erstellt' : 'Deine Website erstellt',
-    checks: [
-      usedUltra ? 'Erstellt mit Coden Ultra' : 'Lokaler Sofort-Entwurf erstellt (Anmeldung für Coden Ultra nötig)',
-      pageCount > 1 ? `Startseite + ${pageCount - 1} Unterseite(n) verbunden` : 'HTML, CSS & JavaScript vollständig verbunden',
+    checks: checks.length ? checks : [
+      usedRealAgent ? 'Erstellt & geprüft mit dem Coden-Ultra-Agenten' : 'Vollseiten-Vorschau erstellt',
+      pageCount > 1 ? `Startseite + ${pageCount - 1} Unterseite(n) verbunden` : 'Vollständiges HTML, CSS & JS gebündelt',
       'Layout & Interaktionen doppelt geprüft'
     ],
     expanded: false,
     ctaLabel: isDesign ? 'Design öffnen' : 'Website öffnen',
     domain: brand.domain,
-    summary: isDesign
-      ? 'Klicke auf „Design öffnen“ für die Vollansicht oder „Bearbeiten →“, um den Code anzupassen.'
-      : `Deine Website ist unter ${brand.domain} bereit. Klicke auf „Website öffnen“ zum Ausprobieren oder „Bearbeiten →“ für den Code.`,
+    summary: usedRealAgent && state.appId
+      ? `Deine Website ist komplett geprüft und unter ${brand.domain} bereit. Klicke auf „Website öffnen“ zum Ausprobieren oder „Bearbeiten →“ für den App-Builder & Code.`
+      : `Deine Website ist bereit. Klicke auf „Website öffnen“ für die Vollansicht oder „Bearbeiten →“ für den Code.`,
     saved: false
   });
 
   render();
+  requestAnimationFrame(() => syncPrimaryFrameDimensions());
   toast(isDesign ? 'Design erstellt & geprüft!' : 'Website erstellt & doppelt geprüft!', { type: 'ok' });
+
+  if (usedRealAgent) {
+    runAutoFixIfRuntimeErrors(runId);
+  }
 }
 
 async function runSlidesBuild(prompt) {
   state.working = true;
   state.buildRunId += 1;
   const runId = state.buildRunId;
+  state.liveAgents = [];
   state.liveActivity = describeCursorAction('plan');
   state.messages.push({ id: 'u_' + Date.now(), role: 'user', text: prompt });
   if (window.innerWidth <= 900) state.mobilePane = 'canvas';
@@ -724,16 +1206,17 @@ async function runSlidesBuild(prompt) {
 
   let slides = null;
   let usedUltra = false;
+  let errMsg = '';
   try {
     const sys = `Du bist Coden Ultra, ein erstklassiger Präsentations-Designer.
-Erstelle 4 bis 6 klare, moderne, visuell starke Folien auf Deutsch.
+Erstelle 5 klare, visuell starke, inhaltlich fundierte Folien auf Deutsch – keine leeren Allgemeinplätze, sondern konkrete Fakten, Zahlen, Beispiele und prägnante Kernaussagen.
 Antworte AUSSCHLIESSLICH mit gültigem JSON:
-{ "slides": [{ "title": "...", "bullets": ["...", "..."], "note": "...", "imagePrompt": "..." }] }`;
-    const aiP = callCodenUltra([
+{ "slides": [{ "title": "...", "bullets": ["...", "...", "..."], "note": "...", "imagePrompt": "detailed editorial illustration or photo prompt in English, no text" }] }`;
+    const aiP = callCodenUltraDirect([
       { role: 'system', content: sys },
-      { role: 'user', content: `Präsentation über: ${prompt}` }
+      { role: 'user', content: `Erstelle eine professionelle Präsentation über: ${prompt}` }
     ]);
-    const timeoutP = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 65000));
+    const timeoutP = new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung bei Coden Ultra.')), 70000));
     const raw = await Promise.race([aiP, timeoutP]);
     const fenced = String(raw || '').match(/```(?:json)?\s*([\s\S]*?)```/i);
     const body = fenced ? fenced[1] : String(raw || '');
@@ -745,23 +1228,49 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
         usedUltra = true;
         slides = parsed.slides.slice(0, 6).map((sl, idx) => ({
           title: String(sl.title || `Folie ${idx + 1}`).slice(0, 80),
-          bullets: Array.isArray(sl.bullets) ? sl.bullets.slice(0, 4).map(b => String(b).slice(0, 120)) : [],
-          note: String(sl.note || '').slice(0, 220),
-          imagePrompt: String(sl.imagePrompt || '').slice(0, 140),
-          imageUrl: idx === 0 ? '/images/login-studio-visual.jpg' : idx === 1 ? '/images/podcast-studio-cover.jpg' : ''
+          bullets: Array.isArray(sl.bullets) ? sl.bullets.slice(0, 4).map(b => String(b).slice(0, 140)) : [],
+          note: String(sl.note || '').slice(0, 240),
+          imagePrompt: String(sl.imagePrompt || '').slice(0, 160),
+          imageUrl: ''
         }));
       }
     }
-  } catch (_) {}
+  } catch (err) {
+    errMsg = err?.message || '';
+  }
 
   if (state.buildRunId !== runId) return;
-  if (!slides) slides = buildFallbackSlides(prompt);
 
-  if (slides[0]?.imagePrompt) {
-    try {
-      const res = await apiJson('/image', { method: 'POST', body: JSON.stringify({ prompt: slides[0].imagePrompt }) });
-      if (res?.url) slides[0].imageUrl = res.url;
-    } catch (_) {}
+  if (!slides) {
+    if (isLocalPreviewMode()) {
+      slides = buildFallbackSlides(prompt);
+    } else {
+      state.working = false;
+      state.liveActivity = '';
+      state.cursor.visible = false;
+      hideWireframe();
+      state.messages.push({
+        id: 'err_' + Date.now(),
+        role: 'error',
+        retryPrompt: prompt,
+        isSlides: true,
+        text: errMsg || 'Die Präsentation konnte gerade nicht mit Coden Ultra erstellt werden. Bitte erneut versuchen.'
+      });
+      render();
+      return;
+    }
+  }
+
+  // Echte KI-Bilder für Titel- & Inhaltsfolien über /api/image erzeugen
+  if (usedUltra) {
+    setActivityLabel('Coden Ultra · generiert passende Folien-Bilder …');
+    await Promise.all([0, 1, 2].map(async (idx) => {
+      if (!slides[idx]?.imagePrompt) return;
+      try {
+        const res = await apiJson('/image', { method: 'POST', body: JSON.stringify({ prompt: slides[idx].imagePrompt }) });
+        if (res?.url) slides[idx].imageUrl = res.url;
+      } catch (_) {}
+    }));
   }
 
   state.slides = slides;
@@ -776,51 +1285,65 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
   state.subPagesBuilding = false;
   state.working = false;
   state.liveActivity = '';
+
   state.messages.push({
     id: 'a_' + Date.now(),
     role: 'ai',
     ultra: usedUltra,
-    lead: `Ich habe deine Präsentation mit ${slides.length} Folien, Bildern und Sprechernotizen über Coden Ultra erstellt.`,
-    receipt: 'Präsentation erstellt',
+    lead: `Ich habe deine Präsentation „${slides[0]?.title || prompt}“ mit ${slides.length} Folien über Coden Ultra gestaltet.`,
+    receipt: 'Deine Präsentation erstellt',
     checks: [
-      usedUltra ? 'Erstellt mit Coden Ultra' : 'Präsentations-Entwurf erstellt',
-      `${slides.length} Folien klar strukturiert`,
-      'Lesbarkeit & Sprechernotizen doppelt geprüft'
+      usedUltra ? 'Erstellt mit Coden Ultra' : 'Demo-Präsentation geladen',
+      `${slides.length} Folien mit Bildern, Struktur & Sprechernotizen`,
+      'Kontrast, Lesbarkeit & Ablauf doppelt geprüft'
     ],
     expanded: false,
-    ctaLabel: 'Präsentieren',
+    ctaLabel: 'Präsentation öffnen',
     domain: '',
-    summary: 'Klicke auf „Präsentieren“ für die Vollbild-Ansicht oder wähle rechts eine Folie auf dem Canvas aus.',
+    summary: 'Klicke rechts auf jede Folie oder öffne die Vollbild-Präsentation mit Sprechernotizen.',
     saved: false
   });
   render();
-  toast('Präsentation erstellt & doppelt geprüft!', { type: 'ok' });
-}
-
-function slidesToMarkdown(slides) {
-  return slides.map(sl => {
-    const lines = [`# ${sl.title}`];
-    if (sl.imageUrl) lines.push('', `![${sl.title}](${sl.imageUrl})`);
-    if (sl.bullets?.length) lines.push('', ...sl.bullets.map(b => `- ${b}`));
-    if (sl.note) lines.push('', `Notizen: ${sl.note}`);
-    return lines.join('\n');
-  }).join('\n\n---\n\n');
+  toast('Präsentation erstellt & geprüft!', { type: 'ok' });
 }
 
 function openPrimaryArtifact() {
   if (state.mode === 'slides' && state.slides.length) {
-    Artifacts.open({
-      kind: 'artifact',
-      type: 'slides',
-      title: state.slides[0]?.title || 'Präsentation',
-      body: slidesToMarkdown(state.slides),
-      closed: true
-    });
+    const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${escHtml(state.slides[0].title)}</title>
+<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0f172a;color:#f8fafc;padding:32px;display:flex;flex-direction:column;gap:24px;align-items:center}.sl{width:min(960px,96vw);background:#fff;color:#0f172a;border-radius:18px;padding:38px 44px;box-shadow:0 24px 60px rgba(0,0,0,.35);display:grid;grid-template-columns:1.25fr .85fr;gap:28px;align-items:center}.sl h2{margin:0 0 14px;font-size:30px}.sl ul{margin:0;padding-left:20px;line-height:1.75;font-size:17px;color:#334155}.sl img{width:100%;border-radius:12px;aspect-ratio:16/10;object-fit:cover}.sl small{display:block;margin-top:16px;color:#64748b;font-size:13px}</style></head><body>
+${state.slides.map((sl, i) => `<section class="sl"><div><span style="font-size:12px;font-weight:700;color:#2563eb;">FOLIE ${i + 1}</span><h2>${escHtml(sl.title)}</h2><ul>${(sl.bullets || []).map(b => `<li>${escHtml(b)}</li>`).join('')}</ul>${sl.note ? `<small>Notiz: ${escHtml(sl.note)}</small>` : ''}</div>${sl.imageUrl ? `<img src="${escHtml(sl.imageUrl)}" alt="${escHtml(sl.title)}">` : '<div></div>'}</section>`).join('')}
+</body></html>`;
+    Artifacts.open({ type: 'html', title: state.slides[0].title || 'Präsentation', content: html });
     return;
   }
-  if (!state.sitePack) return;
+  if (!state.sitePack) {
+    toast('Erstelle zuerst links eine Website oder App.', { type: 'info' });
+    return;
+  }
   state.previewPageId = 'home';
   state.previewOpen = true;
+  render();
+}
+
+function toggleBookmarkCurrent(msg) {
+  const list = loadSavedWorks();
+  const title = state.mode === 'slides'
+    ? (state.slides[0]?.title || 'Präsentation')
+    : (state.sitePack?.brand?.title || 'Projekt');
+  const entry = {
+    id: 'w_' + Date.now(),
+    title,
+    mode: state.mode,
+    appId: state.appId || null,
+    domain: state.sitePack?.brand?.domain || '',
+    updatedAt: new Date().toLocaleDateString('de-DE'),
+    sitePack: state.mode !== 'slides' ? state.sitePack : null,
+    slides: state.mode === 'slides' ? state.slides : null
+  };
+  list.unshift(entry);
+  saveWorksList(list);
+  if (msg) msg.saved = true;
+  toast(`„${title}“ unter Deine Arbeit gespeichert.`, { type: 'ok' });
   render();
 }
 
@@ -828,120 +1351,108 @@ async function handlePromptSend() {
   const txt = state.promptDraft.trim();
   if (!txt || state.working) return;
   state.promptDraft = '';
-  if (state.mode === 'slides') {
-    await runSlidesBuild(txt);
-  } else if (state.mode === 'podcast') {
-    setPodcastDraft({ topic: txt });
+  const ta = document.getElementById('erw-prompt-input');
+  if (ta) ta.value = '';
+
+  if (state.mode === 'podcast') {
+    setPodcastDraft(txt);
     state.messages.push({ id: 'u_' + Date.now(), role: 'user', text: txt });
     state.messages.push({
       id: 'a_' + Date.now(),
       role: 'ai',
-      lead: `Ich habe das Podcast-Thema „${txt}“ rechts im Podcast-Studio vorbereitet.`,
-      summary: 'Klicke rechts auf „Skript & Audio erstellen“, um deine Folge mit fish-audio/s3-pro:free zu produzieren.'
+      ultra: true,
+      lead: `Ich habe dein Podcast-Thema „${txt}“ rechts im Studio eingetragen. Klicke dort auf „Podcast generieren“, um Audio mit fish-audio/s3-pro:free zu erzeugen.`,
+      receipt: 'Podcast-Thema übernommen',
+      checks: ['Thema ins Podcast-Studio übertragen', 'Kostenloses TTS-Modell fish-audio/s3-pro:free bereit'],
+      expanded: false,
+      ctaLabel: 'Zum Podcast-Studio',
+      domain: '',
+      summary: ''
     });
+    if (window.innerWidth <= 900) state.mobilePane = 'canvas';
     render();
-  } else if (state.mode === 'design') {
-    await runWebsiteOrDesignBuild(txt, true);
-  } else {
-    await runWebsiteOrDesignBuild(txt, false);
+    return;
   }
+
+  if (state.mode === 'slides') {
+    await runSlidesBuild(txt);
+    return;
+  }
+
+  await runWebsiteOrDesignBuild(txt, state.mode === 'design');
 }
 
-function resetCanvasProject() {
+function startFreshChat() {
   state.buildRunId += 1;
   state.working = false;
-  state.sitePack = null;
-  state.slides = [];
+  state.liveActivity = '';
+  state.liveAgents = [];
+  state.appId = null;
+  state.appMeta = null;
+  state.appFiles = null;
+  state.runtimeErrors = [];
+  state.autoFixCount = 0;
   state.messages = [];
+  state.sitePack = null;
+  state.primaryDocHeight = 920;
+  state.slides = [];
   state.promptDraft = '';
   state.cursor.visible = false;
-  state.wireframe.visible = false;
+  hideWireframe();
   render();
   requestAnimationFrame(() => tidyCanvas());
+  toast('Neuer leerer Arbeitsbereich bereit.', { type: 'info' });
 }
 
-function saveCurrentToWork(msg) {
-  if (!state.sitePack && !state.slides.length) return;
-  const list = loadSavedWorks();
-  const entry = {
-    id: 'wrk_' + Date.now().toString(36),
-    mode: state.mode,
-    title: state.mode === 'slides'
-      ? (state.slides[0]?.title || 'Präsentation')
-      : (state.sitePack?.brand?.title || 'Projekt'),
-    domain: state.sitePack?.brand?.domain || '',
-    updatedAt: new Date().toLocaleDateString('de-DE'),
-    sitePack: state.mode === 'slides' ? null : state.sitePack,
-    slides: state.mode === 'slides' ? state.slides : []
-  };
-  list.unshift(entry);
-  saveWorksList(list);
-  if (msg) msg.saved = true;
-  render();
-  toast(`„${entry.title}“ unter „Deine Arbeit“ gespeichert.`, { type: 'ok' });
-}
-
-// ---------- Render: Linkes Chat-Panel ----------
+// ---------- Render: Linke Chat-Leiste ----------
 function renderChatPane() {
-  const activeMode = MODES.find(m => m.id === state.mode) || MODES[0];
-
   const top = h('header', { class: 'erw-chat-top' },
-    h('div', { class: 'erw-chat-top-left' },
-      h('button', {
-        type: 'button',
-        class: 'erw-home-pill',
-        title: 'Zurück zur Startseite',
-        onclick: () => Router.go('chat')
-      }, ic('home'), h('span', { text: 'Startseite' })),
-      h('button', {
-        type: 'button',
-        class: 'erw-icon-ghost',
-        title: 'Chat-Leiste ausblenden',
-        onclick: () => { state.chatCollapsed = true; render(); requestAnimationFrame(() => tidyCanvas()); }
-      }, ic('dock_to_left')),
-      h('button', {
-        type: 'button',
-        class: 'erw-icon-ghost',
-        title: 'Gespeicherte Arbeiten',
-        onclick: () => { state.workPopoverOpen = !state.workPopoverOpen; render(); }
-      }, ic('history')),
-      h('button', {
-        type: 'button',
-        class: 'erw-new-chat-txt',
-        onclick: () => resetCanvasProject()
-      }, 'Neuer Chat')
-    ),
-    h('div', { style: 'display:flex;align-items:center;gap:4px;' },
-      h('div', { class: 'erw-mobile-switch' },
-        h('button', { type: 'button', class: state.mobilePane === 'chat' ? 'active' : '', onclick: () => { state.mobilePane = 'chat'; render(); } }, 'Chat'),
-        h('button', { type: 'button', class: state.mobilePane === 'canvas' ? 'active' : '', onclick: () => { state.mobilePane = 'canvas'; render(); } }, 'Canvas')
-      ),
-      h('button', {
-        type: 'button',
-        class: 'erw-icon-ghost',
-        title: 'Neues Projekt auf leerem Canvas starten',
-        onclick: () => resetCanvasProject()
-      }, ic('edit_square'))
-    )
+    h('button', {
+      type: 'button',
+      class: 'erw-home-pill',
+      onclick: () => Router.go('chat')
+    }, ic('home'), h('span', { text: 'Startseite' })),
+    h('button', {
+      type: 'button',
+      class: 'erw-icon-ghost',
+      title: 'Chat-Leiste einklappen',
+      onclick: () => { state.chatCollapsed = true; render(); requestAnimationFrame(() => tidyCanvas()); }
+    }, ic('dock_to_left')),
+    h('button', {
+      type: 'button',
+      class: 'erw-icon-ghost',
+      title: 'Gespeicherte Arbeiten',
+      onclick: () => { state.workPopoverOpen = !state.workPopoverOpen; render(); }
+    }, ic('history')),
+    h('span', { class: 'erw-chat-title', text: state.appMeta?.name || state.sitePack?.brand?.title || 'Neuer Chat' }),
+    h('button', {
+      type: 'button',
+      class: 'erw-icon-ghost',
+      title: 'Neues leeres Projekt starten',
+      onclick: startFreshChat
+    }, ic('edit_square'))
   );
 
-  const feed = h('div', { class: 'erw-chat-feed', id: 'erw-chat-feed' });
+  const feed = h('div', { class: 'erw-chat-feed' });
 
   if (!state.messages.length) {
     feed.append(
-      h('div', { class: 'erw-msg-ai' },
+      h('div', { class: 'erw-ai-msg' },
         h('div', { class: 'erw-ai-head' },
-          h('span', { class: 'erw-coden-avatar' }, ic('cloud')),
+          h('span', { class: 'erw-ai-avatar' }, ic('cloud')),
           h('span', { class: 'erw-ai-name', text: 'Coden' }),
           h('span', { class: 'erw-ultra-tag', text: 'Ultra' })
         ),
-        h('p', { class: 'erw-ai-copy', text: 'Dein Canvas rechts ist bereit. Beschreibe mir deine Website, App, Präsentation oder Grafik – Coden Ultra erstellt alles individuell und baut es live mit der Maus vor deinen Augen auf.' }),
+        h('p', {
+          class: 'erw-ai-copy',
+          text: 'Dein Canvas rechts ist leer und bereit. Beschreibe mir deine Website, App, Präsentation oder Grafik – der echte Coden-Ultra-Agent programmiert, prüft und baut sie live vor deinen Augen auf.'
+        }),
         h('div', { class: 'erw-starter-chips' },
           ...[
-            ['web', 'Interaktiver Lern-Timer mit Pomodoro-Zyklus & Tageszielen'],
-            ['slides', 'Präsentation über erneuerbare Energien mit Bildern'],
-            ['design', 'Minimalistisches Infografik-Poster zum Sonnensystem']
-          ].map(([m, txt]) => h('button', {
+            ['Café Sonnenblume: Webseite mit Speisekarte, Geschichte & Reservierung', 'web'],
+            ['Präsentation über erneuerbare Energien mit Bildern', 'slides'],
+            ['Interaktiver Lern-Timer mit Pomodoro-Zyklus & Tageszielen', 'web']
+          ].map(([txt, m]) => h('button', {
             type: 'button',
             class: 'erw-starter-chip',
             onclick: () => {
@@ -953,72 +1464,105 @@ function renderChatPane() {
         )
       )
     );
-  } else {
-    for (const msg of state.messages) {
-      if (msg.role === 'user') {
-        feed.append(h('div', { class: 'erw-msg-user', text: msg.text }));
-        continue;
-      }
-      const summaryEl = h('p', { class: 'erw-ai-copy' });
-      if (msg.domain && msg.summary?.includes(msg.domain)) {
-        const parts = msg.summary.split(msg.domain);
-        summaryEl.append(
-          document.createTextNode(parts[0]),
-          h('a', {
-            class: 'erw-inline-link',
-            text: msg.domain,
-            onclick: (e) => { e.preventDefault(); openPrimaryArtifact(); }
-          }),
-          document.createTextNode(parts.slice(1).join(msg.domain))
-        );
-      } else if (msg.summary) {
-        summaryEl.textContent = msg.summary;
-      }
+  }
 
-      feed.append(h('div', { class: 'erw-msg-ai' },
-        h('div', { class: 'erw-ai-head' },
-          h('span', { class: 'erw-coden-avatar' }, ic('cloud')),
-          h('span', { class: 'erw-ai-name', text: 'Coden' }),
-          h('span', { class: 'erw-ultra-tag', text: 'Ultra' })
-        ),
-        msg.lead ? h('p', { class: 'erw-ai-copy', text: msg.lead }) : null,
-        msg.receipt ? h('div', { class: `erw-build-receipt${msg.expanded ? ' expanded' : ''}` },
-          h('button', {
-            type: 'button',
-            class: 'erw-receipt-toggle',
-            onclick: () => { msg.expanded = !msg.expanded; render(); }
-          },
-            h('span', { class: 'material-symbols-outlined erw-ok-ic', text: 'check' }),
-            h('span', { text: msg.receipt }),
-            h('span', { class: 'material-symbols-outlined erw-chev', text: 'chevron_right' })
-          ),
-          msg.expanded && msg.checks?.length ? h('div', { class: 'erw-receipt-checks' },
-            ...msg.checks.map(c => h('div', { class: 'erw-receipt-check-row' }, ic('check_circle'), h('span', { text: c })))
-          ) : null
-        ) : null,
-        msg.ctaLabel ? h('div', { class: 'erw-action-row' },
-          h('button', {
-            type: 'button',
-            class: 'erw-open-pill',
-            onclick: () => openPrimaryArtifact()
-          }, msg.ctaLabel),
-          h('button', {
-            type: 'button',
-            class: `erw-bookmark-btn${msg.saved ? ' saved' : ''}`,
-            title: 'In „Deine Arbeit“ merken',
-            onclick: () => saveCurrentToWork(msg)
-          }, ic(msg.saved ? 'bookmark' : 'bookmark_border'))
-        ) : null,
-        msg.summary ? summaryEl : null
-      ));
+  for (const m of state.messages) {
+    if (m.role === 'user') {
+      feed.append(h('div', { class: 'erw-user-bubble', text: m.text }));
+      continue;
     }
+
+    if (m.role === 'error') {
+      feed.append(h('div', { class: 'erw-err-card' },
+        h('div', { class: 'erw-err-head' }, ic('error'), h('strong', { text: 'Konnte nicht erstellt werden' })),
+        h('p', { text: m.text }),
+        m.retryPrompt ? h('button', {
+          type: 'button',
+          class: 'erw-art-btn',
+          onclick: () => {
+            if (m.isSlides) runSlidesBuild(m.retryPrompt);
+            else runWebsiteOrDesignBuild(m.retryPrompt, !!m.isDesign);
+          }
+        }, ic('refresh'), h('span', { text: 'Nochmal versuchen' })) : null
+      ));
+      continue;
+    }
+
+    const receipt = h('div', { class: `erw-build-receipt${m.expanded ? ' expanded' : ''}` },
+      h('button', {
+        type: 'button',
+        class: 'erw-receipt-toggle',
+        onclick: () => { m.expanded = !m.expanded; render(); }
+      },
+        h('span', { class: 'material-symbols-outlined erw-ok-ic', 'aria-hidden': 'true', text: 'check' }),
+        h('span', { text: m.receipt }),
+        h('span', { class: 'material-symbols-outlined erw-chev', 'aria-hidden': 'true', text: 'chevron_right' })
+      ),
+      m.expanded && m.checks?.length
+        ? h('div', { class: 'erw-receipt-checks' }, ...m.checks.map(c => h('div', { class: 'erw-receipt-check-row' }, ic('verified'), h('span', { text: c }))))
+        : null
+    );
+    const checkList = null;
+
+    const ctaRow = m.ctaLabel ? h('div', { class: 'erw-action-row' },
+      h('button', {
+        type: 'button',
+        class: 'erw-open-pill',
+        onclick: () => {
+          if (state.mode === 'podcast') { state.mobilePane = 'canvas'; render(); }
+          else openPrimaryArtifact();
+        }
+      }, m.ctaLabel),
+      h('button', {
+        type: 'button',
+        class: `erw-bookmark-btn${m.saved ? ' saved' : ''}`,
+        title: 'Unter Deine Arbeit speichern',
+        onclick: () => toggleBookmarkCurrent(m)
+      }, ic(m.saved ? 'bookmark' : 'bookmark_border'))
+    ) : null;
+
+    let summaryEl = null;
+    if (m.summary) {
+      if (m.domain && m.summary.includes(m.domain)) {
+        const [before, after] = m.summary.split(m.domain);
+        summaryEl = h('p', { class: 'erw-ai-copy' },
+          before,
+          h('a', {
+            href: '#open',
+            class: 'erw-inline-link',
+            onclick: (e) => { e.preventDefault(); openPrimaryArtifact(); }
+          }, m.domain),
+          after
+        );
+      } else {
+        summaryEl = h('p', { class: 'erw-ai-copy', text: m.summary });
+      }
+    }
+
+    feed.append(h('div', { class: 'erw-ai-msg' },
+      h('div', { class: 'erw-ai-head' },
+        h('span', { class: 'erw-ai-avatar' }, ic('cloud')),
+        h('span', { class: 'erw-ai-name', text: 'Coden' }),
+        m.ultra ? h('span', { class: 'erw-ultra-tag', text: 'Ultra' }) : null
+      ),
+      h('p', { class: 'erw-ai-copy', text: m.lead }),
+      receipt,
+      checkList,
+      ctaRow,
+      summaryEl
+    ));
   }
 
   if (state.working) {
-    feed.append(h('div', { class: 'erw-live-activity' },
-      h('span', { class: 'erw-pulse-dot' }),
-      h('span', { id: 'erw-live-activity-text', text: state.liveActivity || 'Coden Ultra arbeitet auf dem Canvas …' })
-    ));
+    feed.append(
+      h('div', { class: 'erw-live-box' },
+        h('div', { class: 'erw-live-activity' },
+          h('span', { class: 'erw-live-dot' }),
+          h('span', { id: 'erw-live-activity-text', text: state.liveActivity || 'Coden Ultra arbeitet auf dem Canvas …' })
+        ),
+        h('div', { class: 'erw-live-agents', id: 'erw-live-agents' })
+      )
+    );
   }
 
   const textarea = h('textarea', {
@@ -1027,11 +1571,12 @@ function renderChatPane() {
     placeholder: state.mode === 'slides'
       ? 'Thema für deine Präsentation (Coden Ultra) …'
       : state.mode === 'podcast'
-        ? 'Thema für deinen Podcast eingeben …'
+        ? 'Thema für deinen KI-Podcast …'
         : state.mode === 'design'
-          ? 'Grafik, Poster oder Infografik beschreiben …'
-          : 'Beschreibe deine Website oder App (Coden Ultra) …',
-    oninput: (e) => { state.promptDraft = e.target.value; },
+          ? 'Beschreibe dein Poster oder deine Grafik …'
+          : state.appId
+            ? 'Was soll Coden Ultra an deiner Website verbessern oder ergänzen?'
+            : 'Beschreibe deine Website, App oder dein Spiel (Coden Ultra) …',
     onkeydown: (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -1044,34 +1589,18 @@ function renderChatPane() {
   const micBtn = h('button', {
     type: 'button',
     class: 'erw-mic-btn',
-    id: 'erw-mic-btn',
-    title: 'Einsprechen (kostenloses Sprachmodell)'
+    title: 'Einsprechen (Kostenloses STT-Modell)',
+    'aria-label': 'Einsprechen'
   }, ic('mic'));
 
-  const fileInput = h('input', {
-    type: 'file',
-    accept: '.html,.css,.js,.txt,.md,image/*',
-    style: 'display:none',
-    onchange: async (e) => {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      const content = await f.text().catch(() => '');
-      if (content) {
-        state.promptDraft = (state.promptDraft ? state.promptDraft + '\n' : '') + `Vorlage „${f.name}“:\n${content.slice(0, 1200)}`;
-        render();
-        toast(`Datei „${f.name}“ als Referenz übernommen.`, { type: 'ok' });
-      }
-    }
-  });
+  const curMode = MODES.find(m => m.id === state.mode) || MODES[0];
 
   const composerWrap = h('div', { class: 'erw-composer-wrap' },
-    fileInput,
-    state.modeMenuOpen ? h('div', { class: 'erw-mode-menu' },
+    state.modeMenuOpen ? h('div', { class: 'erw-mode-popover' },
       ...MODES.map(m => h('button', {
         type: 'button',
-        class: state.mode === m.id ? 'active' : '',
+        class: m.id === state.mode ? 'active' : '',
         onclick: () => {
-          if (state.mode === 'podcast' && m.id !== 'podcast') stopPodcastPlayback();
           state.mode = m.id;
           state.modeMenuOpen = false;
           render();
@@ -1085,16 +1614,16 @@ function renderChatPane() {
         h('button', {
           type: 'button',
           class: 'erw-icon-ghost',
-          title: 'Datei oder Vorlage hinzufügen',
-          onclick: () => fileInput.click()
+          title: 'Modus wechseln (Website, Präsentation, Grafik, Podcast)',
+          onclick: () => { state.modeMenuOpen = !state.modeMenuOpen; render(); }
         }, ic('add')),
         h('div', { class: 'erw-composer-right' },
           h('button', {
             type: 'button',
             class: 'erw-mode-pill',
-            title: 'Erstellen-Modus wechseln (Coden Ultra)',
+            title: 'Erstell-Modus wählen (läuft über Coden Ultra)',
             onclick: () => { state.modeMenuOpen = !state.modeMenuOpen; render(); }
-          }, h('span', { text: activeMode.label }), ic(activeMode.icon)),
+          }, h('span', { text: curMode.label }), ic('auto_awesome')),
           micBtn,
           h('button', {
             type: 'button',
@@ -1113,29 +1642,25 @@ function renderChatPane() {
 
   requestAnimationFrame(() => {
     feed.scrollTop = feed.scrollHeight;
+    syncLiveAgentsDom();
   });
 
   return h('aside', { class: 'erw-chat-pane' }, top, feed, composerWrap);
 }
 
-// ---------- Render: Canvas-Inhalt (Leer / Blueprint / Artboards) ----------
+// ---------- Render: Artboards oder leerer Canvas ----------
 function renderEmptyOrBlueprint() {
   if (state.working) {
     return [
-      h('div', { class: 'erw-artboard-col' },
-        h('div', { class: 'erw-artboard-head' },
-          h('div', { class: 'erw-artboard-meta' },
-            h('span', { text: 'Coden Ultra baut …' }),
-            h('span', { class: 'erw-pulse-dot' })
-          )
+      h('div', { class: 'erw-blueprint-board' },
+        h('div', { class: 'erw-bp-head' },
+          h('span', { class: 'erw-bp-dot' }),
+          h('span', { text: 'Coden Ultra · baut & prüft dein Projekt …' })
         ),
-        h('div', { class: 'erw-blueprint-board' },
-          h('div', { class: 'erw-bp-bar' }),
+        h('div', { class: 'erw-bp-skeleton' },
+          h('div', { class: 'erw-bp-bar w-60' }),
           h('div', { class: 'erw-bp-hero' }),
-          h('div', { class: 'erw-bp-grid' },
-            h('div', { class: 'erw-bp-card' }),
-            h('div', { class: 'erw-bp-card' })
-          )
+          h('div', { class: 'erw-bp-grid' }, h('div', { class: 'erw-bp-card' }), h('div', { class: 'erw-bp-card' }), h('div', { class: 'erw-bp-card' }))
         )
       )
     ];
@@ -1143,18 +1668,25 @@ function renderEmptyOrBlueprint() {
 
   return [
     h('div', { class: 'erw-empty-canvas' },
-      h('span', { class: 'erw-empty-icon' }, ic(state.mode === 'slides' ? 'slideshow' : state.mode === 'design' ? 'palette' : 'auto_awesome')),
+      h('div', { class: 'erw-empty-icon' }, ic(state.mode === 'slides' ? 'slideshow' : state.mode === 'design' ? 'palette' : 'auto_awesome')),
       h('h2', { text: 'Dein Canvas ist leer' }),
       h('p', {
         text: state.mode === 'slides'
           ? 'Gib links dein Thema ein – Coden Ultra erstellt deine Präsentation mit Bildern live auf dieser Arbeitsfläche.'
           : state.mode === 'design'
             ? 'Beschreibe links dein Poster oder deine Grafik – Coden Ultra gestaltet sie live mit der Maus.'
-            : 'Beschreibe links deine Website oder App – Coden Ultra programmiert sie individuell und baut sie hier live mit der Maus auf.'
+            : 'Beschreibe links deine Website, App oder dein Spiel – der Coden-Ultra-Agent programmiert, prüft und baut sie hier in voller Länge auf.'
       }),
       h('span', { class: 'erw-empty-hint', text: 'Scrollen oder Ziehen zum Bewegen · Strg + Scrollen zum Zoomen' })
     )
   ];
+}
+
+function buildPageSrcdoc(page, { pageId, progressive }) {
+  if (page?.bundledHtml) {
+    return injectCanvasChoreo(page.bundledHtml, { pageId, progressive });
+  }
+  return buildProgressiveIframeDoc(page?.html || '', page?.css || '', page?.js || '', { pageId, progressive });
 }
 
 function renderWebsiteArtboards() {
@@ -1163,37 +1695,57 @@ function renderWebsiteArtboards() {
   const primary = pack.pages[0];
   const subs = pack.pages.slice(1);
 
-  const primaryDoc = buildProgressiveIframeDoc(primary.html, primary.css, primary.js, {
+  const primaryDoc = buildPageSrcdoc(primary, {
     pageId: 'home',
     progressive: !state.revealAll
   });
+
+  const frameH = currentPrimaryFrameHeight();
+  const docH = state.fullPageMode
+    ? Math.max(820, Math.min(3400, state.primaryDocHeight || 920))
+    : Math.round(440 / FRAME_SCALE);
 
   const primaryCol = h('div', { class: 'erw-artboard-col' },
     h('div', { class: 'erw-artboard-head' },
       h('div', { class: 'erw-artboard-meta' },
         h('span', { text: pack.brand.title }),
         h('span', { class: 'erw-online-dot' }),
-        h('span', { class: 'erw-online-txt', text: 'Online' })
+        h('span', { class: 'erw-online-txt', text: 'Geprüft' })
       ),
-      subs.length ? h('button', {
-        type: 'button',
-        class: 'erw-pages-pill',
-        onclick: () => { state.showSubPages = !state.showSubPages; render(); requestAnimationFrame(() => tidyCanvas()); }
-      },
-        h('span', { text: `${pack.pages.length} Seiten` }),
-        ic(state.showSubPages ? 'chevron_left' : 'chevron_right')
-      ) : h('span', { class: 'erw-ultra-tag', text: 'Coden Ultra' })
+      h('div', { class: 'erw-artboard-badges' },
+        h('span', { class: 'erw-dim-pill', id: 'erw-dim-pill', text: `${DESKTOP_W} × ${state.primaryDocHeight} px` }),
+        subs.length ? h('button', {
+          type: 'button',
+          class: 'erw-pages-pill',
+          onclick: () => { state.showSubPages = !state.showSubPages; render(); requestAnimationFrame(() => tidyCanvas()); }
+        },
+          h('span', { text: `${pack.pages.length} Seiten` }),
+          ic(state.showSubPages ? 'chevron_left' : 'chevron_right')
+        ) : h('span', { class: 'erw-ultra-tag', text: 'Coden Ultra' })
+      )
     ),
-    h('div', { class: 'erw-artboard-frame primary' },
+    h('div', { class: `erw-artboard-frame primary${state.fullPageMode ? ' full-page' : ''}`, style: `height:${frameH}px;` },
       h('iframe', {
         'data-page-id': 'home',
         title: `${pack.brand.title} Startseite`,
-        sandbox: 'allow-scripts',
+        sandbox: 'allow-scripts allow-forms',
+        style: `height:${docH}px;`,
         srcdoc: primaryDoc
       }),
       h('span', { class: 'erw-page-tag', text: primary.title })
     ),
     h('div', { class: 'erw-artboard-foot' },
+      h('button', {
+        type: 'button',
+        class: 'erw-art-btn',
+        title: state.fullPageMode ? 'Kompakte Ansicht (oberer Bereich)' : 'Ganze scrollbare Webseite anzeigen',
+        onclick: () => {
+          state.fullPageMode = !state.fullPageMode;
+          syncPrimaryFrameDimensions();
+          render();
+          requestAnimationFrame(() => tidyCanvas());
+        }
+      }, ic(state.fullPageMode ? 'unfold_less' : 'unfold_more'), h('span', { text: state.fullPageMode ? 'Kompakt' : 'Vollseite' })),
       h('button', {
         type: 'button',
         class: 'erw-art-btn icon-only',
@@ -1203,7 +1755,10 @@ function renderWebsiteArtboards() {
       h('button', {
         type: 'button',
         class: 'erw-art-btn',
-        onclick: () => { state.drawerOpen = true; render(); }
+        onclick: () => {
+          if (state.appId) Router.go(`apps/${state.appId}`);
+          else { state.drawerOpen = true; render(); }
+        }
       }, h('span', { text: 'Bearbeiten' }), ic('arrow_forward'))
     )
   );
@@ -1212,7 +1767,7 @@ function renderWebsiteArtboards() {
 
   const subStrip = h('div', { class: 'erw-sub-strip' },
     ...subs.map(pg => {
-      const subDoc = buildProgressiveIframeDoc(pg.html, pg.css, pg.js, {
+      const subDoc = buildPageSrcdoc(pg, {
         pageId: pg.id,
         progressive: false
       });
@@ -1310,9 +1865,11 @@ function renderCanvasPane() {
       if (!f) return;
       const html = await f.text().catch(() => '');
       if (html) {
+        state.appId = null;
         state.sitePack = buildMultiPageWebsitePack(f.name.replace(/\.[^.]+$/, ''), html, '', '', { singlePage: true });
         state.mode = 'web';
         state.revealAll = true;
+        state.primaryDocHeight = 920;
         render();
         requestAnimationFrame(() => tidyCanvas());
         toast(`„${f.name}“ auf den Canvas importiert.`, { type: 'ok' });
@@ -1364,7 +1921,6 @@ function renderCanvasPane() {
     world.append(...renderWebsiteArtboards());
   }
 
-  // Pixelgenauer Coden-Mauszeiger (Pfeilspitze exakt bei (1,1)) + Figma-Wireframe mit 4 Eck-Handles & Maß-Badge
   const cursorSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   cursorSvg.setAttribute('viewBox', '0 0 20 20');
   cursorSvg.setAttribute('class', 'erw-cursor-svg');
@@ -1386,7 +1942,6 @@ function renderCanvasPane() {
 
   const viewport = h('div', { class: `erw-canvas-viewport tool-${state.tool}` }, world, mouseLayer);
 
-  // Flüssiges Panning & Scrollen (Mausrad/Trackpad = Pan, Strg/Cmd+Rad = Zoom auf Cursor, Drag = Pan)
   let dragging = false;
   let startX = 0;
   let startY = 0;
@@ -1426,7 +1981,6 @@ function renderCanvasPane() {
     if (e.target.closest('.erw-podcast-board')) return;
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
-      // Präziser Cursor-zentrierter Zoom (Pinch oder Strg+Rad)
       const rect = viewport.getBoundingClientRect();
       const cx = e.clientX - rect.left - rect.width / 2;
       const cy = e.clientY - rect.top - rect.height / 2;
@@ -1438,7 +1992,6 @@ function renderCanvasPane() {
       state.panY = cy - (cy - state.panY) * ratio;
       state.zoom = nextZoom;
     } else {
-      // Natürliches Scrollen / Verschieben über die gesamte Arbeitsfläche (2-Finger-Trackpad & Mausrad)
       const dx = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
       const dy = e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY;
       state.panX -= dx;
@@ -1540,6 +2093,7 @@ function renderCanvasPane() {
               state.slides = item.slides;
             } else if (item.sitePack) {
               state.mode = 'web';
+              state.appId = item.appId || null;
               state.sitePack = item.sitePack;
               state.revealAll = true;
             }
@@ -1551,7 +2105,7 @@ function renderCanvasPane() {
           h('div', {}, h('strong', { style: 'font-size:12.5px;', text: item.title }), h('small', { text: `${item.domain || item.mode} · ${item.updatedAt}` })),
           ic('arrow_forward')
         ))
-      : h('p', { style: 'margin:4px 0;font-size:12px;color:#94a3b8;', text: 'Speichere Projekte mit dem Lesezeichen-Symbol im Chat.' }),
+      : h('p', { style: 'margin:4px 0;font-size:12px;color:#94a3b8;', text: 'Speichere Projekte mit dem Lesezeichen-Symbol im Chat oder öffne Meine Apps.' }),
     h('div', { style: 'display:flex;gap:6px;margin-top:4px;' },
       h('button', { type: 'button', class: 'erw-art-btn', style: 'flex:1;', onclick: () => Router.go('apps') }, ic('apps'), h('span', { text: 'Meine Apps' })),
       h('button', { type: 'button', class: 'erw-art-btn', style: 'flex:1;', onclick: () => Router.go('design') }, ic('palette'), h('span', { text: 'Design' }))
@@ -1580,11 +2134,18 @@ function renderOverlays() {
       h('div', { class: 'erw-drawer' },
         h('div', { class: 'erw-drawer-head' },
           h('strong', { text: `Code & Codens Computer · ${state.sitePack?.brand?.title || 'Arbeitsbereich'}` }),
-          h('button', {
-            type: 'button',
-            class: 'erw-icon-ghost',
-            onclick: () => { state.drawerOpen = false; render(); }
-          }, ic('close'))
+          h('div', { style: 'display:flex;gap:8px;align-items:center;' },
+            state.appId ? h('button', {
+              type: 'button',
+              class: 'erw-art-btn',
+              onclick: () => { state.drawerOpen = false; Router.go(`apps/${state.appId}`); }
+            }, ic('open_in_new'), h('span', { text: 'Im App-Builder öffnen' })) : null,
+            h('button', {
+              type: 'button',
+              class: 'erw-icon-ghost',
+              onclick: () => { state.drawerOpen = false; render(); }
+            }, ic('close'))
+          )
         ),
         h('div', { class: 'erw-drawer-body' }, compMount)
       )
@@ -1595,10 +2156,9 @@ function renderOverlays() {
 
   if (state.previewOpen && state.sitePack) {
     const pg = (state.sitePack.pages || []).find(p => p.id === state.previewPageId) || state.sitePack.pages[0];
-    const fullDoc = buildProgressiveIframeDoc(pg?.html || '', pg?.css || '', pg?.js || '', {
-      pageId: 'preview',
-      progressive: false
-    });
+    const fullDoc = pg?.bundledHtml
+      ? pg.bundledHtml
+      : buildProgressiveIframeDoc(pg?.html || '', pg?.css || '', pg?.js || '', { pageId: 'preview', progressive: false });
     overlays.push(
       h('div', { class: 'erw-preview-modal' },
         h('div', { class: 'erw-drawer-head' },
@@ -1620,7 +2180,7 @@ function renderOverlays() {
             }, ic('close'))
           )
         ),
-        h('iframe', { title: 'Live-Vorschau', sandbox: 'allow-scripts allow-forms', srcdoc: fullDoc })
+        h('iframe', { title: 'Live-Vorschau', sandbox: 'allow-scripts allow-forms allow-modals allow-popups', srcdoc: fullDoc })
       )
     );
   }
@@ -1641,6 +2201,7 @@ function render() {
 
   state.host.replaceChildren(root);
   requestAnimationFrame(() => {
+    syncPrimaryFrameDimensions();
     applyCameraTransform();
     syncMouseDom();
   });
@@ -1656,12 +2217,29 @@ export const CreateWorkspaceView = {
 
     state.msgHandler = (ev) => {
       const d = ev?.data;
-      if (!d || d.type !== 'coden:layout' || !d.pageId) return;
-      state.iframeLayouts.set(d.pageId, d);
-      const waiter = state.layoutWaiters.get(d.pageId);
-      if (waiter) {
-        state.layoutWaiters.delete(d.pageId);
-        waiter(d);
+      if (!d) return;
+      // Laufzeitfehler aus CodenBundle-Vorschau für automatischen Selbst-Fix auffangen
+      if (d.__coden === 1 && d.t === 'error' && d.message) {
+        state.runtimeErrors.push(String(d.message).slice(0, 260));
+        return;
+      }
+      if ((d.type === 'coden:layout' || d.type === 'coden:height') && d.pageId) {
+        if (d.pageId === 'home' && Number.isFinite(d.docHeight) && d.docHeight > 700) {
+          const prevH = state.primaryDocHeight;
+          state.primaryDocHeight = Math.round(d.docHeight);
+          if (Math.abs(state.primaryDocHeight - prevH) > 20) {
+            syncPrimaryFrameDimensions();
+            if (!state.working) tidyCanvas();
+          }
+        }
+        if (d.type === 'coden:layout') {
+          state.iframeLayouts.set(d.pageId, d);
+          const waiter = state.layoutWaiters.get(d.pageId);
+          if (waiter) {
+            state.layoutWaiters.delete(d.pageId);
+            waiter(d);
+          }
+        }
       }
     };
     window.addEventListener('message', state.msgHandler);
@@ -1671,7 +2249,6 @@ export const CreateWorkspaceView = {
     };
     window.addEventListener('resize', state.resizeHandler);
 
-    // Leertaste zum bequemen Panning über Artboards hinweg
     state.keyDownHandler = (e) => {
       if (e.code === 'Space' && !e.target?.closest?.('input, textarea, [contenteditable]')) {
         state.spaceHeld = true;

@@ -204,11 +204,15 @@ test('regression: create-workspace.css uses isolated .erw-* classes without coll
   assert.match(css, /\.erw-wf-handle\b/);
 });
 
-test('regression: Erstellen starts empty without Quorum demo and routes creations through Coden Ultra', () => {
+test('regression: Erstellen starts empty without Quorum/stub and routes creations through real Coden Ultra App-Agent', () => {
   const ws = fs.readFileSync(path.resolve(__dirname, '../js/create-workspace.js'), 'utf8');
   assert.doesNotMatch(ws, /\bQuorum\b/i, 'Quorum demo website must be completely removed from create-workspace.js');
   assert.doesNotMatch(ws, /Deine Umfragen/i, 'Old Quorum poll preview copy must be removed');
-  assert.match(ws, /generateStudioUltra/, 'create-workspace.js must call generateStudioUltra');
+  assert.doesNotMatch(ws, /Dein individueller Entwurf/i, 'Old low-quality stub fallback must be completely removed');
+  assert.doesNotMatch(ws, /Startpunkt/i, 'Old two-card stub must be completely removed');
+  assert.match(ws, /\/apps\/\$\{appId\}\/agent|\/apps/, 'create-workspace.js must call real Coden App-Agent endpoints');
+  assert.match(ws, /tier:\s*['"]ultra['"]/, 'create-workspace.js must run App-Agent on Coden Ultra');
+  assert.match(ws, /CodenBundle/, 'create-workspace.js must bundle outputs via CodenBundle');
   assert.match(ws, /erw-empty-canvas/, 'create-workspace.js must render an empty canvas invitation by default');
 
   const apiIdx = fs.readFileSync(path.resolve(__dirname, '../api/index.js'), 'utf8');
@@ -220,6 +224,92 @@ test('regression: Erstellen starts empty without Quorum demo and routes creation
   assert.match(appsSrv, /:\s*['"]ultra['"]\)/, 'server/apps.js must default to Coden Ultra');
 });
 
+test('canvas-choreographer extracts German brand names cleanly, injects tall docHeight telemetry, and packs real Coden App files', async () => {
+  const {
+    slugifyBrandName,
+    extractHtmlTitle,
+    injectCanvasChoreo,
+    buildAppPackFromFiles
+  } = await loadEsm('js/canvas-choreographer.js');
+
+  assert.equal(
+    slugifyBrandName('baue eine webseite über kein kleines kaffe namens sonenblume').title,
+    'Sonenblume',
+    'Must extract explicit German "namens X" brand name instead of filler words like "Kein"'
+  );
+  assert.equal(slugifyBrandName('Erstelle eine Webseite namens Nordlicht Studio').title, 'Nordlicht Studio');
+  assert.equal(extractHtmlTitle('<html><head><title>Café Sonnenblume – Rösterei</title></head><body></body></html>'), 'Café Sonnenblume – Rösterei');
+
+  const bundled = '<!DOCTYPE html><html><head><title>Café Sonnenblume</title></head><body><header>Menü</header><main><h1>Willkommen</h1></main></body></html>';
+  const injected = injectCanvasChoreo(bundled, { pageId: 'home', progressive: true });
+  assert.match(injected, /coden:height/);
+  assert.match(injected, /coden:layout/);
+  assert.match(injected, /data-coden-choreo/);
+
+  const pack = buildAppPackFromFiles(
+    { id: 'app_1', title: 'Café Sonnenblume' },
+    {
+      'index.html': bundled,
+      'menu.html': '<!DOCTYPE html><html><head><title>Speisekarte</title></head><body><h1>Speisekarte</h1></body></html>',
+      'style.css': 'body{margin:0}'
+    },
+    {
+      'index.html': bundled,
+      'menu.html': '<!DOCTYPE html><html><head><title>Speisekarte</title></head><body><h1>Speisekarte</h1></body></html>'
+    },
+    'baue eine webseite über kein kleines kaffe namens sonenblume'
+  );
+  assert.equal(pack.brand.title, 'Café Sonnenblume');
+  assert.equal(pack.pages.length, 2);
+  assert.equal(pack.pages[0].title, 'Startseite');
+  assert.equal(pack.pages[1].title, 'Speisekarte');
+});
+
+test('live-board-core extractAutoBoardNote guarantees writing on sheet when Coden announces writing verbally', async () => {
+  const { extractAutoBoardNote } = await loadEsm('js/live-board-core.js');
+
+  const n1 = extractAutoBoardNote('Alles klar! Jetzt schreibe ich dir den zweiten Schritt auf: Hauptteil mit sprachlichen Mitteln und Aufbau analysieren. Was denkst du dazu?');
+  assert.ok(n1, 'Must extract note when Coden announces writing');
+  assert.match(n1.text, /Hauptteil mit sprachlichen Mitteln/);
+  assert.doesNotMatch(n1.text, /Was denkst du/i);
+
+  const n2 = extractAutoBoardNote('Ich notiere dir die Formel aufs Blatt: a² + b² = c²');
+  assert.ok(n2);
+  assert.equal(n2.kind, 'formula');
+  assert.equal(n2.color, 'emerald');
+  assert.match(n2.text, /a² \+ b² = c²/);
+
+  const n3 = extractAutoBoardNote('Merksatz: Der Schluss rundet die Analyse mit einer eigenen Deutung ab.');
+  assert.ok(n3);
+  assert.equal(n3.kind, 'note');
+  assert.equal(n3.color, 'amber');
+
+  // Plain conversational turn without write announcement must return null
+  assert.equal(extractAutoBoardNote('Genau, das hast du super erkannt! Wie geht es dir beim nächsten Abschnitt?'), null);
+
+  // Duplicate already on board must return null
+  assert.equal(
+    extractAutoBoardNote('Ich notiere dir die Formel aufs Blatt: a² + b² = c²', [{ text: 'a² + b² = c²' }]),
+    null
+  );
+});
+
+test('regression: Live-Lernen is audio-first (no word-by-word transcript boxes) and scales full-viewport edge-to-edge', () => {
+  const llJs = fs.readFileSync(path.resolve(__dirname, '../js/live-learn.js'), 'utf8');
+  assert.match(llJs, /ll-voice-stage/, 'Live-Lernen must render the audio-first voice orb stage');
+  assert.match(llJs, /extractAutoBoardNote/, 'Live-Lernen must use extractAutoBoardNote as write safety net');
+  assert.match(llJs, /onTurnComplete/, 'Live-Lernen must hook onTurnComplete for auto-write flush');
+  assert.doesNotMatch(llJs, /ll-transcript-list/, 'Live-Lernen must not render spoken transcript chat boxes');
+  assert.doesNotMatch(llJs, /class:\s*`ll-msg/, 'Live-Lernen must not render per-utterance ll-msg cards');
+
+  const llCss = fs.readFileSync(path.resolve(__dirname, '../css/live-learn.css'), 'utf8');
+  assert.match(llCss, /\.ll-fs-shell\s*\{[\s\S]*position:\s*fixed;[\s\S]*inset:\s*0;[\s\S]*width:\s*100vw;/, '.ll-fs-shell must span 100vw edge-to-edge');
+  assert.match(llCss, /\.ll-voice-orb\b/, 'live-learn.css must style the audio-first voice orb');
+
+  const vlCss = fs.readFileSync(path.resolve(__dirname, '../css/viewport-lock.css'), 'utf8');
+  assert.match(vlCss, /body\.ll-fullscreen\s+#spotify-mini-player/, 'Fullscreen Live-Lernen must hide floating Spotify mini-player');
+});
+
 test('regression: live-board-core enforces crisp white-paper ink and white paper styles only', async () => {
   const { BOARD_COLORS, PAPER_TYPES, createBoardPage } = await loadEsm('js/live-board-core.js');
   assert.equal(BOARD_COLORS.ink, '#18181b');
@@ -227,3 +317,4 @@ test('regression: live-board-core enforces crisp white-paper ink and white paper
   const pg = createBoardPage('Test', 'board');
   assert.equal(pg.paper, 'grid', 'Legacy dark blackboard paper must fall back to white grid paper');
 });
+

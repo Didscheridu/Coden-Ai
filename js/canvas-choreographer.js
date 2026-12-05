@@ -1,7 +1,7 @@
-// js/canvas-choreographer.js – Autonome, pixelgenaue Maus-Choreografie für den Erstellen-Canvas.
-// Die KI (Coden Ultra) gibt ganz normalen Code / Folien aus. Dieses Modul extrahiert das echte
-// Ergebnis (JSON oder HTML-Block), misst die exakten Element-Positionen im gerenderten Artboard
-// in Lesereihenfolge und lässt Codens Mauszeiger jedes Element präzise aufziehen, tippen & prüfen.
+// js/canvas-choreographer.js – Autonome, pixelgenaue Maus-Choreografie & Vollseiten-Artboards für den Erstellen-Canvas.
+// Arbeitet direkt mit den echten, geprüften Dateien des Coden-App-Agenten (CodenBundle + coden-kit)
+// sowie Coden-Ultra-Ausgaben, misst die volle Seitenhöhe (scrollbare Webseiten) und fährt jedes Element
+// von oben nach unten präzise mit Codens Mauszeiger ab.
 
 const TAG_TO_KIND = {
   header: 'nav',
@@ -29,39 +29,86 @@ const TAG_TO_KIND = {
   footer: 'footer'
 };
 
+const STOP_WORDS = new Set([
+  'eine', 'einen', 'einer', 'einem', 'eines', 'ein', 'kein', 'keine', 'keinen', 'keinem',
+  'mit', 'und', 'für', 'fuer', 'der', 'die', 'das', 'dem', 'den', 'des', 'von', 'vom',
+  'zum', 'zur', 'über', 'ueber', 'aus', 'bei', 'nach', 'auf', 'unter', 'als', 'wie', 'oder',
+  'bau', 'baue', 'bauen', 'erstelle', 'erstellen', 'mach', 'mache', 'machen', 'programmiere',
+  'gestalte', 'designe', 'bitte', 'mir', 'uns', 'ich', 'will', 'möchte', 'moechte', 'brauche',
+  'webseite', 'website', 'seite', 'homepage', 'landingpage', 'webapp', 'app', 'projekt',
+  'namens', 'heisst', 'heißt', 'genannt', 'soll', 'kann', 'sehr', 'ganz', 'richtig', 'echt',
+  'klein', 'kleine', 'kleines', 'kleiner', 'groß', 'grosse', 'großes', 'große', 'großer',
+  'modern', 'moderner', 'moderne', 'modernes', 'schön', 'schöner', 'schöne', 'schönes',
+  'cool', 'cooler', 'coole', 'einfach', 'einfacher', 'einfache', 'neu', 'neuer', 'neue', 'neues',
+  'interaktiv', 'interaktiver', 'interaktive', 'minimalistisch', 'minimalistischer', 'minimalistische',
+  'mein', 'meine', 'meinen', 'komplett', 'komplette', 'komplettes', 'professionell', 'professionelle'
+]);
+
 export function describeCursorAction(kind = 'card', label = '') {
   const short = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 26);
   switch (kind) {
-    case 'plan': return 'Coden Ultra · plant Layout …';
+    case 'plan': return 'Coden Ultra · plant Architektur …';
     case 'code': return 'Coden Ultra · schreibt Code …';
     case 'nav': return 'Coden · baut Navigation …';
     case 'heading': return short ? `Coden · tippt „${short}“` : 'Coden · tippt Überschrift …';
     case 'text': return 'Coden · tippt …';
     case 'button': return short ? `Coden · platziert „${short}“` : 'Coden · platziert Button …';
     case 'form': return 'Coden · baut Eingabefeld …';
-    case 'image': return 'Coden · fügt Grafik ein …';
+    case 'image': return 'Coden · fügt Bild ein …';
     case 'footer': return 'Coden · baut Fußzeile …';
     case 'slide': return short ? `Coden · gestaltet „${short}“` : 'Coden · gestaltet Folie …';
     case 'page': return short ? `Coden · erstellt Seite „${short}“` : 'Coden · erstellt Unterseite …';
     case 'verify': return 'Coden · prüft doppelt …';
     case 'done': return 'Coden · fertig ✓';
-    default: return 'Coden · zieht Rahmen …';
+    default: return 'Coden · baut Abschnitt …';
   }
 }
 
-export function slugifyBrandName(prompt = '') {
-  const words = String(prompt || '')
-    .replace(/[^a-zA-Z0-9äöüÄÖÜß\s-]/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(w => w.length >= 3 && !/^(eine|einen|einer|mit|und|für|der|die|das|bau|baue|erstelle|webseite|website|app|seite|bitte|über|von|zum|zur|moderner|moderne|modernes|schöner|schöne|cooler|coole|einfacher|einfache|kleiner|kleine|großer|große|neuer|neue|neues|interaktiver|interaktive|minimalistischer|minimalistische|mein|meine|einfach|komplette|komplettes)$/i.test(w));
-  const raw = (words[0] || 'Projekt').slice(0, 18);
-  const title = raw.charAt(0).toUpperCase() + raw.slice(1);
-  const slug = raw
+function capWord(w = '') {
+  const s = String(w || '').trim();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+}
+
+function toSlug(s = '') {
+  return String(s || '')
     .toLowerCase()
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .replace(/[^a-z0-9]+/g, '') || 'projekt';
+}
+
+// Erkennt echte Projektnamen aus deutschen Prompts (z. B. „namens Sonnenblume“, „Café Luna“, „„Morgenrot““),
+// statt Füllwörter wie „kein“ oder „kleines“ als Titel zu nehmen.
+export function slugifyBrandName(prompt = '') {
+  const text = String(prompt || '').trim();
+
+  // 1) Explizite Namensnennung: „namens X“, „heißt X“, „genannt X“, „„X““, „"X"“
+  const namedMatch =
+    text.match(/(?:namens|heißt|heisst|genannt|titel)\s+[„"']?([a-zA-Z0-9äöüÄÖÜß][a-zA-Z0-9äöüÄÖÜß\s&-]{1,28}?)[„"']?(?:[.,!?\n]|$|\s+(?:mit|und|für|wo|das|die|der)\b)/i) ||
+    text.match(/[„"]([^„"]{2,28})[“"]/);
+
+  let rawTitle = '';
+  if (namedMatch && namedMatch[1]) {
+    rawTitle = namedMatch[1].trim().split(/\s+/).slice(0, 3).map(capWord).join(' ');
+  } else {
+    const words = text
+      .replace(/[^a-zA-Z0-9äöüÄÖÜß\s-]/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(w => w.length >= 3 && !STOP_WORDS.has(w.toLowerCase()));
+    rawTitle = words.slice(0, 2).map(capWord).join(' ') || 'Projekt';
+  }
+
+  const title = rawTitle.slice(0, 28).trim() || 'Projekt';
+  const slug = toSlug(title).slice(0, 22) || 'projekt';
   return { title, slug, domain: `${slug}.coden.app` };
+}
+
+export function extractHtmlTitle(html = '') {
+  const m = String(html || '').match(/<title[^>]*>([^<]{2,48})<\/title>/i);
+  if (!m) return '';
+  const clean = m[1].replace(/\s+/g, ' ').trim();
+  if (/^(neue app|vorschau|dokument|document|index|app|projekt)$/i.test(clean)) return '';
+  return clean.slice(0, 36);
 }
 
 // Parst Coden-Ultra-Ausgaben flexibel: JSON ({ "index.html", "style.css", "app.js" } oder { html, css, js })
@@ -135,7 +182,7 @@ export function extractDomBuildPlan(htmlString = '') {
 
   const steps = [];
   let m;
-  while ((m = tagRegex.exec(body)) !== null && steps.length < 14) {
+  while ((m = tagRegex.exec(body)) !== null && steps.length < 16) {
     const tag = (m[1] || 'img').toLowerCase();
     const innerText = String(m[2] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const kind = TAG_TO_KIND[tag] || 'card';
@@ -166,7 +213,6 @@ export function extractDomBuildPlan(htmlString = '') {
 // Berechnet eine sanfte quadratische Bézier-Kurve für realistische, präzise Mausbewegungen
 export function interpolateCursorArc(from, to, t) {
   const u = Math.max(0, Math.min(1, Number(t) || 0));
-  // Sanftes Ease-In-Out (kubisch)
   const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -181,24 +227,19 @@ export function interpolateCursorArc(from, to, t) {
   };
 }
 
-// Erzeugt ein eigenständiges iframe-Dokument, das exakte Element-Koordinaten in Lesereihenfolge
-// an den Canvas meldet und Elemente auf Befehl der Maus Stück für Stück präzise einblendet.
-export function buildProgressiveIframeDoc(html = '', css = '', js = '', { pageId = 'home', progressive = true } = {}) {
-  let doc = String(html || '').trim();
+// Injiziert Vollseiten-Höhenmessung + progressive Maus-Choreografie in EIN BEREITS GEBÜNDELTES HTML-Dokument
+// (z. B. direkt aus window.CodenBundle.build mit coden-kit.css, coden-kit.js, Fonts, Modulen & Bildern).
+export function injectCanvasChoreo(fullHtml = '', { pageId = 'home', progressive = true } = {}) {
+  let doc = String(fullHtml || '').trim();
   if (!doc) {
     doc = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"></head><body><main><h1>Vorschau</h1></main></body></html>';
   }
 
-  const safeCss = String(css || '').replace(/<\/style>/gi, '<\\/style>');
-  const safeJs = String(js || '').replace(/<\/script>/gi, '<\\/script>');
-
-  doc = doc.replace(/<link[^>]+href=["'](?:\.\/)?style\.css["'][^>]*>/i, '');
-  doc = doc.replace(/<script[^>]+src=["'](?:\.\/)?app\.js["'][^>]*><\/script>/i, '');
-
   const choreoCss = `<style data-coden-choreo>
-${safeCss}
+html, body { scrollbar-width: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 ${progressive ? `
-[data-coden-seq]{opacity:0 !important;transform:translateY(8px) scale(.988) !important;transition:opacity .32s ease, transform .34s cubic-bezier(.22,1,.36,1) !important;}
+[data-coden-seq]{opacity:0 !important;transform:translateY(10px) scale(.988) !important;transition:opacity .34s ease, transform .36s cubic-bezier(.22,1,.36,1) !important;}
 [data-coden-seq].coden-shown{opacity:1 !important;transform:none !important;}
 ` : ''}
 </style>`;
@@ -207,57 +248,79 @@ ${progressive ? `
 (function(){
   var PAGE_ID = ${JSON.stringify(String(pageId || 'home'))};
   var PROGRESSIVE = ${progressive ? 'true' : 'false'};
-  var SELECTOR = 'header, nav, h1, h2, h3, p, button, form, input, textarea, article, figure, img, canvas, svg, footer, section';
-  var KIND_MAP = {HEADER:'nav',NAV:'nav',H1:'heading',H2:'heading',H3:'heading',P:'text',BUTTON:'button',FORM:'form',INPUT:'form',TEXTAREA:'form',ARTICLE:'card',SECTION:'card',FIGURE:'image',IMG:'image',CANVAS:'image',SVG:'image',FOOTER:'footer'};
+  var SELECTOR = 'header, nav, h1, h2, h3, p, button, form, article, figure, img, canvas, footer, section';
+  var KIND_MAP = {HEADER:'nav',NAV:'nav',H1:'heading',H2:'heading',H3:'heading',P:'text',BUTTON:'button',FORM:'form',ARTICLE:'card',SECTION:'card',FIGURE:'image',IMG:'image',CANVAS:'image',FOOTER:'footer'};
 
   function nearlySame(a, b){
-    return Math.abs(a.left - b.left) < 16 && Math.abs(a.top - b.top) < 16 && Math.abs(a.width - b.width) < 28 && Math.abs(a.height - b.height) < 28;
+    return Math.abs(a.left - b.left) < 18 && Math.abs(a.top - b.top) < 18 && Math.abs(a.width - b.width) < 34 && Math.abs(a.height - b.height) < 34;
   }
 
-  function collect(){
-    var vw = window.innerWidth || 1024;
-    var vh = window.innerHeight || 720;
-    var raw = Array.from(document.querySelectorAll(SELECTOR));
-    var scored = [];
-    for (var i = 0; i < raw.length; i++) {
-      var el = raw[i];
-      var r = el.getBoundingClientRect();
-      if (r.width < 22 || r.height < 14) continue;
-      if (r.bottom < 0 || r.top > vh - 10) continue;
-      // Riesige Wrapper-Container überspringen, damit konkrete Elemente genau angefahren werden
-      if ((el.tagName === 'SECTION' || el.tagName === 'FORM') && r.width > vw * 0.85 && r.height > vh * 0.65) continue;
-      if (scored.some(function(prev){ return nearlySame(prev.r, r); })) continue;
-      scored.push({ el: el, r: r });
-    }
-    // Natürliche Lesereihenfolge: von oben nach unten, dann links nach rechts
-    scored.sort(function(a, b){
-      if (Math.abs(a.r.top - b.r.top) > 18) return a.r.top - b.r.top;
-      return a.r.left - b.r.left;
-    });
-    var chosen = scored.slice(0, 12);
+  function measureDocHeight(){
+    var body = document.body;
+    var root = document.documentElement;
+    var h = Math.max(
+      body ? body.scrollHeight : 0,
+      root ? root.scrollHeight : 0,
+      body ? body.offsetHeight : 0,
+      780
+    );
+    return Math.max(780, Math.min(3800, Math.round(h)));
+  }
+
+  var collected = false;
+
+  function collect(resizeOnly){
+    var vw = window.innerWidth || 1280;
+    var docHeight = measureDocHeight();
     var items = [];
-    for (var j = 0; j < chosen.length; j++) {
-      var node = chosen[j].el;
-      var rect = chosen[j].r;
-      node.setAttribute('data-coden-seq', String(j));
-      if (!PROGRESSIVE) node.classList.add('coden-shown');
-      items.push({
-        seq: j,
-        tag: node.tagName.toLowerCase(),
-        kind: KIND_MAP[node.tagName] || 'card',
-        label: (node.getAttribute('placeholder') || node.getAttribute('aria-label') || node.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
-        x: Math.round(rect.left),
-        y: Math.round(rect.top),
-        w: Math.round(rect.width),
-        h: Math.round(rect.height)
+
+    if (!resizeOnly || !collected) {
+      collected = true;
+      var raw = Array.from(document.querySelectorAll(SELECTOR));
+      var scored = [];
+      for (var i = 0; i < raw.length; i++) {
+        var el = raw[i];
+        var r = el.getBoundingClientRect();
+        var absTop = r.top + (window.scrollY || 0);
+        if (r.width < 24 || r.height < 16) continue;
+        if (absTop > docHeight - 8 || absTop + r.height < 0) continue;
+        // Riesige Gesamt-Container überspringen, damit konkrete Bausteine gezielt angefahren werden
+        if ((el.tagName === 'SECTION' || el.tagName === 'FORM') && r.width > vw * 0.88 && r.height > 540) continue;
+        var box = { left: r.left, top: absTop, width: r.width, height: r.height };
+        if (scored.some(function(prev){ return nearlySame(prev.r, box); })) continue;
+        scored.push({ el: el, r: box });
+      }
+      // Natürliche Lesereihenfolge über die gesamte scrollbare Seite
+      scored.sort(function(a, b){
+        if (Math.abs(a.r.top - b.r.top) > 22) return a.r.top - b.r.top;
+        return a.r.left - b.r.left;
       });
+      var chosen = scored.slice(0, 15);
+      for (var j = 0; j < chosen.length; j++) {
+        var node = chosen[j].el;
+        var rect = chosen[j].r;
+        node.setAttribute('data-coden-seq', String(j));
+        if (!PROGRESSIVE) node.classList.add('coden-shown');
+        items.push({
+          seq: j,
+          tag: node.tagName.toLowerCase(),
+          kind: KIND_MAP[node.tagName] || 'card',
+          label: (node.getAttribute('placeholder') || node.getAttribute('aria-label') || node.getAttribute('alt') || node.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 32),
+          x: Math.round(rect.left),
+          y: Math.round(rect.top),
+          w: Math.round(rect.width),
+          h: Math.round(rect.height)
+        });
+      }
     }
+
     try {
       window.parent.postMessage({
-        type: 'coden:layout',
+        type: resizeOnly ? 'coden:height' : 'coden:layout',
         pageId: PAGE_ID,
         vw: vw,
-        vh: vh,
+        vh: docHeight,
+        docHeight: docHeight,
         items: items
       }, '*');
     } catch(_){}
@@ -271,18 +334,29 @@ ${progressive ? `
       if (el) el.classList.add('coden-shown');
     } else if (d.type === 'coden:revealAll') {
       document.querySelectorAll('[data-coden-seq]').forEach(function(n){ n.classList.add('coden-shown'); });
+      setTimeout(function(){ collect(true); }, 120);
     }
   });
 
   function schedule(){
-    requestAnimationFrame(function(){ setTimeout(collect, 55); });
+    requestAnimationFrame(function(){ setTimeout(function(){ collect(false); }, 65); });
+    window.addEventListener('load', function(){ setTimeout(function(){ collect(true); }, 180); });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function(){ setTimeout(function(){ collect(true); }, 120); }).catch(function(){});
+    }
+    if (typeof ResizeObserver !== 'undefined' && document.body) {
+      var lastH = 0;
+      var ro = new ResizeObserver(function(){
+        var h = measureDocHeight();
+        if (Math.abs(h - lastH) > 24) { lastH = h; collect(true); }
+      });
+      ro.observe(document.body);
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule);
   else schedule();
 })();
 </script>`;
-
-  const appScript = safeJs ? `<script>\n${safeJs}\n</script>` : '';
 
   if (/<\/head>/i.test(doc)) {
     doc = doc.replace(/<\/head>/i, `${choreoCss}\n</head>`);
@@ -291,29 +365,93 @@ ${progressive ? `
   }
 
   if (/<\/body>/i.test(doc)) {
-    doc = doc.replace(/<\/body>/i, `${appScript}\n${choreoScript}\n</body>`);
+    doc = doc.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${choreoScript}\n</body>`);
   } else {
-    doc = `${doc}\n${appScript}\n${choreoScript}`;
+    doc = `${doc}\n${choreoScript}`;
   }
 
   return doc;
 }
 
-// Verpackt die von Coden Ultra erzeugte Website (+ optionale Unterseiten, falls vorhanden oder angefordert).
+// Erzeugt ein eigenständiges iframe-Dokument aus separaten html/css/js-Strings
+export function buildProgressiveIframeDoc(html = '', css = '', js = '', { pageId = 'home', progressive = true } = {}) {
+  let doc = String(html || '').trim();
+  if (!doc) {
+    doc = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"></head><body><main><h1>Vorschau</h1></main></body></html>';
+  }
+
+  const safeCss = String(css || '').replace(/<\/style>/gi, '<\\/style>');
+  const safeJs = String(js || '').replace(/<\/script>/gi, '<\\/script>');
+
+  doc = doc.replace(/<link[^>]+href=["'](?:\.\/)?style\.css["'][^>]*>/i, '');
+  doc = doc.replace(/<script[^>]+src=["'](?:\.\/)?app\.js["'][^>]*><\/script>/i, '');
+
+  if (safeCss) {
+    const styleTag = `<style>\n${safeCss}\n</style>`;
+    doc = /<\/head>/i.test(doc) ? doc.replace(/<\/head>/i, `${styleTag}\n</head>`) : `${styleTag}\n${doc}`;
+  }
+  if (safeJs) {
+    const appScript = `<script>\n${safeJs}\n</script>`;
+    doc = /<\/body>/i.test(doc) ? doc.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${appScript}\n</body>`) : `${doc}\n${appScript}`;
+  }
+
+  return injectCanvasChoreo(doc, { pageId, progressive });
+}
+
+// Verpackt echte App-Dateien + gebündelte Seiten aus window.CodenBundle.build in ein Canvas-SitePack
+export function buildAppPackFromFiles(appMeta = {}, files = {}, bundledPages = {}, prompt = '') {
+  const htmlKeys = Object.keys(files || {})
+    .filter(k => /\.html?$/i.test(k))
+    .sort((a, b) => (a === 'index.html' ? -1 : b === 'index.html' ? 1 : a.localeCompare(b)));
+
+  const entryKey = htmlKeys.includes('index.html') ? 'index.html' : (htmlKeys[0] || 'index.html');
+  const entryHtml = String(files[entryKey] || '');
+  const computed = slugifyBrandName(prompt || appMeta.name || '');
+  const detectedTitle = extractHtmlTitle(entryHtml) || String(appMeta.name || '').trim() || computed.title;
+  const slug = String(appMeta.slug || toSlug(detectedTitle) || computed.slug);
+  const domain = appMeta.url
+    ? String(appMeta.url).replace(/^https?:\/\//, '')
+    : `${slug}.coden.app`;
+
+  const pages = (htmlKeys.length ? htmlKeys : ['index.html']).slice(0, 5).map((fileKey, idx) => {
+    const rawHtml = String(files[fileKey] || '');
+    const bundled = String((bundledPages && bundledPages[fileKey]) || '');
+    const pageTitle = idx === 0
+      ? 'Startseite'
+      : (extractHtmlTitle(rawHtml) || capWord(fileKey.replace(/\.html?$/i, '').replace(/[-_]+/g, ' ')));
+    return {
+      id: idx === 0 ? 'home' : fileKey.replace(/[^a-z0-9_-]/gi, '_'),
+      file: fileKey,
+      title: pageTitle.slice(0, 26),
+      isPrimary: idx === 0,
+      bundledHtml: bundled,
+      html: rawHtml,
+      css: String(files['style.css'] || ''),
+      js: String(files['app.js'] || files['game.js'] || '')
+    };
+  });
+
+  return {
+    appId: appMeta.id || null,
+    testUrl: appMeta.testUrl || '',
+    publicUrl: appMeta.url || '',
+    brand: { title: detectedTitle.slice(0, 32), slug, domain },
+    pages
+  };
+}
+
+// Verpackt einzelne erzeugte Website (+ optionale Unterseiten) in ein Canvas-SitePack
 export function buildMultiPageWebsitePack(prompt = '', mainHtml = '', mainCss = '', mainJs = '', {
   brandTitle = '',
   extraPages = [],
   singlePage = false
 } = {}) {
   const computed = slugifyBrandName(prompt);
-  const title = (brandTitle || computed.title).slice(0, 32);
-  const slug = title
-    .toLowerCase()
-    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
-    .replace(/[^a-z0-9]+/g, '') || computed.slug;
+  const title = (brandTitle || extractHtmlTitle(mainHtml) || computed.title).slice(0, 32);
+  const slug = toSlug(title) || computed.slug;
   const brand = { title, slug, domain: `${slug}.coden.app` };
 
-  const primary = { id: 'home', title: 'Startseite', isPrimary: true, html: mainHtml, css: mainCss, js: mainJs };
+  const primary = { id: 'home', file: 'index.html', title: 'Startseite', isPrimary: true, html: mainHtml, css: mainCss, js: mainJs };
 
   if (singlePage) {
     return { brand, pages: [primary] };
@@ -326,6 +464,7 @@ export function buildMultiPageWebsitePack(prompt = '', mainHtml = '', mainCss = 
         primary,
         ...extraPages.slice(0, 3).map((p, i) => ({
           id: p.id || `page_${i + 2}`,
+          file: `${p.id || `seite-${i + 2}`}.html`,
           title: p.title || `Seite ${i + 2}`,
           isPrimary: false,
           html: p.html,

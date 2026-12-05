@@ -309,3 +309,81 @@ export function findHighlightTarget(page, {
     progress: 0
   };
 }
+
+// Sicherheitsnetz für Live-Lernen: Erkennt, wenn Coden laut ankündigt etwas aufzuschreiben
+// (z. B. "Jetzt schreibe ich dir auf: ..." oder "Ich notiere als Merksatz: ..."), falls das
+// Modell dabei keinen tafel_schreiben-Tool-Aufruf ausgelöst hat, und extrahiert einen klaren Eintrag.
+const WRITE_INTENT_RE = /\b(schreib(?:e|en)?(?:\s+(?:ich|wir))?|notier(?:e|en)?|halt(?:e|en)?\s+.*fest|trag(?:e|en)?\s+.*ein|aufs\s+blatt|auf\s+die\s+tafel|aufschreib(?:e|en)?|merksatz|formel\s*:|schritt\s+\d+\s*:)/i;
+const LEAD_IN_STRIP_RE = /^(?:(?:alles\s+klar|genau|super|perfekt|okay|ok|gut|prima|wunderbar|also|so|dann|jetzt|nun|hier)[\s,!.:–-]*)+/i;
+const ANNOUNCE_PREFIX_RE = /^[^:.!?]{0,90}\b(?:schreib(?:e|en)?|notier(?:e|en)?|halt(?:e|en)?|trag(?:e|en)?|aufschreib(?:e|en)?|blatt|tafel)\b[^:.!?]{0,45}[:–-]\s*/i;
+const INLINE_ANNOUNCE_RE = /^(?:ich\s+|wir\s+)?(?:schreib(?:e|en)?|notier(?:e|en)?|halte|tragen|trage)\s+(?:dir\s+|uns\s+|jetzt\s+|mal\s+|eben\s+|gleich\s+|das\s+|hier\s+|kurz\s+)*(?:(?:auf(?:\s+das\s+blatt|\s+die\s+tafel)?|aufs\s+blatt|fest|ein|hin)\s*)?(?:[:,–-]\s*)?/i;
+
+export function extractAutoBoardNote(spokenText, existingBlocks = []) {
+  const raw = String(spokenText || '').replace(/\s+/g, ' ').trim();
+  if (raw.length < 12) return null;
+  if (!WRITE_INTENT_RE.test(raw)) return null;
+
+  // 1) Bevorzuge den Inhalt nach einem Doppelpunkt / Gedankenstrich nach der Schreib-Ankündigung
+  let candidate = '';
+  const sentences = raw.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+  const triggerIdx = sentences.findIndex(s => WRITE_INTENT_RE.test(s));
+  const focus = triggerIdx >= 0 ? sentences.slice(triggerIdx).join(' ') : raw;
+
+  const afterColon = focus.replace(ANNOUNCE_PREFIX_RE, '').trim();
+  if (afterColon && afterColon !== focus && afterColon.length >= 6) {
+    candidate = afterColon;
+  } else {
+    // 2) Falls nach der Ankündigung ein eigener Folgesatz kommt, nimm diesen
+    if (triggerIdx >= 0 && sentences[triggerIdx + 1] && sentences[triggerIdx + 1].length >= 8) {
+      candidate = sentences[triggerIdx + 1];
+    } else {
+      candidate = focus.replace(LEAD_IN_STRIP_RE, '').replace(INLINE_ANNOUNCE_RE, '').trim();
+    }
+  }
+
+  // Rückfragen am Ende entfernen (z. B. "Was meinst du dazu?" / "Verstehst du das?")
+  candidate = candidate
+    .replace(/\s+(?:was\s+(?:denkst|meinst|glaubst)\s+du|verstehst\s+du|alles\s+klar|hast\s+du\s+fragen|wollen\s+wir)[^.!?]*\??\s*$/i, '')
+    .replace(/^["„»'–\-:\s]+|["“«'\s]+$/g, '')
+    .trim();
+
+  // Reine Meta-Floskel ohne echten Lerninhalt ignorieren
+  const looksFormula = /[=²³√∫∑]|(?:\b[a-z]\s*[+\-*/=]\s*[a-z0-9])/i.test(candidate);
+  if (candidate.length < (looksFormula ? 4 : 6)) return null;
+  if (/^(?:was|etwas|das|es|mal|kurz|hier|jetzt|gleich|aufs\s+blatt|auf\s+die\s+tafel)[.!?]*$/i.test(candidate)) {
+    return null;
+  }
+
+  // Max. 160 Zeichen sauber kürzen
+  if (candidate.length > 160) {
+    const cut = candidate.slice(0, 157);
+    const lastSpace = cut.lastIndexOf(' ');
+    candidate = (lastSpace > 90 ? cut.slice(0, lastSpace) : cut).trim() + ' …';
+  }
+
+  // Duplikate vermeiden (Mathe-Symbole erhalten!)
+  const norm = candidate.toLowerCase().replace(/[^a-z0-9äöüß=+\-*/²³√]+/g, '');
+  if (!norm || norm.length < 3) return null;
+  for (const blk of existingBlocks || []) {
+    const prevNorm = String(blk?.text || '').toLowerCase().replace(/[^a-z0-9äöüß=+\-*/²³√]+/g, '');
+    if (prevNorm && (prevNorm === norm || prevNorm.includes(norm) || norm.includes(prevNorm))) {
+      return null;
+    }
+  }
+
+  let kind = 'step';
+  let color = 'blue';
+  if (looksFormula) {
+    kind = 'formula';
+    color = 'emerald';
+  } else if (/\b(merksatz|wichtig|merke|regel|achtung)\b/i.test(raw)) {
+    kind = 'note';
+    color = 'amber';
+  } else if (/\b(überschrift|titel|thema)\b/i.test(raw) && candidate.length <= 56) {
+    kind = 'heading';
+    color = 'blue';
+  }
+
+  return { text: candidate, kind, color };
+}
+

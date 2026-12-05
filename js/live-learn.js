@@ -14,7 +14,8 @@ import {
   planHandwritingBlock,
   interpolatePenPosition,
   findHighlightTarget,
-  findCodenBlocksToErase
+  findCodenBlocksToErase,
+  extractAutoBoardNote
 } from './live-board-core.js';
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -103,6 +104,10 @@ const state = {
   voiceRecognition: null,
   livePhase: 'idle',
   liveStatus: 'Bereit',
+  lastBoardAction: '',
+  turnSpeechBuf: '',
+  turnWroteOnBoard: false,
+  turnFlushTimer: null,
   codenBusy: false,
   readingPage: false,
   // Animierter Stift von Coden
@@ -172,6 +177,9 @@ function stopVoiceLoop() {
 
 function stopLiveSessionInternal() {
   stopVoiceLoop();
+  if (state.turnFlushTimer) { clearTimeout(state.turnFlushTimer); state.turnFlushTimer = null; }
+  state.turnSpeechBuf = '';
+  state.turnWroteOnBoard = false;
   if (state.liveActive || sharedLive.isSessionActive) {
     try { sharedLive.stopSession(); } catch (_) {}
   }
@@ -414,6 +422,18 @@ function redrawCanvas() {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawPaperBackground(ctx, w, h, page.paper);
+
+  // Einheitliche Skalierung, damit auf Desktop geschriebene Notizen + Markierungen auch auf Handys (390px) exakt passen
+  let maxContentRight = 0;
+  for (const blk of page.blocks || []) {
+    const right = (blk.x || 0) + (blk.width || 0) + 22;
+    if (right > maxContentRight) maxContentRight = right;
+  }
+  if (maxContentRight > w - 12 && w > 220) {
+    const sheetScale = Math.max(0.36, (w - 16) / maxContentRight);
+    ctx.scale(sheetScale, sheetScale);
+  }
+
   for (const hl of page.highlights || []) drawHighlightItem(ctx, hl);
   for (const blk of page.blocks || []) drawBlockItem(ctx, blk);
   drawUserStrokes(ctx, page.strokes);
@@ -534,6 +554,7 @@ function animateBlockErase(block) {
 async function drainAnimationQueue() {
   if (state.animRunning) return;
   state.animRunning = true;
+  updateVoiceStageDom();
   while (state.queue.length) {
     const job = state.queue.shift();
     const page = currentPage();
@@ -565,6 +586,7 @@ async function drainAnimationQueue() {
         await animateBlockWrite(block);
       }
       persistActiveSession();
+      updateVoiceStageDom();
     } else if (job.type === 'highlight') {
       const hl = findHighlightTarget(page, {
         ...job,
@@ -574,6 +596,7 @@ async function drainAnimationQueue() {
       page.highlights.push(hl);
       await animateHighlightDraw(hl);
       persistActiveSession();
+      updateVoiceStageDom();
     } else if (job.type === 'erase') {
       const targets = findCodenBlocksToErase(page, job.targetText || 'last');
       for (const blk of targets) {
@@ -588,15 +611,17 @@ async function drainAnimationQueue() {
         redrawCanvas();
       }
       persistActiveSession();
+      updateVoiceStageDom();
     }
   }
+  state.animRunning = false;
+  updateVoiceStageDom();
   setTimeout(() => {
     if (!state.animRunning && !state.queue.length) {
       state.pen.visible = false;
       updatePenOverlay();
     }
   }, 1100);
-  state.animRunning = false;
 }
 
 function enqueueBoardAnimation(job) {
@@ -613,36 +638,81 @@ function captureCanvasJpeg() {
   }
 }
 
-function addTranscript(role, text) {
-  const clean = String(text || '').trim();
+function noteBoardActivity(label) {
+  const clean = String(label || '').trim();
   if (!clean) return;
-  const last = state.transcript[state.transcript.length - 1];
-  if (last && last.role === role && Date.now() - last.ts < 5500 && role === 'ai') {
-    last.text += (last.text.endsWith(' ') ? '' : ' ') + clean;
-    last.ts = Date.now();
-  } else {
-    state.transcript.push({ role, text: clean, ts: Date.now() });
-    if (state.transcript.length > 40) state.transcript.shift();
-  }
-  persistActiveSession();
-  updateTranscriptDom();
+  state.lastBoardAction = clean;
+  updateVoiceStageDom();
 }
 
-function updateTranscriptDom() {
-  const list = document.getElementById('ll-transcript-list');
-  if (!list) return;
-  list.replaceChildren();
-  if (!state.transcript.length) {
-    list.append(h('div', { class: 'll-empty-feed', text: 'Erkläre ein Thema, lade ein Arbeitsblatt hoch oder starte Gemini 4 Live – Coden schreibt live auf dein weißes Blatt.' }));
-    return;
+function flushLiveTurnAutoWrite() {
+  if (state.turnFlushTimer) {
+    clearTimeout(state.turnFlushTimer);
+    state.turnFlushTimer = null;
   }
-  for (const item of state.transcript) {
-    list.append(h('div', { class: `ll-msg is-${item.role}` },
-      h('span', { class: 'll-msg-who', text: item.role === 'user' ? 'Du' : item.role === 'ai' ? 'Coden' : 'Blatt' }),
-      h('p', { text: item.text })
-    ));
+  const spoken = String(state.turnSpeechBuf || '').trim();
+  state.turnSpeechBuf = '';
+  if (!spoken || state.turnWroteOnBoard) return;
+
+  const page = currentPage();
+  const auto = extractAutoBoardNote(spoken, page.blocks || []);
+  if (auto && auto.text) {
+    state.turnWroteOnBoard = true;
+    enqueueBoardAnimation({
+      type: 'write',
+      text: auto.text,
+      kind: auto.kind || 'step',
+      color: auto.color || 'blue'
+    });
+    noteBoardActivity('Coden schreibt aufs Blatt …');
   }
-  list.scrollTop = list.scrollHeight;
+}
+
+// Audio-First Begleiter: Keine Wort-für-Wort-Sprechblasen – man hört Coden einfach sprechen
+// und sieht eine ruhige Audio-Welle + den Live-Status auf dem weißen Blatt.
+function updateVoiceStageDom() {
+  const stage = document.getElementById('ll-voice-stage');
+  if (!stage) return;
+
+  const phase = state.animRunning
+    ? 'writing'
+    : state.liveActive
+      ? (state.livePhase === 'speaking' ? 'speaking' : state.livePhase === 'connecting' ? 'connecting' : 'listening')
+      : state.codenBusy ? 'writing' : 'idle';
+
+  const orb = stage.querySelector('.ll-voice-orb');
+  if (orb) orb.className = `ll-voice-orb is-${phase}`;
+
+  const titleEl = stage.querySelector('.ll-voice-title');
+  if (titleEl) {
+    titleEl.textContent =
+      phase === 'writing' ? 'Coden schreibt aufs Blatt …'
+      : phase === 'speaking' ? 'Coden spricht …'
+      : phase === 'listening' ? (state.liveStatus === 'Du sprichst …' ? 'Du sprichst …' : 'Höre dir zu …')
+      : phase === 'connecting' ? 'Verbinde mit Gemini Live …'
+      : 'Bereit zum Live-Lernen';
+  }
+
+  const subEl = stage.querySelector('.ll-voice-sub');
+  if (subEl) {
+    if (state.lastBoardAction) {
+      subEl.textContent = state.lastBoardAction;
+    } else if (state.liveActive) {
+      subEl.textContent = 'Du hörst Coden direkt – alle Schritte landen live auf dem Blatt.';
+    } else {
+      subEl.textContent = 'Tippe auf den Kreis oder starte „Live sprechen“, um direkt loszulegen.';
+    }
+  }
+
+  const page = currentPage();
+  const metaEl = stage.querySelector('.ll-sheet-meta');
+  if (metaEl) {
+    const n = (page.blocks || []).length;
+    const s = (page.strokes || []).length;
+    metaEl.textContent = n || s
+      ? `${page.title || `Seite ${state.pageIndex + 1}`} · ${n} ${n === 1 ? 'Eintrag' : 'Einträge'}${s ? ` · ${s} Skizzen` : ''}`
+      : `${page.title || `Seite ${state.pageIndex + 1}`} · Weißes Blatt bereit`;
+  }
 }
 
 function updateLiveStatusDom() {
@@ -659,6 +729,7 @@ function updateLiveStatusDom() {
     const ico = btn.querySelector('.material-symbols-outlined');
     if (ico) ico.textContent = state.liveActive ? 'call_end' : 'graphic_eq';
   }
+  updateVoiceStageDom();
 }
 
 function buildLiveTutorSystem() {
@@ -673,15 +744,16 @@ function buildLiveTutorSystem() {
 
   return `Du bist "Coden", ein warmherziger, kompetenter Live-Lernbegleiter (Gemini Live).
 Ihr seid in einer Vollbild-Lernsession im Fach "${state.subject}" und teilt euch ein weißes Notizbuchblatt.
-SO ARBEITEST DU LIVE:
-1. Sprich in klaren, freundlichen, gut verständlichen deutschen Sätzen.
-2. WÄHREND DU ERKLÄRST, nutze aktiv deine Blatt-Werkzeuge:
+GOLDENE REGELN FÜR LIVE-LERNEN:
+1. Sprich in klaren, freundlichen, gut verständlichen deutschen Sätzen – der Nutzer hört deine Stimme direkt.
+2. PFLICHT BEIM AUFSCHREIBEN: Immer wenn du sagst „Jetzt schreibe ich …“, „Ich notiere …“ oder einen neuen Schritt, eine Formel oder einen Merksatz erklärst, MUSST du SOFORT im selben Zug das Werkzeug "tafel_schreiben" aufrufen! Sage NIEMALS, dass du etwas schreibst, ohne "tafel_schreiben" wirklich auszuführen!
+3. Nutze deine Blatt-Werkzeuge aktiv während du sprichst:
    - "tafel_schreiben": schreibt Überschriften (heading), Schritte (step), Formeln (formula) oder Merksätze (note) live mit deinem Stift.
    - "tafel_markieren": markiert sauber OHNE Kasten sowohl deinen Text (target: "text") als auch die Handschrift/Skizze des Nutzers (target: "user" oder xPercent/yPercent).
    - "tafel_radieren": radiert deine eigenen Einträge wieder aus (targetText: "last", "all" oder Suchwort), ohne die Handschrift des Nutzers anzufassen.
    - "seite_lesen": liest das aktuelle Blatt frisch ein.
    - "tafel_loeschen": legt mit mode: "new_page" eine neue weiße Seite an.
-3. Stelle kurze Verständnisfragen und geh auf ${name}s Tempo ein.
+4. Stelle kurze Verständnisfragen und geh auf ${name}s Tempo ein.
 ${state.topic ? `THEMA DER SESSION: ${state.topic}\n` : ''}${srcContext}${boardText}`;
 }
 
@@ -716,7 +788,7 @@ function startHandsFreeVoiceLoop() {
   const intro = state.topic
     ? `Hallo! Ich bin live im Fach ${state.subject} für „${state.topic}“ dabei. Sprich einfach los oder zeichne aufs Blatt.`
     : `Hallo! Ich bin live im Fach ${state.subject} dabei. Erzähl mir einfach dein Thema oder schreib etwas aufs Blatt.`;
-  addTranscript('ai', intro);
+  noteBoardActivity('Sprachmodus bereit – sprich einfach los.');
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
@@ -805,20 +877,49 @@ async function toggleGeminiLiveSession() {
       state.livePhase = phase;
       updateLiveStatusDom();
     },
-    onTranscript: ({ role, text }) => addTranscript(role, text),
+    // Audio-first: Gesprochene Wörter werden NICHT als Textboxen angezeigt, sondern im Hintergrund
+    // nur geprüft, damit angekündigtes Schreiben garantiert auf dem Blatt landet!
+    onTranscript: ({ role, text }) => {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      if (role === 'user') {
+        flushLiveTurnAutoWrite();
+        state.turnWroteOnBoard = false;
+        state.turnSpeechBuf = '';
+        state.livePhase = 'listening';
+        state.liveStatus = 'Du sprichst …';
+        updateLiveStatusDom();
+        return;
+      }
+      if (role === 'ai') {
+        state.livePhase = 'speaking';
+        state.turnSpeechBuf = (state.turnSpeechBuf ? state.turnSpeechBuf + ' ' : '') + clean;
+        if (state.turnFlushTimer) clearTimeout(state.turnFlushTimer);
+        state.turnFlushTimer = setTimeout(flushLiveTurnAutoWrite, 1850);
+        updateVoiceStageDom();
+      }
+    },
+    onTurnComplete: () => {
+      flushLiveTurnAutoWrite();
+      state.turnWroteOnBoard = false;
+      updateVoiceStageDom();
+    },
     onFallbackVoice: () => {
       startHandsFreeVoiceLoop();
     },
     onToolCall: async (fc) => {
       const args = fc.args || {};
       if (fc.name === 'tafel_schreiben' && args.text) {
+        state.turnWroteOnBoard = true;
+        state.turnSpeechBuf = '';
+        if (state.turnFlushTimer) { clearTimeout(state.turnFlushTimer); state.turnFlushTimer = null; }
         enqueueBoardAnimation({
           type: 'write',
           text: String(args.text),
           kind: args.kind || 'body',
           color: args.color || 'ink'
         });
-        addTranscript('system', `Schreibt: ${args.text}`);
+        noteBoardActivity('Coden schreibt aufs Blatt …');
         return { ok: true, written: true };
       }
       if (fc.name === 'tafel_markieren') {
@@ -833,13 +934,13 @@ async function toggleGeminiLiveSession() {
           widthPercent: args.widthPercent ?? null,
           heightPercent: args.heightPercent ?? null
         });
-        addTranscript('system', args.target === 'user' ? 'Markiert deine Notiz' : `Markiert: „${args.targetText || 'Stelle'}“`);
+        noteBoardActivity(args.target === 'user' ? 'Coden markiert deine Stelle …' : 'Coden hebt das Wichtigste hervor …');
         return { ok: true, highlighted: true };
       }
       if (fc.name === 'tafel_radieren') {
         const who = String(args.targetText || 'last');
         enqueueBoardAnimation({ type: 'erase', targetText: who });
-        addTranscript('system', who === 'all' ? 'Radiert eigene Notizen aus' : 'Radiert eigenen Eintrag aus');
+        noteBoardActivity('Coden radiert eigenen Eintrag aus …');
         return { ok: true, erased: true };
       }
       if (fc.name === 'tafel_loeschen') {
@@ -862,7 +963,7 @@ async function toggleGeminiLiveSession() {
         triggerPageScanVisual();
         const img = captureCanvasJpeg();
         if (img) sharedLive.sendImage(img);
-        addTranscript('system', 'Coden liest deine Seite …');
+        noteBoardActivity('Coden liest deine Seite …');
         return { ok: true, snapshotSent: !!img };
       }
       return { ok: false };
@@ -902,15 +1003,15 @@ async function askCodenOnBoard(promptText, opts = {}) {
     persistActiveSession();
   }
   if (!opts.skipLiveForward && state.liveActive && sharedLive.isSessionActive) {
-    sharedLive.sendNote(`Bitte erkläre mir jetzt auf unserem Blatt: ${q}`, true);
-    addTranscript('user', q);
+    sharedLive.sendNote(`Bitte erkläre mir jetzt auf unserem Blatt und rufe sofort tafel_schreiben auf: ${q}`, true);
+    noteBoardActivity('Frage an Gemini Live gesendet …');
     return '';
   }
 
   state.codenBusy = true;
   state.liveStatus = 'Coden arbeitet am Blatt …';
+  noteBoardActivity(`Schreibt zu „${q.slice(0, 48)}“ …`);
   updateLiveStatusDom();
-  addTranscript('user', q);
 
   const wantsErase = /\b(radier|wegradier|lösch.*dein|entfern.*dein|wegmachen)\b/i.test(q);
   const wantsMarkUser = /\b(markier|unterstreich|kreis).*(meine|mein|handschrift|zeichnung|skizze|geschrieben|notiz)\b/i.test(q);
@@ -921,7 +1022,7 @@ async function askCodenOnBoard(promptText, opts = {}) {
     const spoken = allOwn
       ? 'Erledigt – ich habe meine eigenen Einträge sauber ausradiert. Deine Notizen sind geblieben.'
       : 'Ich habe meinen letzten Eintrag sauber ausradiert. Deine eigene Handschrift bleibt unberührt.';
-    addTranscript('ai', spoken);
+    noteBoardActivity('Eigener Eintrag ausradiert.');
     state.codenBusy = false;
     state.liveStatus = state.liveActive ? 'Live aktiv' : 'Bereit';
     updateLiveStatusDom();
@@ -932,7 +1033,7 @@ async function askCodenOnBoard(promptText, opts = {}) {
     const style = /kreis/i.test(q) ? 'circle' : /unterstreich/i.test(q) ? 'underline' : 'highlight';
     enqueueBoardAnimation({ type: 'highlight', target: 'user', style, color: 'amber', targetText: '' });
     const spoken = 'Ich habe deine Stelle auf dem Blatt sauber hervorgehoben.';
-    addTranscript('ai', spoken);
+    noteBoardActivity('Deine Handschrift hervorgehoben.');
     state.codenBusy = false;
     state.liveStatus = state.liveActive ? 'Live aktiv' : 'Bereit';
     updateLiveStatusDom();
@@ -975,7 +1076,6 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
 
     if (parsed.spoken) {
       spokenOut = String(parsed.spoken);
-      addTranscript('ai', spokenOut);
     }
     const actions = Array.isArray(parsed.actions) ? parsed.actions.slice(0, 8) : [];
     for (const act of actions) {
@@ -1002,6 +1102,7 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
         });
       }
     }
+    noteBoardActivity('Auf dem Blatt notiert.');
   } catch (_) {
     const isPythagoras = /pythagoras/i.test(q);
     const stepText = isPythagoras
@@ -1029,7 +1130,7 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON:
     spokenOut = isPythagoras
       ? 'Ich habe den Satz des Pythagoras auf dein Blatt geschrieben und a² + b² = c² markiert. Wollen wir zusammen ein Rechenbeispiel machen?'
       : `Ich habe „${q}“ übersichtlich auf dein Blatt geschrieben und das Wichtigste markiert.`;
-    addTranscript('ai', spokenOut);
+    noteBoardActivity('Auf dem Blatt notiert.');
   } finally {
     state.codenBusy = false;
     state.liveStatus = state.liveActive ? 'Live aktiv' : 'Bereit';
@@ -1208,7 +1309,7 @@ export function renderLiveSessionFullscreen(onRerender, onExit) {
           if (state.liveActive && sharedLive.isSessionActive && img) {
             sharedLive.sendImage(img);
             sharedLive.sendNote('Bitte lies meine aktuelle Seite und gib mir kurz Feedback.', true);
-            addTranscript('system', 'Seite an Gemini 4 Live gesendet.');
+            noteBoardActivity('Seite an Gemini Live gesendet …');
           } else {
             toast('Seite gescannt. Starte „Live sprechen“, damit Coden sie direkt kommentiert.', { type: 'info' });
           }
@@ -1333,6 +1434,59 @@ export function renderLiveSessionFullscreen(onRerender, onExit) {
       : null
   );
 
+  const voiceStage = h('div', { class: 'll-voice-stage', id: 'll-voice-stage' },
+    h('button', {
+      type: 'button',
+      class: 'll-voice-orb is-idle',
+      title: 'Tippen zum Starten oder Beenden von Live sprechen',
+      'aria-label': 'Live sprechen umschalten',
+      onclick: () => toggleGeminiLiveSession()
+    },
+      h('span', { class: 'll-orb-ring', 'aria-hidden': 'true' }),
+      h('span', { class: 'll-orb-bars', 'aria-hidden': 'true' },
+        h('i'), h('i'), h('i'), h('i'), h('i')
+      )
+    ),
+    h('strong', { class: 'll-voice-title', text: 'Bereit zum Live-Lernen' }),
+    h('p', { class: 'll-voice-sub', text: 'Tippe auf den Kreis oder starte „Live sprechen“, um direkt loszulegen.' }),
+    h('div', { class: 'll-sheet-meta', text: `${page.title || 'Seite 1'} · Weißes Blatt bereit` }),
+    h('div', { class: 'll-quick-actions' },
+      h('button', {
+        type: 'button',
+        class: 'll-quick-btn',
+        onclick: () => {
+          triggerPageScanVisual();
+          const img = captureCanvasJpeg();
+          if (state.liveActive && sharedLive.isSessionActive && img) {
+            sharedLive.sendImage(img);
+            sharedLive.sendNote('Bitte lies meine aktuelle Seite und erkläre mir den nächsten Schritt.', true);
+            noteBoardActivity('Coden prüft deine Seite …');
+          } else {
+            toast('Starte „Live sprechen“, damit Coden deine Seite direkt vorliest und prüft.', { type: 'info' });
+          }
+        }
+      }, ic('visibility'), h('span', { text: 'Seite prüfen' })),
+      h('button', {
+        type: 'button',
+        class: 'll-quick-btn',
+        onclick: () => {
+          enqueueBoardAnimation({ type: 'erase', targetText: 'last' });
+          noteBoardActivity('Letzten Coden-Eintrag ausradiert.');
+        }
+      }, ic('ink_eraser'), h('span', { text: 'Letztes radieren' })),
+      h('button', {
+        type: 'button',
+        class: 'll-quick-btn',
+        onclick: () => {
+          state.pages.push(createBoardPage(`Seite ${state.pages.length + 1}`, page.paper));
+          state.pageIndex = state.pages.length - 1;
+          persistActiveSession();
+          onRerender();
+        }
+      }, ic('note_add'), h('span', { text: 'Neues Blatt' }))
+    )
+  );
+
   const companion = h('aside', { class: `ll-companion${state.companionOpen ? ' is-open' : ''}` },
     h('div', { class: 'll-companion-head' },
       h('strong', { text: 'Coden Begleitung' }),
@@ -1340,7 +1494,7 @@ export function renderLiveSessionFullscreen(onRerender, onExit) {
     ),
     askForm,
     sourcesBox,
-    h('div', { class: 'll-transcript', id: 'll-transcript-list' }),
+    voiceStage,
     h('div', { class: 'll-companion-foot' },
       h('button', {
         type: 'button',
@@ -1367,7 +1521,7 @@ export function renderLiveSessionFullscreen(onRerender, onExit) {
 
   requestAnimationFrame(() => {
     resizeCanvasToStage(canvas, stage);
-    updateTranscriptDom();
+    updateVoiceStageDom();
     updateLiveStatusDom();
     updatePenOverlay();
   });
