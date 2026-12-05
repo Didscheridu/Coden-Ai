@@ -1,9 +1,96 @@
-// js/computer.js – Codens virtueller Computer (Terminal, Dateien & Code, Live-Vorschau & Fehler-Test).
-// Wird sowohl vom Nutzer direkt als auch live vom autonomen Agent-Loop im Chat bedient.
+// js/computer.js – Codens virtueller Computer (echtes OS-Fenster mit animierter Coden-Maus, Terminal, Code & Live-Vorschau).
+// Wird sowohl vom Nutzer direkt als auch live vom autonomen Agent-Loop und Erstellen-Workspace bedient.
 import { apiJson } from './backend.js';
 import { toast } from './toast.js';
+import { computeCubicBezierPath, describeCursorAction } from './virtual-cursor-core.js';
 
 const Core = () => window.CodenComputerCore;
+
+// Zustand für Codens animierten Mauszeiger im Computer-Fenster
+const cursorState = {
+    x: 42,
+    y: 44,
+    visible: false,
+    label: 'Coden',
+    animId: 0,
+    hideTimer: 0
+};
+
+function ensureCursorElement(root) {
+    let layer = root.querySelector('.cc-cursor-layer');
+    if (!layer) {
+        layer = document.createElement('div');
+        layer.className = 'cc-cursor-layer';
+        layer.setAttribute('aria-hidden', 'true');
+        layer.innerHTML = `<div class="cc-cursor${cursorState.visible ? ' visible' : ''}" style="transform:translate3d(${cursorState.x}px,${cursorState.y}px,0)">
+            <svg class="cc-cursor-svg" viewBox="0 0 24 24" width="20" height="20"><path d="M4.5 3.2L18.8 11.4L12.3 13.1L9.6 19.6L4.5 3.2Z" fill="#2563eb" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <span class="cc-cursor-tag">${cursorState.label}</span>
+            <span class="cc-cursor-ripple"></span>
+        </div>`;
+        root.appendChild(layer);
+    }
+    return layer.querySelector('.cc-cursor');
+}
+
+function animateVirtualCursor(target, { action = '', click = true } = {}) {
+    const host = state.hostEl;
+    if (!host || !host.isConnected) return;
+    const root = host.querySelector('.cc-root');
+    if (!root) return;
+    const cur = ensureCursorElement(root);
+    const rootRect = root.getBoundingClientRect();
+    let toX = Math.max(36, rootRect.width * 0.52);
+    let toY = Math.max(64, rootRect.height * 0.42);
+
+    if (typeof target === 'string') {
+        const el = root.querySelector(target);
+        if (el) {
+            const r = el.getBoundingClientRect();
+            toX = Math.max(20, Math.min(rootRect.width - 36, r.left - rootRect.left + r.width * 0.5));
+            toY = Math.max(20, Math.min(rootRect.height - 36, r.top - rootRect.top + r.height * 0.5));
+        }
+    } else if (target && Number.isFinite(target.x) && Number.isFinite(target.y)) {
+        toX = target.x;
+        toY = target.y;
+    }
+
+    cursorState.visible = true;
+    cursorState.label = action || 'Coden';
+    const tag = cur.querySelector('.cc-cursor-tag');
+    if (tag) tag.textContent = cursorState.label;
+    cur.classList.add('visible');
+
+    if (cursorState.animId) cancelAnimationFrame(cursorState.animId);
+    if (cursorState.hideTimer) clearTimeout(cursorState.hideTimer);
+
+    const pts = computeCubicBezierPath({ x: cursorState.x, y: cursorState.y }, { x: toX, y: toY }, 24);
+    let idx = 0;
+    const step = () => {
+        if (!cur.isConnected) return;
+        const p = pts[idx++];
+        if (!p) {
+            cursorState.x = toX;
+            cursorState.y = toY;
+            if (click) {
+                cur.classList.remove('clicking');
+                void cur.offsetWidth;
+                cur.classList.add('clicking');
+            }
+            cursorState.hideTimer = setTimeout(() => {
+                if (!state.busy) {
+                    cursorState.visible = false;
+                    cur.classList.remove('visible');
+                }
+            }, 2200);
+            return;
+        }
+        cursorState.x = p.x;
+        cursorState.y = p.y;
+        cur.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
+        cursorState.animId = requestAnimationFrame(step);
+    };
+    cursorState.animId = requestAnimationFrame(step);
+}
 
 function openDialog({ title, message = '', inputDefault = null, confirmText = 'OK', cancelText = 'Abbrechen', danger = false }) {
     return new Promise((resolve) => {
@@ -618,6 +705,22 @@ function render(host) {
     state.hostEl = host;
     const root = h('div', { class: 'cc-root' });
 
+    const osTitle = state.subTab === 'files' && state.selectedFile
+        ? `coden@computer — ${state.selectedFile}`
+        : state.subTab === 'preview'
+            ? `coden@computer — Vorschau (${state.previewPath})`
+            : 'coden@computer — Workspace';
+
+    const osBar = h('div', { class: 'cc-os-bar' },
+        h('div', { class: 'cc-os-dots', 'aria-hidden': 'true' },
+            h('span', { class: 'd-r' }),
+            h('span', { class: 'd-y' }),
+            h('span', { class: 'd-g' })
+        ),
+        h('span', { class: 'cc-os-title', text: osTitle }),
+        h('span', { class: 'cc-os-badge', text: state.busy ? 'Coden aktiv' : 'Desktop' })
+    );
+
     const nav = h('div', { class: 'cc-top' },
         h('div', { class: 'cc-seg', role: 'tablist', 'aria-label': 'Computer-Ansicht' },
             h('button', { type: 'button', role: 'tab', 'data-cc-tab': 'terminal', 'aria-selected': String(state.subTab === 'terminal'), class: state.subTab === 'terminal' ? 'active' : '', onclick: () => { state.subTab = 'terminal'; notify(); } }, ic('terminal'), h('span', { text: 'Terminal' })),
@@ -646,7 +749,8 @@ function render(host) {
     else if (state.subTab === 'preview') body.append(renderPreviewView());
     else body.append(renderTerminalView());
 
-    root.append(nav, ...(planEl ? [planEl] : []), body);
+    root.append(osBar, nav, ...(planEl ? [planEl] : []), body);
+    ensureCursorElement(root);
     host.replaceChildren(root);
 }
 
@@ -659,10 +763,15 @@ export const CodenComputer = {
         }
     },
 
+    animateCursorTo(target, opts = {}) {
+        animateVirtualCursor(target, opts);
+    },
+
     setSubTab(subTab) {
         if (['terminal', 'files', 'preview'].includes(subTab)) {
             state.subTab = subTab;
             notify();
+            requestAnimationFrame(() => animateVirtualCursor(`[data-cc-tab="${subTab}"]`, { action: describeCursorAction('click', subTab), click: true }));
         }
     },
 
@@ -693,6 +802,7 @@ export const CodenComputer = {
     },
 
     async writeFile(path, content) {
+        animateVirtualCursor('#cc-editor-area', { action: describeCursorAction('write', path), click: false });
         const res = await apiJson('/computer/file', { method: 'POST', body: JSON.stringify({ path, content }) });
         if (res?.snapshot) applySnapshot(res.snapshot);
         notify();
@@ -710,6 +820,7 @@ export const CodenComputer = {
         state.busy = true;
         state.statusText = kind === 'test' ? 'Führt Tests aus …' : 'Arbeitet …';
         notify();
+        animateVirtualCursor('#cc-cmd-input', { action: describeCursorAction(kind === 'test' ? 'test' : 'shell', command || file), click: true });
         try {
             const res = await apiJson('/computer/exec', { method: 'POST', body: JSON.stringify({ kind, command, code, file }) });
             if (res?.snapshot) applySnapshot(res.snapshot);
@@ -728,6 +839,7 @@ export const CodenComputer = {
         state.busy = true;
         state.statusText = 'Coden arbeitet …';
         notify();
+        animateVirtualCursor('[data-cc-tab="files"]', { action: describeCursorAction('write', actions?.[0]?.path || 'Projekt'), click: true });
         try {
             const res = await apiJson('/computer/batch', { method: 'POST', body: JSON.stringify({ actions }) });
             if (res?.snapshot) applySnapshot(res.snapshot);

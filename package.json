@@ -12,7 +12,8 @@
     "jose": "^5.10.0",
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@babel/standalone": "^7.29.15",

@@ -16,6 +16,8 @@ import { StudyStore } from './study-store.js';
 import { openFlashcardsImportModal, openTextbookScanModal } from './study-scan.js';
 import { deAiText } from './humanizer-core.js';
 import { isAutoHumanizeOn, updateHumanizerPrefs, getAutoHumanizerPrompt } from './humanizer-prefs.js';
+import { renderLiveLearnTab } from './live-learn.js';
+import { renderPodcastStudio, setPodcastDraft, stopPodcastPlayback } from './podcast.js';
 
 const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -61,10 +63,10 @@ function renderMd(text) {
     return window.DOMPurify ? window.DOMPurify.sanitize(raw) : raw;
 }
 
-const TABS = [['faecher', 'school', 'Fächer'], ['lernhilfen', 'menu_book', 'Lernhilfen'], ['plan', 'event_note', 'Lernplan'], ['stundenplan', 'calendar_month', 'Stundenplan'], ['statistik', 'monitoring', 'Statistik'], ['notizbuecher', 'auto_stories', 'Notizbücher']];
+const TABS = [['live', 'draw', 'Live-Lernen'], ['faecher', 'school', 'Fächer'], ['podcasts', 'podcasts', 'Podcasts'], ['lernhilfen', 'menu_book', 'Lernhilfen'], ['plan', 'event_note', 'Lernplan'], ['stundenplan', 'calendar_month', 'Stundenplan'], ['notizbuecher', 'auto_stories', 'Notizbücher'], ['statistik', 'monitoring', 'Statistik']];
 const state = {
     host: null,
-    tab: 'faecher',
+    tab: 'live',
     activeId: null,
     mobPane: 'center', // sources | center | studio
     activeToolId: null, // null = Geführtes Lernen
@@ -830,21 +832,33 @@ function render() {
     const nb = currentNb();
     if (nb) { state.host.replaceChildren(renderWorkspace(nb)); return; }
     const scroll = state.host.scrollTop;
-    const wrap = h('div', { class: 'st-wrap st-home' });
-    wrap.append(h('div', { class: 'st-head st-head-live' },
-        h('div', {}, h('h1', { text: 'Lern-Studio' }), h('p', { text: 'Fächer, Aufträge, Arbeiten und Hefte an einem Ort. Coden plant mit dir, korrigiert deine Seiten und erinnert dich rechtzeitig.' })),
-        h('button', { type: 'button', class: 'cd-primary st-live-btn', title: 'Per Stimme mit Coden über deine Aufgaben reden', onclick: () => startStudyLive({}) }, ic('graphic_eq'), h('span', { text: 'Live mit Coden' }))));
+    const wrap = h('div', { class: `st-wrap st-home${state.tab === 'live' || state.tab === 'podcasts' ? ' st-focused' : ''}` });
+    if (state.tab !== 'live' && state.tab !== 'podcasts') {
+        wrap.append(h('div', { class: 'st-head st-head-live' },
+            h('div', {}, h('h1', { text: 'Lern-Studio' }), h('p', { text: 'Fächer, Aufträge, Arbeiten und Hefte an einem Ort. Coden plant mit dir, korrigiert deine Seiten und erinnert dich rechtzeitig.' })),
+            h('button', { type: 'button', class: 'cd-primary st-live-btn', title: 'Per Stimme mit Coden über deine Aufgaben reden', onclick: () => startStudyLive({}) }, ic('graphic_eq'), h('span', { text: 'Live mit Coden' }))));
+    }
     wrap.append(h('nav', { class: 'st-tabs', role: 'tablist' }, ...TABS.map(([k, icon, label]) => h('button', {
         type: 'button', role: 'tab', class: state.tab === k ? 'active' : '', 'aria-selected': state.tab === k ? 'true' : 'false',
         onclick: () => { if (state.tab === k) resetStudio(); state.tab = k; history.replaceState(null, '', '#/lernen/' + k); render(); }
     }, ic(icon), h('span', { text: label })))));
-    if (state.tab === 'lernhilfen') { const ov = renderOverview(); ov.querySelector('.st-head')?.remove(); wrap.append(ov); }
+    if (state.tab === 'live') wrap.append(renderLiveLearnTab(render));
+    else if (state.tab === 'podcasts') wrap.append(renderPodcastStudio(render));
+    else if (state.tab === 'lernhilfen') { const ov = renderOverview(); ov.querySelector('.st-head')?.remove(); wrap.append(ov); }
     else if (state.tab === 'notizbuecher') wrap.append(renderNotebooksTab(render));
     else wrap.append(renderStudioTab(state.tab, render));
     state.host.replaceChildren(wrap);
     state.host.scrollTop = scroll;
 }
-document.addEventListener('studyChanged', () => { if (state.host && !currentNb() && state.tab !== 'lernhilfen' && !document.querySelector('.cd-overlay, .ink-app')) render(); });
+document.addEventListener('studyChanged', () => { if (state.host && !currentNb() && state.tab !== 'lernhilfen' && state.tab !== 'live' && state.tab !== 'podcasts' && !document.querySelector('.cd-overlay, .ink-app')) render(); });
+document.addEventListener('coden:openPodcast', (e) => {
+    const d = e?.detail || {};
+    setPodcastDraft({ topic: d.topic || '', sourceText: d.sourceText || '' });
+    state.tab = 'podcasts';
+    state.activeId = null;
+    if (location.hash !== '#/lernen/podcasts') location.hash = '#/lernen/podcasts';
+    else render();
+});
 
 export const StudyView = {
     mount(host, params = []) {
@@ -854,6 +868,7 @@ export const StudyView = {
         StudyStore.syncReminders();
     },
     unmount() {
+        stopPodcastPlayback();
         if (state.speaking && 'speechSynthesis' in window) { speechSynthesis.cancel(); state.speaking = false; }
         state.host = null;
     }

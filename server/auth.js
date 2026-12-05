@@ -56,9 +56,26 @@ async function requireAuth(req, res, next) {
   }
 }
 
+async function verifyIdToken(token) {
+  if (!token || typeof token !== 'string') throw new Error('Nicht eingeloggt.');
+  const { payload } = await jwtVerify(token, getJwks(), {
+    issuer: `https://securetoken.google.com/${PROJECT_ID()}`,
+    audience: PROJECT_ID(),
+    algorithms: ['RS256']
+  });
+  if (!payload.sub) throw new Error('kein sub');
+  const email = (payload.email || '').toLowerCase();
+  return {
+    uid: payload.sub,
+    email: payload.email || null,
+    emailVerified: payload.email_verified === true,
+    isOwner: !!adminEmail() && payload.email_verified === true && email === adminEmail()
+  };
+}
+
 function requireOwner(req, res, next) {
   if (!req.user?.isOwner) return res.status(403).json({ error: 'Zugriff verweigert.' });
   next();
 }
 
-module.exports = { requireAuth, requireOwner };
+module.exports = { requireAuth, requireOwner, verifyIdToken };

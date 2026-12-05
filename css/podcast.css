@@ -1,0 +1,391 @@
+/* css/podcast.css – Ruhiges, hochwertiges Coden Podcast Studio */
+
+.pod-root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 980px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.pod-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-sidebar, #151820);
+}
+
+.pod-comp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pod-comp-head h2 {
+  margin: 0 0 3px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pod-comp-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pod-input,
+.pod-textarea {
+  width: 100%;
+  border-radius: 11px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-input, rgba(255, 255, 255, 0.04));
+  color: var(--text-primary);
+  font: 400 13.5px/1.5 var(--font-main);
+  padding: 10px 13px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.pod-input:focus,
+.pod-textarea:focus {
+  border-color: var(--accent-blue, #60a5fa);
+}
+
+.pod-textarea {
+  resize: vertical;
+  min-height: 70px;
+}
+
+.pod-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pod-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-input, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border-color);
+}
+
+.pod-seg button {
+  height: 30px;
+  min-height: 30px !important;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 12.5px var(--font-main);
+  cursor: pointer;
+}
+
+.pod-seg button.active {
+  background: var(--bg-main);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.pod-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 11px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-primary);
+  font: 600 13px var(--font-main);
+  cursor: pointer;
+}
+
+.pod-btn.primary {
+  background: var(--btn-primary-bg, #f8fafc);
+  color: var(--btn-primary-fg, #0f172a);
+  border-color: transparent;
+}
+
+.pod-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.pod-btn .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.pod-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pod-empty {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-sidebar, #151820);
+}
+
+.pod-cover-lg {
+  width: 110px;
+  height: 110px;
+  border-radius: 14px;
+  object-fit: cover;
+  flex: none;
+}
+
+.pod-empty-copy h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+.pod-empty-copy p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.pod-player {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-sidebar, #151820);
+}
+
+.pod-player-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.pod-cover {
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid var(--border-color);
+}
+
+.pod-meta {
+  min-width: 0;
+}
+
+.pod-kicker {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-blue, #60a5fa);
+  font-variant-numeric: tabular-nums;
+}
+
+.pod-meta h3 {
+  margin: 3px 0 4px;
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.pod-meta p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.pod-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pod-play-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: #2563eb;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.pod-icon-btn,
+.pod-speed-btn {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font: 600 12px var(--font-mono);
+}
+
+.pod-bar-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pod-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-input, rgba(255, 255, 255, 0.08));
+  overflow: hidden;
+}
+
+.pod-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+  transition: width 0.25s ease;
+}
+
+.pod-bar-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pod-chapters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pod-chapter-btn {
+  height: 28px;
+  min-height: 28px !important;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 12px var(--font-main);
+  cursor: pointer;
+}
+
+.pod-chapter-btn.active {
+  background: rgba(96, 165, 250, 0.14);
+  border-color: rgba(96, 165, 250, 0.35);
+  color: var(--text-primary);
+}
+
+.pod-script {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pod-line {
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-sidebar, #151820);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.pod-line:hover {
+  border-color: var(--border-strong);
+}
+
+.pod-line.active {
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(96, 165, 250, 0.08);
+  color: var(--text-primary);
+}
+
+.pod-speaker {
+  font: 600 12px var(--font-main);
+  color: var(--accent-blue, #60a5fa);
+}
+
+.pod-text {
+  font: 400 13.5px/1.55 var(--font-main);
+}
+
+.pod-lib {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+}
+
+.pod-lib-title {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.pod-lib-row {
+  display: flex;
+  gap: 6px;
+}
+
+.pod-ep-chip {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 12.5px var(--font-main);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pod-ep-chip.active {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+@media (max-width: 680px) {
+  .pod-empty {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .pod-line {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

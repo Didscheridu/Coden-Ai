@@ -156,13 +156,28 @@ function pickVoice(synth, lang) {
 export function createSpeechController({
     getSynth = () => (typeof window !== 'undefined' ? window.speechSynthesis : null),
     getUtterance = () => (typeof window !== 'undefined' ? window.SpeechSynthesisUtterance : null),
-    chunkSize = 220
+    chunkSize = 220,
+    useCloudTts = true
 } = {}) {
     let activeKey = null;
     let playbackToken = 0;
     let activeCallbacks = null;
+    let currentAudio = null;
+    let currentAudioUrl = '';
+
+    function stopAudioEl() {
+        if (currentAudio) {
+            try { currentAudio.pause(); currentAudio.src = ''; } catch (_) {}
+            currentAudio = null;
+        }
+        if (currentAudioUrl) {
+            try { URL.revokeObjectURL(currentAudioUrl); } catch (_) {}
+            currentAudioUrl = '';
+        }
+    }
 
     function clearState({ notifyEnd = false } = {}) {
+        stopAudioEl();
         const cb = activeCallbacks;
         activeKey = null;
         activeCallbacks = null;
@@ -171,39 +186,28 @@ export function createSpeechController({
 
     function stop() {
         playbackToken++;
+        stopAudioEl();
         const synth = getSynth();
         try { synth?.cancel?.(); } catch (_) {}
         clearState({ notifyEnd: true });
     }
 
-    function speak(rawText, { key = null, lang, rate = 1, raw = false, onStart, onEnd, onError } = {}) {
+    function playWithBrowserSynth(spoken, { token, targetLang, rate }) {
         const synth = getSynth();
         const Utterance = getUtterance();
         if (!synth || typeof synth.speak !== 'function' || typeof Utterance !== 'function') {
-            onError?.('unsupported');
+            const errCb = activeCallbacks?.onError;
+            clearState({ notifyEnd: true });
+            errCb?.('unsupported');
             return false;
         }
-
-        const spoken = raw ? String(rawText || '').trim() : toSpeakableText(rawText);
-        if (!spoken) {
-            onError?.('empty');
-            return false;
-        }
-
-        const wasSameKey = key !== null && key === activeKey;
-        stop();
-        if (wasSameKey) return false;
-
-        const targetLang = lang || detectSpeechLang(rawText);
         const chunks = splitSpeechChunks(spoken, chunkSize);
         if (!chunks.length) {
-            onError?.('empty');
+            const errCb = activeCallbacks?.onError;
+            clearState({ notifyEnd: true });
+            errCb?.('empty');
             return false;
         }
-
-        const token = ++playbackToken;
-        activeKey = key;
-        activeCallbacks = { onEnd, onError };
         const voice = pickVoice(synth, targetLang);
         let index = 0;
 
@@ -240,10 +244,70 @@ export function createSpeechController({
                 errCb?.(err?.message || 'error');
             }
         };
-
-        onStart?.();
         speakNext();
         return true;
+    }
+
+    function speak(rawText, { key = null, lang, rate = 1, raw = false, voice = 'nova', onStart, onEnd, onError } = {}) {
+        const spoken = raw ? String(rawText || '').trim() : toSpeakableText(rawText);
+        if (!spoken) {
+            onError?.('empty');
+            return false;
+        }
+
+        const wasSameKey = key !== null && key === activeKey;
+        stop();
+        if (wasSameKey) return false;
+
+        const canTryCloud = useCloudTts && typeof window !== 'undefined' && typeof fetch === 'function' && typeof Audio === 'function';
+        if (!canTryCloud) {
+            const synth = getSynth();
+            const Utterance = getUtterance();
+            if (!synth || typeof synth.speak !== 'function' || typeof Utterance !== 'function') {
+                onError?.('unsupported');
+                return false;
+            }
+        }
+
+        const targetLang = lang || detectSpeechLang(rawText);
+        const token = ++playbackToken;
+        activeKey = key;
+        activeCallbacks = { onEnd, onError };
+        onStart?.();
+
+        if (canTryCloud) {
+            import('./backend.js')
+                .then(({ apiJson }) => apiJson('/audio/tts', {
+                    method: 'POST',
+                    body: JSON.stringify({ text: spoken.slice(0, 3200), voice, speed: rate })
+                }))
+                .then((res) => {
+                    if (token !== playbackToken) return;
+                    if (!res?.audioBase64) throw new Error('Kein Audio erhalten');
+                    const bin = atob(res.audioBase64);
+                    const bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                    const blob = new Blob([bytes], { type: res.mimeType || 'audio/mpeg' });
+                    currentAudioUrl = URL.createObjectURL(blob);
+                    const audio = new Audio(currentAudioUrl);
+                    currentAudio = audio;
+                    audio.playbackRate = Math.max(0.75, Math.min(1.75, Number(rate) || 1));
+                    audio.onended = () => { if (token === playbackToken) clearState({ notifyEnd: true }); };
+                    audio.onerror = () => {
+                        if (token !== playbackToken) return;
+                        stopAudioEl();
+                        playWithBrowserSynth(spoken, { token, targetLang, rate });
+                    };
+                    return audio.play();
+                })
+                .catch(() => {
+                    if (token !== playbackToken) return;
+                    playWithBrowserSynth(spoken, { token, targetLang, rate });
+                });
+            return true;
+        }
+
+        return playWithBrowserSynth(spoken, { token, targetLang, rate });
     }
 
     return {

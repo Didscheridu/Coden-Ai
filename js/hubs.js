@@ -1,10 +1,11 @@
 // js/hubs.js – Zusammengefasste Hauptbereiche mit klarer Tab-Leiste oben.
 // Alle bisherigen Routen (#/design, #/morgenbrief, #/humanizer, #/browser …) bleiben direkt erreichbar.
 export const HUBS = {
-    erstellen: { label: 'Studio', tabs: [
-        { route: 'apps', label: 'Apps', icon: 'apps' },
-        { route: 'design', label: 'Design', icon: 'palette' },
+    erstellen: { label: 'Erstellen', tabs: [
+        { route: 'erstellen', label: 'Workspace', icon: 'space_dashboard' },
+        { route: 'apps', label: 'Meine Apps', icon: 'apps' },
         { route: 'artefakte', label: 'Artefakte', icon: 'deployed_code' },
+        { route: 'design', label: 'Design', icon: 'palette' },
         { route: 'humanizer', label: 'Humanizer', icon: 'auto_fix_high' }
     ] },
     lernen: { label: 'Lernen', tabs: [

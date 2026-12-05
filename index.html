@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Coden AI</title>
     <link rel="icon" href="./images/coden_logo.jpg" type="image/jpeg">
     <link rel="manifest" href="/manifest.webmanifest">
@@ -65,6 +65,10 @@
     <link rel="stylesheet" href="css/widgets-pro.css">
     <link rel="stylesheet" href="css/codengames.css">
     <link rel="stylesheet" href="css/redesign.css">
+    <link rel="stylesheet" href="css/viewport-lock.css">
+    <link rel="stylesheet" href="css/live-learn.css">
+    <link rel="stylesheet" href="css/podcast.css">
+    <link rel="stylesheet" href="css/create-workspace.css">
 
     <style>
         .sidebar.collapsed { display: none; }
@@ -163,22 +167,28 @@
                     <svg class="brand-mark-svg" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.5 11.5L8.5 16l4 4.5M19.5 11.5l4 4.5-4 4.5M17.2 10l-2.4 12"/></svg>
                     <span>Coden AI</span>
                 </div>
-                <h1 class="x-login-title">Ruhig arbeiten. Präzise entwickeln.</h1>
-                <p class="x-login-sub">Melde dich an, um Chats, Artefakte und Projekte synchron auf allen Geräten zu nutzen.</p>
+                <h1 class="x-login-title">Dein ruhiges zweites Hirn.</h1>
+                <p class="x-login-sub">Lerne live an der gemeinsamen Tafel, erstelle Webseiten, Präsentationen und Lern-Podcasts – synchron auf allen Geräten.</p>
                 <button id="btn-google-login" class="btn-google" style="display:none;">
                     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.96 6.72-4.96z"/></svg>
                     Mit Google fortfahren
                 </button>
                 <div class="auth-divider">oder per E-Mail</div>
                 <div class="auth-form">
-                    <input type="email" id="auth-email" class="settings-input" placeholder="E-Mail-Adresse">
-                    <input type="password" id="auth-password" class="settings-input" placeholder="Passwort">
+                    <div class="auth-field">
+                        <label for="auth-email">E-Mail-Adresse</label>
+                        <input type="email" id="auth-email" class="settings-input" placeholder="name@beispiel.de" autocomplete="email">
+                    </div>
+                    <div class="auth-field">
+                        <label for="auth-password">Passwort</label>
+                        <input type="password" id="auth-password" class="settings-input" placeholder="Dein Passwort" autocomplete="current-password">
+                    </div>
                     <div class="auth-buttons">
-                        <button id="btn-email-login" class="btn-save">Einloggen</button>
-                        <button id="btn-email-register" class="btn-cancel">Konto erstellen</button>
+                        <button type="button" id="btn-email-login" class="btn-save">Einloggen</button>
+                        <button type="button" id="btn-email-register" class="btn-cancel">Konto erstellen</button>
                     </div>
                 </div>
-                <div id="auth-error-msg" class="auth-error">Fehler aufgetreten.</div>
+                <div id="auth-error-msg" class="auth-error" role="alert">Fehler aufgetreten.</div>
                 <p class="x-login-legal">Mit der Anmeldung bestätigst du unsere <a href="#/agb" data-legal="agb">Nutzungsbedingungen</a>, hast die <a href="#/datenschutz" data-legal="datenschutz">Datenschutzhinweise</a> zur Kenntnis genommen und nutzt ein <a href="#/ki" data-legal="ki">KI-System</a> (ab 16 J. oder mit Einwilligung der Erziehungsberechtigten). Standardmäßig laufen kostenlose KI-Modelle, bei denen Drittanbieter Eingaben ggf. für Training &amp; Produktverbesserung nutzen – gib keine vertraulichen Daten ein.</p>
                 <nav class="x-login-footer" aria-label="Rechtliche Pflichtangaben">
                     <a href="#/impressum" data-legal="impressum">Impressum</a>
@@ -194,8 +204,25 @@
             </div>
             <div class="x-login-brand" aria-hidden="true">
                 <figure class="studio-photo-slot">
-                    <img src="/images/coden_logo.jpg" alt="Coden" loading="lazy" style="width:100%;height:100%;object-fit:cover;border-radius:12px;">
+                    <img src="/images/login-studio-visual.jpg" alt="Coden Studio Arbeitsplatz" loading="eager">
                 </figure>
+                <div class="x-login-showcase">
+                    <p class="x-login-showcase-lead">Ein Arbeitsplatz, der mitdenkt, mitschreibt und mitbaut.</p>
+                    <ul class="x-login-pillars">
+                        <li>
+                            <span class="material-symbols-outlined">draw</span>
+                            <span><strong>Live-Lernen an der Tafel</strong> – Coden schreibt, markiert und erklärt Schritt für Schritt.</span>
+                        </li>
+                        <li>
+                            <span class="material-symbols-outlined">space_dashboard</span>
+                            <span><strong>Erstellen-Workspace</strong> – Webseiten, Präsentationen mit Doppel-Check und Apps live auf Codens Computer.</span>
+                        </li>
+                        <li>
+                            <span class="material-symbols-outlined">podcasts</span>
+                            <span><strong>Lern-Podcasts &amp; Sprache</strong> – Themen als natürliche Audio-Folge hören oder direkt einsprechen.</span>
+                        </li>
+                    </ul>
+                </div>
             </div>
         </div>
     </div>
@@ -218,7 +245,7 @@
             <nav class="sb-nav" aria-label="Hauptnavigation">
                 <a href="#/chat" class="sb-item new-chat-btn" id="sb-new" title="Neuer Chat (Strg+N)"><span class="material-symbols-outlined">edit_square</span><span class="sb-label">Neuer Chat</span></a>
                 <div class="sb-nav-group">
-                    <a href="#/apps" class="sb-item" id="open-apps-btn" data-route="apps" data-routes="apps design artefakte humanizer" data-hub="erstellen" title="Apps, Design, Artefakte und Humanizer"><span class="material-symbols-outlined">grid_view</span><span class="sb-label">Studio</span></a>
+                    <a href="#/erstellen" class="sb-item" id="open-apps-btn" data-route="erstellen" data-routes="erstellen apps design artefakte humanizer" data-hub="erstellen" title="Erstellen-Workspace: Webseiten, Präsentationen, Podcasts &amp; Apps"><span class="material-symbols-outlined">space_dashboard</span><span class="sb-label">Erstellen</span></a>
                     <a href="#/lernen" class="sb-item" id="open-study-btn" data-route="lernen" data-routes="lernen morgenbrief" data-hub="lernen" title="Lern-Studio und Morgenbrief"><span class="material-symbols-outlined">school</span><span class="sb-label">Lernen</span><span class="bd-nav-badge" id="brief-nav-badge" style="display:none"></span></a>
                     <a href="#/games" class="sb-item" id="open-games-btn" data-route="games" title="CodenGames – Arena Zero, Leuchtfeuer, Mondfeger &amp; Gaming-Community"><span class="material-symbols-outlined">sports_esports</span><span class="sb-label">CodenGames</span><span class="bd-nav-badge" id="games-nav-badge" style="display:none"></span></a>
                 </div>
@@ -287,8 +314,13 @@
 
             <div class="chat-scroll-area" id="chat-container">
                 <div class="welcome-screen" id="welcome-screen">
-                    <h1 class="greeting"><span id="welcome-greeting">Hallo Entwickler.</span></h1>
-                    <p class="welcome-sub">Coden plant, schreibt und testet Code direkt auf seinem eigenen Computer.</p>
+                    <h1 class="greeting"><span id="welcome-greeting">Woran möchtest du heute arbeiten?</span></h1>
+                    <div class="welcome-sub-row">
+                        <p class="welcome-sub" id="welcome-sub">Dein zweites Hirn – bereit für Ideen, Lernen und Projekte.</p>
+                        <button type="button" class="welcome-refresh-btn" id="welcome-refresh-btn" title="Neuer Impuls" aria-label="Neuen Impuls anzeigen">
+                            <span class="material-symbols-outlined">refresh</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -383,9 +415,9 @@
             </div>
             <section class="welcome-extra hidden" id="welcome-extra">
                 <div class="chips x-starter-grid" id="welcome-chips">
-                        <button class="chip chip-accent" data-prompt="Nutze deinen Coden Computer: Bau eine kleine interaktive Web-App, schreib automatische Tests dazu und prüf die Live-Vorschau auf Fehler."><span class="material-symbols-outlined">terminal</span><span class="chip-copy"><strong>Auf Computer bauen</strong><small>Agent plant, codet &amp; prüft</small></span></button>
-                        <button class="chip" data-go="apps/neu"><span class="material-symbols-outlined">apps</span><span class="chip-copy"><strong>App erstellen</strong><small>Studio öffnen</small></span></button>
-                        <button class="chip" data-prompt="Finde den Fehler in meinem Code, teste den Fix auf deinem Computer und erkläre ihn kurz:"><span class="material-symbols-outlined">bug_report</span><span class="chip-copy"><strong>Code debuggen</strong><small>Prüfen &amp; reparieren</small></span></button>
+                        <button type="button" class="chip chip-accent" data-go="erstellen"><span class="material-symbols-outlined">space_dashboard</span><span class="chip-copy"><strong>Erstellen-Workspace</strong><small>Webseiten, Präsentationen &amp; Apps</small></span></button>
+                        <button type="button" class="chip" data-go="lernen/live"><span class="material-symbols-outlined">draw</span><span class="chip-copy"><strong>Live-Lernen</strong><small>Gemeinsame Tafel mit Coden</small></span></button>
+                        <button type="button" class="chip" data-go="lernen/podcasts"><span class="material-symbols-outlined">podcasts</span><span class="chip-copy"><strong>Lern-Podcast</strong><small>Thema als Audio-Folge hören</small></span></button>
                     </div>
                 <div class="we-gallery" id="we-gallery">
                     <div class="we-head"><span>Neueste Artefakte</span><button id="we-all" class="we-link">Alle anzeigen</button></div>

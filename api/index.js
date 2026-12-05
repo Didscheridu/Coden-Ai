@@ -576,6 +576,7 @@ const { projectsRouter } = require('../server/projects');
 const { studyRouter } = require('../server/study');
 const { serversRouter } = require('../server/servers');
 const { gamesRouter } = require('../server/games');
+const { audioRouter } = require('../server/audio');
 const needsDb = (req, res, next) => { ensureSchema().then(() => next(), next); };
 api.use('/account', needsDb); api.use('/contact', needsDb); api.use('/byok', needsDb); api.use('/buddy', needsDb); api.use('/mcp', needsDb); api.use('/servers', needsDb); api.use('/projects', needsDb); api.use('/apps', needsDb); api.use('/data', needsDb); api.use('/runs', needsDb); api.use('/usage', needsDb); api.use('/push', needsDb); api.use('/research', needsDb); api.use('/tasks', needsDb); api.use('/artifacts', needsDb); api.use('/games', needsDb);
 app.use('/a', needsDb); app.use('/s', needsDb);
@@ -586,6 +587,7 @@ api.post('/image', requireAuth, rateLimit('image', 10, 300), async (req, res) =>
   catch (e) { res.status(e.status || 502).json({ error: e.message }); }
 });
 
+api.use('/audio', audioRouter(requireAuth));
 api.use('/account', accountRouter(requireAuth));
 api.use('/contact', contactRouter({ requireAuth, requireOwner }));
 api.use('/byok', byok.byokRouter(requireAuth));

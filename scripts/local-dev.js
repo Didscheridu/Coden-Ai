@@ -36,10 +36,12 @@ app.get(['/', '/index.html'], (req, res) => {
   res.sendFile(path.join(root, 'index.html'));
 });
 
+const { attachLiveWebSocket } = require('../server/gemini-live');
 const PORT = Number(process.env.PORT) || 3000;
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Coden AI server listening on http://0.0.0.0:${PORT}`);
 });
+attachLiveWebSocket(server);
 server.requestTimeout = 0;
 server.headersTimeout = 60_000;
 server.keepAliveTimeout = 65_000;

@@ -1,5 +1,6 @@
 // js/app.js
 import './dom-safe.js';
+import './viewport-lock.js';
 import { CONFIG } from './config.js';
 import { generateAiResponse } from './api.js';
 import { bindEffortButtons } from './effort.js';
@@ -16,7 +17,7 @@ import { runAiResponse, watchRun, listRuns, claimRun, notifyDone } from './runs.
 import { renderUsage, refreshUsageBanner, limitMessage } from './usage.js';
 import { pushState, enablePush, disablePush, testPush, refreshPush } from './push.js';
 import { Buddy } from './buddy.js';
-import { Layout, greetingText } from './layout.js';
+import { Layout, greetingText, greetingData } from './layout.js';
 import { UI } from './ui.js';
 import { toast } from './toast.js';
 import { MCP, parseCall, hideCalls, resultText, connectItem, connectionOf, loadCatalogStatus, isDead } from './mcp.js';
@@ -215,16 +216,31 @@ function extractNameFromEmail(email) {
     return email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
 }
 
-function updateGreeting() {
+let greetingSeedOffset = 0;
+function updateGreeting(advance = false) {
     try {
+        if (advance) greetingSeedOffset += 1;
         const settings = Storage.getSettings();
+        const studyTasks = StudyStore.get?.()?.tasks || settings?.study?.tasks || [];
+        const activeSessions = sessions?.length ? sessions : (Storage.getSessions?.() || []);
+        const g = greetingData({
+            name: settings.userName || 'Entwickler',
+            sessions: activeSessions,
+            studyTasks,
+            learningGoal: settings.learningProfile?.goal || '',
+            weakTopics: settings.weakTopics || [],
+            seed: greetingSeedOffset
+        });
         const greetingEl = document.getElementById('welcome-greeting');
-        if (greetingEl) {
-            greetingEl.textContent = greetingText(settings.userName || 'Entwickler');
-            Layout.setUser(settings.userName, auth?.currentUser?.email);
-        }
+        const subEl = document.getElementById('welcome-sub');
+        if (greetingEl) greetingEl.textContent = g.headline || greetingText(settings.userName || 'Entwickler');
+        if (subEl && g.sub) subEl.textContent = g.sub;
+        Layout.setUser(settings.userName, auth?.currentUser?.email || '');
     } catch(e) {}
 }
+document.getElementById('welcome-refresh-btn')?.addEventListener('click', () => {
+    updateGreeting(true);
+});
 
 function showDbLoader(title = 'Verbinde mit Datenbank …', sub = 'Firebase Firestore wird verbunden', showRetry = false) {
     if (!dbBootOverlay) return;
@@ -424,6 +440,18 @@ if (auth) {
                 }
             } else {
                 if (mySeq !== authEventSeq) return;
+                const isLocalPreview = ['localhost', '127.0.0.1'].includes(location.hostname)
+                    && new URLSearchParams(location.search).get('preview') === '1';
+                if (isLocalPreview) {
+                    if (loginScreen) loginScreen.classList.add('hidden');
+                    const s = Storage.getSettings();
+                    if (!s.userName) { s.userName = 'Kayden'; Storage.saveSettings(s); }
+                    if (!appInitialized) initApp();
+                    updateGreeting();
+                    if (appContainer) appContainer.classList.remove('hidden');
+                    hideDbLoader();
+                    return;
+                }
                 if (appContainer) appContainer.classList.add('hidden');
                 if (loginScreen) loginScreen.classList.remove('hidden');
                 hideDbLoader();

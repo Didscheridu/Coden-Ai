@@ -390,15 +390,15 @@ export function createThinkPanel({ label = 'Coden analysiert deine Anfrage …',
             const stepCount = seen.length;
             const timeStr = s >= 1 ? fmt(s) : '';
             if (stepCount >= 2) {
-                head.textContent = `Fertig · ${stepCount} Schritte${timeStr ? ' · ' + timeStr : ''}`;
+                head.textContent = `Erledigt · ${stepCount} Arbeitsschritte${timeStr ? ' · ' + timeStr : ''}`;
             } else if (s >= 2) {
-                head.textContent = `Hat ${fmt(s)} nachgedacht`;
+                head.textContent = `Bearbeitet in ${fmt(s)}`;
             } else if (s >= 1) {
-                head.textContent = 'Hat 1 s nachgedacht';
+                head.textContent = 'Bearbeitet in 1 s';
             } else if (stepCount === 1) {
                 head.textContent = seen[0];
             } else {
-                head.textContent = 'Kurz nachgedacht';
+                head.textContent = 'Direkt bearbeitet';
             }
             time.textContent = '';
             drawSteps();

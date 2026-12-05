@@ -73,7 +73,16 @@ export function exportChat(session) {
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return true;
 }
 
-// ---------- Diktieren (Standard & Smart-Gliederung) ----------
+// ---------- Diktieren (Mikrofon-Aufnahme -> OpenRouter fish-audio/transcribe-2-pro:free) ----------
+function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Aufnahme konnte nicht gelesen werden.'));
+        reader.readAsDataURL(blob);
+    });
+}
+
 export function mountDictation(btn, input, toast, toggleBtn = document.getElementById('mic-smart-btn')) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!btn) return;
@@ -98,41 +107,151 @@ export function mountDictation(btn, input, toast, toggleBtn = document.getElemen
             : 'Normales Diktat aktiv.', { type: 'info' });
     });
 
-    if (!SR) {
-        btn.addEventListener('click', () => toast?.('Diktieren geht in diesem Browser nicht. Chrome, Edge oder Safari probieren.', { type: 'warn' }));
-        return;
-    }
-    let rec = null, base = '', captured = '';
-    const stop = () => { try { rec?.stop(); } catch (_) {} };
-    btn.addEventListener('click', () => {
-        if (rec) { stop(); return; }
-        rec = new SR(); rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = true;
+    const applyTranscribedText = (rawText, baseText) => {
+        const cleaned = String(rawText || '').trim();
+        if (!cleaned) return;
+        const finalPiece = isSmart() ? (smartStructureDictation(cleaned, 'smart') || cleaned) : cleaned;
+        const sep = baseText.trim() ? baseText.trimEnd() + (isSmart() ? '\n\n' : ' ') : '';
+        input.value = sep + finalPiece;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+    };
+
+    let mediaRecorder = null;
+    let mediaStream = null;
+    let chunks = [];
+    let recTimer = null;
+    let recSecs = 0;
+    let base = '';
+    let srRec = null;
+
+    const setMicIcon = (iconName, title) => {
+        const ic = btn.querySelector('.material-symbols-outlined');
+        if (ic) ic.textContent = iconName;
+        if (title) btn.title = title;
+    };
+
+    const cleanupMedia = () => {
+        if (recTimer) { clearInterval(recTimer); recTimer = null; }
+        if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+        mediaRecorder = null;
+        btn.classList.remove('recording', 'transcribing');
+        btn.setAttribute('aria-pressed', 'false');
+        setMicIcon('mic', 'Sprachaufnahme starten (OpenRouter Transkription)');
+    };
+
+    const startBrowserSrFallback = () => {
+        if (!SR) {
+            toast?.('Sprachaufnahme in diesem Browser nicht verfügbar.', { type: 'warn' });
+            return;
+        }
+        srRec = new SR();
+        srRec.lang = 'de-DE';
+        srRec.interimResults = true;
+        srRec.continuous = true;
         base = input.value ? input.value.replace(/\s*$/, ' ') : '';
-        captured = '';
-        btn.classList.add('recording'); btn.setAttribute('aria-pressed', 'true');
-        rec.onresult = (e) => {
+        let captured = '';
+        btn.classList.add('recording');
+        btn.setAttribute('aria-pressed', 'true');
+        setMicIcon('stop', 'Aufnahme beenden');
+        srRec.onresult = (e) => {
             let t = '';
             for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
             captured = t;
             input.value = base + t;
             input.dispatchEvent(new Event('input', { bubbles: true }));
         };
-        rec.onerror = (e) => { if (e.error === 'not-allowed') toast?.('Mikrofon ist blockiert. Erlaube es in der Adressleiste.', { type: 'warn' }); };
-        rec.onend = () => {
-            rec = null;
+        srRec.onend = () => {
+            srRec = null;
             btn.classList.remove('recording');
             btn.setAttribute('aria-pressed', 'false');
-            if (isSmart() && captured.trim()) {
-                const formatted = smartStructureDictation(captured, 'smart');
-                if (formatted) {
-                    const sep = base.trim() ? base.trimEnd() + '\n\n' : '';
-                    input.value = sep + formatted;
-                    input.dispatchEvent(new Event('input', { bubbles: true }));
-                }
-            }
+            setMicIcon('mic', 'Sprachaufnahme starten');
+            if (isSmart() && captured.trim()) applyTranscribedText(captured, base);
             input.focus();
         };
-        try { rec.start(); } catch (_) { rec = null; btn.classList.remove('recording'); }
+        try { srRec.start(); } catch (_) { srRec = null; btn.classList.remove('recording'); }
+    };
+
+    btn.addEventListener('click', async () => {
+        if (srRec) { try { srRec.stop(); } catch (_) {} return; }
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+            return;
+        }
+        if (btn.classList.contains('transcribing')) return;
+
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+            startBrowserSrFallback();
+            return;
+        }
+
+        try {
+            mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+            const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported?.(m)) || '';
+            mediaRecorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
+            chunks = [];
+            base = input.value ? input.value.replace(/\s*$/, '') : '';
+            recSecs = 0;
+
+            mediaRecorder.ondataavailable = (ev) => {
+                if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+            };
+
+            mediaRecorder.onstop = async () => {
+                const usedMime = mediaRecorder?.mimeType || mimeType || 'audio/webm';
+                const blob = new Blob(chunks, { type: usedMime });
+                if (recTimer) { clearInterval(recTimer); recTimer = null; }
+                if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+                mediaRecorder = null;
+
+                if (blob.size < 400) {
+                    cleanupMedia();
+                    toast?.('Aufnahme war zu kurz. Bitte kurz länger sprechen.', { type: 'info' });
+                    return;
+                }
+
+                btn.classList.remove('recording');
+                btn.classList.add('transcribing');
+                setMicIcon('hourglass_top', 'Transkribiere mit OpenRouter …');
+                try {
+                    const dataUrl = await blobToBase64(blob);
+                    const { apiJson } = await import('./backend.js');
+                    const res = await apiJson('/audio/transcribe', {
+                        method: 'POST',
+                        body: JSON.stringify({ audioBase64: dataUrl, mimeType: usedMime, language: 'de' })
+                    });
+                    if (res?.text) {
+                        applyTranscribedText(res.text, base);
+                        toast?.('Sprachaufnahme transkribiert.', { type: 'ok' });
+                    } else {
+                        throw new Error('Kein Text erkannt.');
+                    }
+                } catch (err) {
+                    toast?.(err?.message || 'Transkription über OpenRouter fehlgeschlagen.', { type: 'warn' });
+                } finally {
+                    cleanupMedia();
+                }
+            };
+
+            btn.classList.add('recording');
+            btn.setAttribute('aria-pressed', 'true');
+            setMicIcon('stop', 'Aufnahme stoppen & transkribieren');
+            recTimer = setInterval(() => {
+                recSecs++;
+                btn.title = `Aufnahme läuft (${recSecs}s) – klicken zum Transkribieren`;
+                if (recSecs >= 90 && mediaRecorder?.state === 'recording') mediaRecorder.stop();
+            }, 1000);
+            mediaRecorder.start(250);
+            toast?.('Aufnahme läuft … Nochmal klicken zum Transkribieren.', { type: 'info', ms: 2600 });
+        } catch (err) {
+            cleanupMedia();
+            if (err?.name === 'NotAllowedError') {
+                toast?.('Mikrofon ist blockiert. Erlaube den Zugriff in der Adressleiste.', { type: 'warn' });
+            } else {
+                startBrowserSrFallback();
+            }
+        }
     });
 }
 
@@ -312,6 +431,9 @@ export function mountMessageActions(ctx, toast) {
             addExpItem('slideshow', 'Als Präsentation öffnen', ({ clean, title }) => {
                 const slidesBody = markdownToSlides(title, clean);
                 Artifacts.open({ kind: 'artifact', type: 'slides', title, body: slidesBody, closed: true });
+            });
+            addExpItem('podcasts', 'Als Podcast erstellen', ({ clean, title }) => {
+                document.dispatchEvent(new CustomEvent('coden:openPodcast', { detail: { topic: title, sourceText: clean } }));
             });
             addExpItem('format_quote', 'Quellenverzeichnis (Schule)', async ({ raw }) => {
                 const bib = formatBibliography(raw, 'schule');

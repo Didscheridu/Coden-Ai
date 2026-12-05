@@ -2,12 +2,119 @@
    Ruhige, präzise Studio-Oberfläche ohne Pill-Überladung. Dark & Light Theme. */
 
 .cc-root {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg-main);
   color: var(--text-primary);
+  overflow: hidden;
+}
+
+/* Echtes Desktop-Computer-Fenster (OS-Titelleiste + Coden-Maus) */
+.cc-os-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-sidebar, #13161e);
+  flex: none;
+  user-select: none;
+}
+
+.cc-os-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-os-dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.cc-os-dots .d-r { background: #ef4444; opacity: 0.85; }
+.cc-os-dots .d-y { background: #f59e0b; opacity: 0.85; }
+.cc-os-dots .d-g { background: #22c55e; opacity: 0.85; }
+
+.cc-os-title {
+  font: 500 12px var(--font-mono);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-os-badge {
+  font: 600 11px var(--font-main);
+  color: var(--accent-blue, #60a5fa);
+  white-space: nowrap;
+}
+
+.cc-cursor-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  overflow: hidden;
+}
+
+.cc-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  will-change: transform;
+}
+
+.cc-cursor.visible {
+  opacity: 1;
+}
+
+.cc-cursor-svg {
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+  flex: none;
+}
+
+.cc-cursor-tag {
+  margin-top: 12px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: #2563eb;
+  color: #ffffff;
+  font: 600 11px var(--font-main);
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+}
+
+.cc-cursor-ripple {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #60a5fa;
+  transform: translate(-50%, -50%) scale(0.2);
+  opacity: 0;
+}
+
+.cc-cursor.clicking .cc-cursor-ripple {
+  animation: cc-click-ring 0.48s ease-out forwards;
+}
+
+@keyframes cc-click-ring {
+  0% { transform: translate(-50%, -50%) scale(0.25); opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(1.85); opacity: 0; }
 }
 
 .cc-top {

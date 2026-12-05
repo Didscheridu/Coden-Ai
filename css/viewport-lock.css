@@ -1,0 +1,201 @@
+/* css/viewport-lock.css – Fester, exakt eingepasster Viewport für Desktop & Mobilgeräte.
+   Kein Wegschieben der gesamten Seite, kein horizontales Überlaufen, sauberes Skalieren. */
+
+:root {
+  --app-w: 100vw;
+  --app-h: 100dvh;
+}
+
+html,
+body {
+  position: fixed;
+  inset: 0;
+  width: var(--app-w, 100vw);
+  height: var(--app-h, 100dvh);
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: manipulation;
+}
+
+#app.app-container {
+  position: fixed;
+  inset: 0;
+  width: var(--app-w, 100vw);
+  height: var(--app-h, 100dvh);
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+#app.app-container.hidden,
+#login-screen.hidden,
+#view-host.hidden {
+  display: none !important;
+}
+
+.main-content,
+#view-host,
+.hub-body {
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+#view-host {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#view-host.has-hub {
+  overflow: hidden;
+}
+
+#view-host.has-hub > .hub-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.chat-scroll-area {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+/* Mobil-Skalierung: 390x844 und kleinere Screens ohne Überlaufen */
+@media (max-width: 768px) {
+  .top-bar {
+    padding: 10px 14px;
+    padding-top: max(10px, env(safe-area-inset-top));
+    gap: 8px;
+  }
+
+  .chat-scroll-area {
+    padding: 14px 14px 20px !important;
+  }
+
+  .input-section {
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .welcome-screen {
+    padding: 18px 8px 8px;
+  }
+
+  .welcome-screen .greeting {
+    font-size: clamp(24px, 7vw, 32px) !important;
+    line-height: 1.18 !important;
+  }
+
+  .welcome-extra {
+    padding: 0 12px 12px !important;
+  }
+
+  .welcome-extra .x-starter-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
+  .hub-tabs {
+    padding: 8px 12px !important;
+    overflow-x: auto;
+  }
+
+  .hub-tabs-inner {
+    gap: 8px !important;
+    min-width: 0;
+  }
+
+  .hub-tab-track {
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+
+  .hub-tab-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sidebar {
+    position: fixed !important;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    height: var(--app-h, 100dvh) !important;
+    max-width: min(300px, 86vw) !important;
+    z-index: 900;
+    box-shadow: 16px 0 48px rgba(0, 0, 0, 0.45);
+  }
+
+  button,
+  a.sb-item,
+  .icon-btn {
+    min-height: 40px;
+  }
+}
+
+/* Mikrofon-Aufnahme-Indikator (OpenRouter STT) */
+#mic-btn.recording {
+  background: rgba(239, 68, 68, 0.16) !important;
+  color: #f87171 !important;
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  animation: mic-rec-pulse 1.2s ease-in-out infinite;
+}
+
+#mic-btn.transcribing {
+  background: rgba(96, 165, 250, 0.16) !important;
+  color: #60a5fa !important;
+}
+
+@keyframes mic-rec-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.35); }
+  50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+}
+
+/* Zweites-Hirn Willkommens-Kontext */
+.welcome-sub-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 560px;
+  margin-top: 8px;
+}
+
+.welcome-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-height: 28px !important;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, transform 0.25s ease;
+}
+
+.welcome-refresh-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong, rgba(255, 255, 255, 0.22));
+}
+
+.welcome-refresh-btn .material-symbols-outlined {
+  font-size: 16px;
+}

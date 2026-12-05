@@ -17,15 +17,19 @@ import { BriefView } from './brief.js';
 import { BrowserView } from './browser-ui.js';
 import { GamesView, mountGamesWelcomePopup, refreshGamesNavBadge } from './codengames.js';
 import { OwnerView } from './owner.js';
+import { CreateWorkspaceView } from './create-workspace.js';
+import { buildSecondBrainGreeting } from './greeting-core.js';
 
 const $ = (id) => document.getElementById(id);
 let getSessions = () => [];
 const KIND_LABEL = { html: 'Webseite', svg: 'Grafik', markdown: 'Dokument', code: 'Code' };
 
-export function greetingText(name) {
-    const h = new Date().getHours();
-    const g = h >= 5 && h < 11 ? 'Guten Morgen' : h >= 11 && h < 17 ? 'Guten Tag' : 'Guten Abend';
-    return name ? `${g}, ${name}` : g;
+export function greetingData(opts = {}) {
+    return buildSecondBrainGreeting(opts);
+}
+
+export function greetingText(name, opts = {}) {
+    return buildSecondBrainGreeting({ name, ...opts }).headline;
 }
 
 // Öffnet den Chat, in dem das Artefakt entstanden ist, und zeigt es an
@@ -129,6 +133,7 @@ export const Layout = {
         if (!layoutWired) {
             layoutWired = true;
             document.addEventListener('sessionsRendered', refreshGallery);
+            Router.register('erstellen', CreateWorkspaceView);
             Router.register('apps', AppsView);
             Router.register('lernen', StudyView);
             Router.register('artefakte', ArtifactsView);

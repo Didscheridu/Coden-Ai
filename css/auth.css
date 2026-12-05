@@ -1,57 +1,92 @@
-/* css/auth.css – ruhiger, architektonischer Login-Screen */
+/* css/auth.css – Architektonischer, hochwertiger Login-Screen (Dark & Light Theme, voll mobilfähig) */
 .login-screen {
     position: fixed;
     inset: 0;
-    width: 100vw;
-    height: 100dvh;
+    width: var(--app-w, 100vw);
+    height: var(--app-h, 100dvh);
     background:
-        radial-gradient(ellipse 70% 45% at 50% 0%, rgba(124, 179, 255, 0.09), transparent 70%),
-        var(--bg-main);
+        radial-gradient(ellipse 65% 50% at 15% 0%, rgba(124, 179, 255, 0.10), transparent 68%),
+        radial-gradient(ellipse 55% 45% at 88% 100%, rgba(212, 165, 116, 0.08), transparent 65%),
+        var(--bg-main, #121316);
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: 20px;
+    padding: clamp(14px, 3vw, 32px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
     z-index: 10000;
 }
 
-.login-box {
-    background: var(--bg-sidebar);
-    border: 1px solid var(--border-color);
-    padding: 36px 32px 32px;
-    border-radius: var(--radius-xl);
+.x-login-shell {
+    width: min(1040px, 100%);
+    max-height: calc(var(--app-h, 100dvh) - 32px);
+    display: grid;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    gap: 0;
+    border-radius: 24px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.09));
+    background: var(--bg-sidebar, #17191f);
+    box-shadow: 0 32px 84px rgba(0, 0, 0, 0.48);
+    overflow: hidden;
+}
+
+.login-box.x-login-card {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
     width: 100%;
-    max-width: 400px;
+    max-width: none;
+    padding: clamp(26px, 4vw, 46px) clamp(22px, 4vw, 48px);
     display: flex;
     flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    text-align: left;
+    overflow-y: auto;
+}
+
+.login-brand-row {
+    display: inline-flex;
     align-items: center;
-    text-align: center;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
-}
-
-.login-box > img {
-    width: 56px;
-    height: 56px;
-    border-radius: 14px;
-    object-fit: cover;
-    margin-bottom: 18px;
-    border: 1px solid var(--border-color);
-}
-
-.login-box h2 {
-    font-size: 22px;
+    gap: 10px;
+    font-size: 15px;
     font-weight: 600;
-    letter-spacing: -0.02em;
-    color: var(--text-primary);
+    letter-spacing: -0.01em;
+    color: var(--text-primary, #f4f6fa);
     margin-bottom: 24px;
+}
+
+.login-brand-row .brand-mark-svg {
+    color: var(--accent-blue, #7cb3ff);
+}
+
+.x-login-title {
+    margin: 0 0 10px;
+    font-size: clamp(26px, 3vw, 34px);
+    font-weight: 650;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    color: var(--text-primary, #f4f6fa);
+}
+
+.x-login-sub {
+    margin: 0 0 26px;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--text-secondary, #9ca3af);
+    max-width: 40ch;
 }
 
 .btn-google {
     background: #f8fafc;
     color: #0f172a;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(15, 23, 42, 0.12);
     width: 100%;
+    min-height: 44px;
     padding: 11px 16px;
-    border-radius: var(--radius-md);
+    border-radius: 12px;
     font-family: var(--font-main);
     font-weight: 600;
     font-size: 14px;
@@ -60,19 +95,23 @@
     justify-content: center;
     gap: 10px;
     cursor: pointer;
-    transition: background 0.16s var(--ease-ui), transform 0.16s var(--ease-ui);
+    transition: background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
 }
 
-.btn-google:hover { background: #ffffff; }
+.btn-google:hover {
+    background: #ffffff;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+}
 .btn-google:active { transform: scale(0.99); }
 
 .auth-divider {
     display: flex;
     align-items: center;
     gap: 12px;
-    color: var(--text-muted);
-    font-size: 12.5px;
-    margin: 20px 0;
+    color: var(--text-muted, #717684);
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    margin: 18px 0;
     width: 100%;
 }
 
@@ -81,42 +120,260 @@
     content: "";
     flex: 1;
     height: 1px;
-    background: var(--border-color);
+    background: var(--border-color, rgba(255, 255, 255, 0.09));
 }
 
 .auth-form {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.auth-field label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary, #9ca3af);
+}
+
+.auth-form .settings-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.11));
+    background: var(--bg-input, rgba(255, 255, 255, 0.04));
+    color: var(--text-primary, #f4f6fa);
+    font-size: 14.5px;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.auth-form .settings-input:focus {
+    outline: none;
+    border-color: var(--accent-blue, #7cb3ff);
+    background: var(--bg-surface-hover, rgba(255, 255, 255, 0.06));
 }
 
 .auth-buttons {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
     gap: 10px;
-    margin-top: 8px;
+    margin-top: 6px;
 }
 
 .auth-buttons button {
-    flex: 1;
-    border-radius: var(--radius-md);
-    padding: 10px 16px;
+    min-height: 44px;
+    border-radius: 12px;
+    padding: 11px 16px;
+    font-size: 14px;
+    font-weight: 600;
 }
 
 .auth-error {
-    color: var(--accent-red);
+    color: var(--accent-red, #f87171);
     font-size: 13px;
-    margin-top: 14px;
+    margin-top: 12px;
     line-height: 1.45;
     display: none;
+}
+
+.x-login-legal {
+    margin: 22px 0 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-muted, #717684);
+}
+
+.x-login-legal a {
+    color: var(--text-secondary, #a1a8b6);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.x-login-footer {
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted, #717684);
+}
+
+.x-login-footer a {
+    color: var(--text-secondary, #9ca3af);
+    text-decoration: none;
+}
+
+.x-login-footer a:hover {
+    color: var(--text-primary, #f4f6fa);
+}
+
+/* Rechte architektonische Showcase-Spalte */
+.x-login-brand {
+    position: relative;
+    min-height: 540px;
+    background: #101216;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    border-left: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+}
+
+.x-login-brand .studio-photo-slot {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.x-login-brand .studio-photo-slot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    display: block;
+    filter: contrast(1.03) saturate(0.95);
+}
+
+.x-login-brand::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        180deg,
+        rgba(12, 14, 18, 0.14) 0%,
+        rgba(12, 14, 18, 0.34) 48%,
+        rgba(12, 14, 18, 0.90) 100%
+    );
+    pointer-events: none;
+}
+
+.x-login-showcase {
+    position: relative;
+    z-index: 2;
+    padding: 28px 30px 30px;
+    color: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.x-login-showcase-lead {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.28;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+}
+
+.x-login-pillars {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+}
+
+.x-login-pillars li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: rgba(241, 245, 249, 0.86);
+}
+
+.x-login-pillars .material-symbols-outlined {
+    font-size: 18px;
+    color: #93c5fd;
+    flex: none;
+    margin-top: 1px;
+}
+
+.x-login-pillars strong {
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* Light Theme */
+[data-theme="light"] .login-screen {
+    background:
+        radial-gradient(ellipse 65% 50% at 15% 0%, rgba(59, 130, 246, 0.08), transparent 68%),
+        #f5f7fa;
+}
+
+[data-theme="light"] .x-login-shell {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.1);
+    box-shadow: 0 24px 72px rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .auth-form .settings-input {
+    background: #f8fafc;
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #0f172a;
+}
+
+/* Responsive: Tablet & Smartphone */
+@media (max-width: 860px) {
+    .login-screen {
+        align-items: flex-start;
+        padding: 16px;
+    }
+
+    .x-login-shell {
+        grid-template-columns: 1fr;
+        max-height: none;
+        border-radius: 20px;
+        margin: auto 0;
+    }
+
+    .x-login-brand {
+        order: -1;
+        min-height: 170px;
+        max-height: 200px;
+        border-left: 0;
+        border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+    }
+
+    .x-login-showcase {
+        padding: 18px 20px;
+        gap: 6px;
+    }
+
+    .x-login-showcase-lead {
+        font-size: 16px;
+    }
+
+    .x-login-pillars {
+        display: none;
+    }
+
+    .login-box.x-login-card {
+        padding: 22px 20px 24px;
+    }
+
+    .auth-buttons {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* ---------- Datenbank-Verbindungs-Ladeanimation ---------- */
 .db-boot-overlay {
     position: fixed;
     inset: 0;
-    width: 100vw;
-    height: 100dvh;
+    width: var(--app-w, 100vw);
+    height: var(--app-h, 100dvh);
     z-index: 20000;
     background:
         radial-gradient(ellipse 70% 45% at 50% 0%, rgba(124, 179, 255, 0.11), transparent 70%),
@@ -152,16 +409,6 @@
     margin-bottom: 20px;
 }
 
-.db-boot-orbit img {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    object-fit: cover;
-    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
-    position: relative;
-    z-index: 2;
-}
-
 .db-boot-ring {
     position: absolute;
     inset: 0;
@@ -169,14 +416,6 @@
     border: 2.5px solid rgba(124, 179, 255, 0.16);
     border-top-color: var(--accent-blue, #7cb3ff);
     animation: db-spin 1.05s linear infinite;
-}
-
-.db-boot-ring-inner {
-    inset: 7px;
-    border-width: 2px;
-    border-color: rgba(165, 180, 252, 0.12);
-    border-bottom-color: #a5b4fc;
-    animation: db-spin-rev 1.6s linear infinite;
 }
 
 .db-boot-card h2 {
@@ -221,10 +460,6 @@
 
 @keyframes db-spin {
     to { transform: rotate(360deg); }
-}
-
-@keyframes db-spin-rev {
-    to { transform: rotate(-360deg); }
 }
 
 @keyframes db-pulse {
